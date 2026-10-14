@@ -1,0 +1,20 @@
+﻿# Node & Backend
+node_modules/
+dist/
+npm-debug.log*
+
+# Flutter & Android
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+*.jks
+*.keystore
+local.properties
+.gradle/
+
+# OS Files
+.DS_Store
+Thumbs.db
