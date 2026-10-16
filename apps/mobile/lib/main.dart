@@ -108,10 +108,11 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
 
   Future<void> _toggleEnforcement(bool value) async {
     try {
-      final bool active = await enforcementChannel.invokeMethod(
-        'setEnforcementActive',
-        {'active': value},
-      );
+      final bool active =
+          await enforcementChannel.invokeMethod<bool>('setEnforcementActive', {
+            'active': value,
+          }) ??
+          false;
       setState(() {
         _isEnforcementActive = active;
       });
@@ -224,7 +225,7 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
                       ),
                     ),
                     value: _isEnforcementActive,
-                    activeColor: const Color(0xFFFF1493),
+                    activeThumbColor: const Color(0xFFFF1493),
                     onChanged: _isAccessibilityEnabled
                         ? _toggleEnforcement
                         : null,
