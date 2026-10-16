@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -29,11 +30,15 @@ class RestrictionTestBenchScreen extends StatefulWidget {
   const RestrictionTestBenchScreen({super.key});
 
   @override
-  State<RestrictionTestBenchScreen> createState() => _RestrictionTestBenchScreenState();
+  State<RestrictionTestBenchScreen> createState() =>
+      _RestrictionTestBenchScreenState();
 }
 
-class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen> with WidgetsBindingObserver {
-  static const enforcementChannel = MethodChannel('com.okoasem/enforcement_channel');
+class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
+    with WidgetsBindingObserver {
+  static const enforcementChannel = MethodChannel(
+    'com.okoasem/enforcement_channel',
+  );
 
   bool _isAccessibilityEnabled = false;
   bool _isEnforcementActive = false;
@@ -47,7 +52,10 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
     WidgetsBinding.instance.addObserver(this);
     _setupMethodCallHandler();
     _checkStatus();
-    _statusPollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _checkStatus());
+    _statusPollTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _checkStatus(),
+    );
   }
 
   @override
@@ -67,12 +75,17 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
   void _setupMethodCallHandler() {
     enforcementChannel.setMethodCallHandler((call) async {
       if (call.method == 'onAppBlocked') {
-        final Map<dynamic, dynamic> data = call.arguments as Map<dynamic, dynamic>;
+        final Map<dynamic, dynamic> data =
+            call.arguments as Map<dynamic, dynamic>;
         final String pkg = data['package'].toString();
         final now = DateTime.now();
-        final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+        final timeStr =
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
         setState(() {
-          _interceptionLogs.insert(0, '[$timeStr] BLOCKED: $pkg -> Redirected to Home & OKOA SEM');
+          _interceptionLogs.insert(
+            0,
+            '[$timeStr] BLOCKED: $pkg -> Redirected to Home & OKOA SEM',
+          );
         });
       }
     });
@@ -80,7 +93,8 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
 
   Future<void> _checkStatus() async {
     try {
-      final Map<dynamic, dynamic>? status = await enforcementChannel.invokeMapMethod('getEnforcementStatus');
+      final Map<dynamic, dynamic>? status = await enforcementChannel
+          .invokeMapMethod('getEnforcementStatus');
       if (status != null && mounted) {
         setState(() {
           _isAccessibilityEnabled = status['serviceRunning'] as bool? ?? false;
@@ -94,7 +108,10 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
 
   Future<void> _toggleEnforcement(bool value) async {
     try {
-      final bool active = await enforcementChannel.invokeMethod('setEnforcementActive', {'active': value});
+      final bool active = await enforcementChannel.invokeMethod(
+        'setEnforcementActive',
+        {'active': value},
+      );
       setState(() {
         _isEnforcementActive = active;
       });
@@ -140,22 +157,32 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        _isAccessibilityEnabled ? 'ACCESSIBILITY SERVICE: ACTIVE' : 'ACCESSIBILITY SERVICE: OFF',
+                        _isAccessibilityEnabled
+                            ? 'ACCESSIBILITY SERVICE: ACTIVE'
+                            : 'ACCESSIBILITY SERVICE: OFF',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: _isAccessibilityEnabled ? Colors.green : Colors.red,
+                          color: _isAccessibilityEnabled
+                              ? Colors.green
+                              : Colors.red,
                         ),
                       ),
                       Icon(
-                        _isAccessibilityEnabled ? Icons.check_circle : Icons.warning_amber_rounded,
-                        color: _isAccessibilityEnabled ? Colors.green : Colors.red,
+                        _isAccessibilityEnabled
+                            ? Icons.check_circle
+                            : Icons.warning_amber_rounded,
+                        color: _isAccessibilityEnabled
+                            ? Colors.green
+                            : Colors.red,
                       ),
                     ],
                   ),
                   if (!_isAccessibilityEnabled) ...[
                     const SizedBox(height: 10),
                     ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF1493)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF1493),
+                      ),
                       onPressed: _openAccessibilitySettings,
                       child: const Text('Open Accessibility Settings'),
                     ),
@@ -173,20 +200,34 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Active Enforcement Session', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Active Enforcement Session',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 6),
-                  Text('Target Locked App: $_targetPackage', style: const TextStyle(color: Colors.grey)),
+                  Text(
+                    'Target Locked App: $_targetPackage',
+                    style: const TextStyle(color: Colors.grey),
+                  ),
                   const SizedBox(height: 12),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Enforcement Gate Active'),
                     subtitle: Text(
-                      _isEnforcementActive ? 'Interception engaged. Chrome is locked.' : 'Idle. Target apps open freely.',
-                      style: TextStyle(color: _isEnforcementActive ? const Color(0xFFFF1493) : Colors.grey),
+                      _isEnforcementActive
+                          ? 'Interception engaged. Chrome is locked.'
+                          : 'Idle. Target apps open freely.',
+                      style: TextStyle(
+                        color: _isEnforcementActive
+                            ? const Color(0xFFFF1493)
+                            : Colors.grey,
+                      ),
                     ),
                     value: _isEnforcementActive,
                     activeColor: const Color(0xFFFF1493),
-                    onChanged: _isAccessibilityEnabled ? _toggleEnforcement : null,
+                    onChanged: _isAccessibilityEnabled
+                        ? _toggleEnforcement
+                        : null,
                   ),
                 ],
               ),
@@ -195,11 +236,17 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Real-Time Interception Log', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text(
+                  'Real-Time Interception Log',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
                 if (_interceptionLogs.isNotEmpty)
                   TextButton(
                     onPressed: () => setState(() => _interceptionLogs.clear()),
-                    child: const Text('Clear', style: TextStyle(color: Colors.grey)),
+                    child: const Text(
+                      'Clear',
+                      style: TextStyle(color: Colors.grey),
+                    ),
                   ),
               ],
             ),
@@ -212,7 +259,13 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: _interceptionLogs.isEmpty
-                    ? const Center(child: Text('No interception events yet. Turn enforcement ON and attempt to open Chrome.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)))
+                    ? const Center(
+                        child: Text(
+                          'No interception events yet. Turn enforcement ON and attempt to open Chrome.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      )
                     : ListView.builder(
                         itemCount: _interceptionLogs.length,
                         itemBuilder: (context, index) {
@@ -220,7 +273,11 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
                             padding: const EdgeInsets.symmetric(vertical: 4.0),
                             child: Text(
                               _interceptionLogs[index],
-                              style: const TextStyle(fontSize: 13, color: Color(0xFFFF1493), fontFamily: 'monospace'),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFFFF1493),
+                                fontFamily: 'monospace',
+                              ),
                             ),
                           );
                         },
