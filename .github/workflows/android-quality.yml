@@ -1,11 +1,13 @@
-﻿name: Android Native Quality
+name: Android Native Quality
+
 on:
   push:
-    branches: [ main, development ]
+    branches: [ main ]
     paths: [ 'apps/mobile/android/**' ]
   pull_request:
-    branches: [ main, development ]
+    branches: [ main ]
     paths: [ 'apps/mobile/android/**' ]
+
 jobs:
   build:
     runs-on: ubuntu-latest

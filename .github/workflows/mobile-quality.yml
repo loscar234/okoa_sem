@@ -1,11 +1,13 @@
-﻿name: Mobile Quality
+name: Mobile Quality
+
 on:
   push:
-    branches: [ main, development ]
+    branches: [ main ]
     paths: [ 'apps/mobile/**' ]
   pull_request:
-    branches: [ main, development ]
+    branches: [ main ]
     paths: [ 'apps/mobile/**' ]
+
 jobs:
   build:
     runs-on: ubuntu-latest
