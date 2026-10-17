@@ -1,105 +1,65 @@
 ﻿package com.okoasem.mobile
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.location.LocationManager
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import androidx.annotation.NonNull
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val USAGE_CHANNEL = "com.okoasem/usage_monitor"
-    private val ENFORCEMENT_CHANNEL = "com.okoasem/enforcement_channel"
-    private val MOVEMENT_CHANNEL = "com.okoasem/movement_channel"
-    private val STEP_STREAM = "com.okoasem/step_stream"
-
-    private var sensorManager: SensorManager? = null
-    private var stepSensor: Sensor? = null
+    private val PERMISSIONS_CHANNEL = "com.okoasem/permissions_channel"
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        stepSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-
-        // 1. Usage Monitor
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, USAGE_CHANNEL).setMethodCallHandler { call, result ->
-            if (call.method == "checkUsagePermission") result.success(hasUsageStatsPermission())
-            else result.notImplemented()
-        }
-
-        // 2. Enforcement
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL).setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERMISSIONS_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
-                "isAccessibilityServiceEnabled" -> result.success(EnforcementAccessibilityService.isServiceRunning)
-                "setEnforcementActive" -> {
-                    val active = call.argument<Boolean>("active") ?: false
-                    EnforcementAccessibilityService.isEnforcementActive = active
-                    result.success(active)
+                "checkAllPermissions" -> {
+                    val states = mapOf(
+                        "usageAccess" to hasUsageStatsPermission(),
+                        "accessibility" to EnforcementAccessibilityService.isServiceRunning,
+                        "overlay" to Settings.canDrawOverlays(this),
+                        "activityRecognition" to (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED),
+                        "location" to (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED),
+                        "notifications" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                        } else {
+                            true
+                        }
+                    )
+                    result.success(states)
                 }
-                else -> result.notImplemented()
-            }
-        }
-
-        // 3. Movement & Sensors
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MOVEMENT_CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "checkSensors" -> {
-                    val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                    result.success(mapOf(
-                        "hasStepCounter" to (stepSensor != null),
-                        "hasAccelerometer" to (sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null),
-                        "isGpsEnabled" to locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                    ))
+                "openSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", packageName, null)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    })
+                    result.success(true)
                 }
-                "requestPermissions" -> {
-                    requestPermissions(arrayOf(
-                        android.Manifest.permission.ACTIVITY_RECOGNITION,
-                        android.Manifest.permission.ACCESS_FINE_LOCATION
-                    ), 101)
+                "requestRuntimePermissions" -> {
+                    val permissionsToRequest = mutableListOf(
+                        Manifest.permission.ACTIVITY_RECOGNITION,
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    requestPermissions(permissionsToRequest.toTypedArray(), 102)
                     result.success(true)
                 }
                 else -> result.notImplemented()
             }
         }
-
-        // 4. Live Step Counter Stream
-        EventChannel(flutterEngine.dartExecutor.binaryMessenger, STEP_STREAM).setStreamHandler(
-            object : EventChannel.StreamHandler, SensorEventListener {
-                private var eventSink: EventChannel.EventSink? = null
-
-                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                    eventSink = events
-                    stepSensor?.let {
-                        sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-                    } ?: events?.error("UNAVAILABLE", "Step counter not available", null)
-                }
-
-                override fun onCancel(arguments: Any?) {
-                    sensorManager?.unregisterListener(this)
-                    eventSink = null
-                }
-
-                override fun onSensorChanged(event: SensorEvent?) {
-                    if (event?.sensor?.type == Sensor.TYPE_STEP_COUNTER) {
-                        eventSink?.success(event.values[0])
-                    }
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-            }
-        )
     }
 
     private fun hasUsageStatsPermission(): Boolean {

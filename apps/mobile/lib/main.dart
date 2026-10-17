@@ -1,13 +1,12 @@
-﻿import 'dart:async';
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 void main() {
-  runApp(const MovementPOCApp());
+  runApp(const PermissionPOCApp());
 }
 
-class MovementPOCApp extends StatelessWidget {
-  const MovementPOCApp({super.key});
+class PermissionPOCApp extends StatelessWidget {
+  const PermissionPOCApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,70 +19,77 @@ class MovementPOCApp extends StatelessWidget {
           surface: Color(0xFF141416),
         ),
       ),
-      home: const MovementTestScreen(),
+      home: const PermissionMatrixScreen(),
     );
   }
 }
 
-class MovementTestScreen extends StatefulWidget {
-  const MovementTestScreen({super.key});
+class PermissionMatrixScreen extends StatefulWidget {
+  const PermissionMatrixScreen({super.key});
 
   @override
-  State<MovementTestScreen> createState() => _MovementTestScreenState();
+  State<PermissionMatrixScreen> createState() => _PermissionMatrixScreenState();
 }
 
-class _MovementTestScreenState extends State<MovementTestScreen> {
-  static const platform = MethodChannel('com.okoasem/movement_channel');
-  static const stepStream = EventChannel('com.okoasem/step_stream');
+class _PermissionMatrixScreenState extends State<PermissionMatrixScreen> with WidgetsBindingObserver {
+  static const platform = MethodChannel('com.okoasem/permissions_channel');
 
-  Map<dynamic, dynamic> _sensorStatus = {};
-  double _steps = 0;
-  double _initialSteps = -1;
-  StreamSubscription? _stepSubscription;
+  Map<dynamic, dynamic> _permissionStates = {};
 
   @override
   void initState() {
     super.initState();
-    _checkSensors();
-    _startListeningToSteps();
+    WidgetsBinding.instance.addObserver(this);
+    _pollPermissions();
   }
 
   @override
   void dispose() {
-    _stepSubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> _checkSensors() async {
-    try {
-      final status = await platform.invokeMapMethod('checkSensors');
-      setState(() => _sensorStatus = status ?? {});
-    } on PlatformException catch (e) {
-      debugPrint('Sensor check error: ${e.message}');
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Instantly check permissions when the user returns to the app
+    if (state == AppLifecycleState.resumed) {
+      _pollPermissions();
     }
   }
 
-  Future<void> _requestPermissions() async {
-    await platform.invokeMethod('requestPermissions');
+  Future<void> _pollPermissions() async {
+    try {
+      final states = await platform.invokeMapMethod('checkAllPermissions');
+      setState(() {
+        _permissionStates = states ?? {};
+      });
+    } on PlatformException catch (e) {
+      debugPrint('Permission poll error: ${e.message}');
+    }
   }
 
-  void _startListeningToSteps() {
-    _stepSubscription = stepStream.receiveBroadcastStream().listen((event) {
-      setState(() {
-        if (_initialSteps == -1) _initialSteps = event as double;
-        _steps = (event as double) - _initialSteps; // Calculate steps since app opened
-      });
-    }, onError: (error) {
-      debugPrint('Step stream error: $error');
-    });
+  Future<void> _requestRuntime() async {
+    await platform.invokeMethod('requestRuntimePermissions');
+    // Add a slight delay to allow the OS to process before polling again
+    Future.delayed(const Duration(milliseconds: 500), _pollPermissions);
+  }
+
+  Future<void> _openSettings() async {
+    await platform.invokeMethod('openSettings');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('POC 2.5: Movement & Sensors'),
+        title: const Text('POC 2.6: Permission Matrix'),
         backgroundColor: const Color(0xFF141416),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _pollPermissions,
+          )
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -92,69 +98,75 @@ class _MovementTestScreenState extends State<MovementTestScreen> {
           children: [
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF1493)),
-              onPressed: _requestPermissions,
-              child: const Text('Request Physical Activity & GPS Permissions'),
+              onPressed: _requestRuntime,
+              child: const Text('Request Standard Runtime Permissions'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _openSettings,
+              child: const Text('Open App Info (Settings)', style: TextStyle(color: Colors.white)),
             ),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: const Color(0xFF141416), borderRadius: BorderRadius.circular(12)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            const Text('Real-Time Permission States', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 8),
+            const Text(
+              'The app checks these states every time it resumes. Try revoking one in Settings and returning here.',
+              style: TextStyle(color: Colors.grey, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: ListView(
                 children: [
-                  const Text('Hardware Availability', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 12),
-                  _buildStatusRow('Hardware Step Counter', _sensorStatus['hasStepCounter'] == true),
-                  _buildStatusRow('Hardware Accelerometer', _sensorStatus['hasAccelerometer'] == true),
-                  _buildStatusRow('GPS Provider Enabled', _sensorStatus['isGpsEnabled'] == true),
+                  _buildPermRow('Usage Access', _permissionStates['usageAccess'], isSpecial: true),
+                  _buildPermRow('Accessibility Service', _permissionStates['accessibility'], isSpecial: true),
+                  _buildPermRow('Display Over Other Apps', _permissionStates['overlay'], isSpecial: true),
+                  _buildPermRow('Physical Activity', _permissionStates['activityRecognition']),
+                  _buildPermRow('Precise Location', _permissionStates['location']),
+                  _buildPermRow('Notifications', _permissionStates['notifications']),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: const Color(0xFF141416), borderRadius: BorderRadius.circular(12)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Live Activity Feed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 12),
-                  const Text('Steps taken in current session:', style: TextStyle(color: Colors.grey)),
-                  Text(
-                    _steps.toInt().toString(),
-                    style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Color(0xFFFF1493)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Expanded(
-              child: SingleChildScrollView(
-                child: Text(
-                  'Test Instructions:\n\n'
-                  '1. Request permissions above.\n'
-                  '2. Leave phone on table (Steps should not change).\n'
-                  '3. Shake the phone violently (Should NOT register as steps).\n'
-                  '4. Walk around the room (Steps should increase).\n'
-                  '5. Lock the screen, walk 20 steps, unlock. (Steps should update).',
-                  style: TextStyle(color: Colors.grey, height: 1.5),
-                ),
-              ),
-            )
           ],
         ),
       ),
     );
   }
 
-  Widget _buildStatusRow(String label, bool isAvailable) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
+  Widget _buildPermRow(String name, bool? isGranted, {bool isSpecial = false}) {
+    final granted = isGranted == true;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141416),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: granted ? Colors.green.withOpacity(0.5) : Colors.red.withOpacity(0.5)),
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label),
-          Icon(isAvailable ? Icons.check_circle : Icons.cancel, color: isAvailable ? Colors.green : Colors.red),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (isSpecial) const Text('Special Access', style: TextStyle(fontSize: 10, color: Colors.amber)),
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: granted ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              granted ? 'GRANTED' : 'DENIED/REVOKED',
+              style: TextStyle(
+                color: granted ? Colors.green : Colors.red,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ],
       ),
     );
