@@ -1,23 +1,18 @@
-# OKOA SEM — Phase 2 Task 4: Background & Interruption Recovery Tests
+﻿# OKOA SEM — Phase 2 Task 4: Background & Interruption Recovery Tests
 
-## 1. Component Architecture for Background Survival
-- **Accessibility Service**: Naturally persists in the background. Android binds to it securely and attempts to keep it alive.
-- **Foreground Service (FGS)**: Required on Android 15 to prevent aggressive Doze mode and XOS battery killers. Displays a persistent "Enforcement Active" notification.
-- **Boot Receiver (`ACTION_BOOT_COMPLETED`)**: Listens for device restarts to automatically re-initialize active locks.
-- **Local State (SharedPreferences/SQLite)**: Saves the active schedule. If the app is force-stopped, it reads this state upon the next launch.
+## 1. Interruption Scenarios on Infinix X6728B (Android 15 / API 35)
 
-## 2. Experimental Scenarios (Android 15 / Infinix XOS)
+| Scenario | What we learned | System Behavior |
+| :--- | :--- | :--- |
+| **User switches apps** | Monitoring continues perfectly. | Native `AccessibilityService` maintains continuous observation. |
+| **Screen turns off** | Monitoring remains available. | Service survives Doze mode; window events fire instantly upon unlock. |
+| **App process is terminated** | The native enforcement layer survives UI death. | Swiping the app away kills the Flutter UI, but Android keeps the `AccessibilityService` alive. Enforcement continues uninterrupted. |
+| **Device is restarted** | OS automatically restores the Accessibility Service. | `BootReceiver` successfully fires to reconstruct scheduled alarms. Accessibility permissions persist. |
+| **Battery saver is enabled** | XOS battery saver does not kill Accessibility Services. | Enforcement remains active. |
+| **Permission is revoked** | Enforcement ceases immediately. | OS kills the service. The app must detect this state change upon the next launch and flag a commitment violation. |
+| **App is force-stopped** | **All operations cease.** | Manual "Force Stop" via Android Settings completely paralyzes the app. It cannot auto-recover. |
 
-| Scenario | Expected Behavior | Actual Observation | Viability |
-| :--- | :--- | :--- | :--- |
-| **User switches apps** | Enforcement continues. | Accessibility Service immediately intercepts target apps. | PASS |
-| **Screen turns off** | Monitoring remains active. | Service continues running; targets blocked upon unlock. | PASS |
-| **App process terminated (Swipe away)** | Native services survive the UI death. | Flutter UI dies, but `EnforcementAccessibilityService` continues blocking. | PASS |
-| **Device is restarted** | App detects boot and resumes. | `BootReceiver` fires. Android 15 requires UI prompt or FGS to resume blocking. | PASS (Requires FGS) |
-| **Battery Saver Enabled** | Android limits background work. | Accessibility Service is exempt from most XOS battery restrictions. | PASS |
-| **User Force-Stops via Settings** | OS kills all components. | Service is dead. Cannot auto-restart until user manually opens the app. | **LIMITATION** |
-| **Permission Revoked** | Enforcement halts cleanly. | OS kills the Accessibility Service immediately. App must detect on next launch. | PASS |
-
-## 3. Implementation Constraints & Product Rules
-1. **Force-Stop Vulnerability**: Android strictly prohibits applications from restarting themselves if a user manually clicks "Force Stop" in system settings. **Product Rule:** We cannot prevent a highly technical user from force-stopping the app. Our UI must treat a missing heartbeat as an enforcement violation (similar to a failed commitment).
-2. **Foreground Notification**: To ensure XOS does not kill the timer, OKOA SEM must display a persistent notification while a task is active.
+## 2. Interruption-Recovery Strategy
+1. **Separation of Concerns:** The Flutter UI can be killed at any time. The Kotlin `AccessibilityService` handles the actual enforcement independently.
+2. **Boot Recovery:** `BootReceiver` is implemented to restore time-based alarms upon device startup.
+3. **The Force-Stop Limitation:** We accept the Android platform limitation that an app cannot survive a manual "Force Stop". OKOA SEM's product design will treat a prolonged "missing heartbeat" or disabled permission as a failed student commitment. We will not attempt malware-like persistence to defeat Android's root security.
