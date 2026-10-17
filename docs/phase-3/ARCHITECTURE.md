@@ -245,7 +245,43 @@ apps/mobile/lib/
 └── main.dart                         # Application entrypoint (Dependency initialization & runApp)
 ```
 
-> **Implementation Note:** Modules are introduced progressively as concrete features are implemented, preserving clean boundaries at every step.
+### 6.1 Scaffolded Directory Baseline (Tracked with `.gitkeep`)
+
+The core architecture directories have been established and tracked in version control:
+```text
+apps/mobile/lib/
+├── app/
+│   └── .gitkeep                      # app.dart, router, configuration, theme
+├── core/
+│   └── .gitkeep                      # errors, logging, database config, platform channels, utilities
+├── features/
+│   ├── tasks/
+│   │   ├── data/
+│   │   │   └── .gitkeep
+│   │   ├── domain/
+│   │   │   └── .gitkeep
+│   │   └── presentation/
+│   │       └── .gitkeep
+│   ├── schedules/
+│   │   ├── data/
+│   │   │   └── .gitkeep
+│   │   ├── domain/
+│   │   │   └── .gitkeep
+│   │   └── presentation/
+│   │       └── .gitkeep
+│   └── enforcement/
+│       ├── data/
+│       │   └── .gitkeep
+│       ├── domain/
+│       │   └── .gitkeep
+│       └── presentation/
+│           └── .gitkeep
+├── shared/
+│   └── .gitkeep                      # Reusable widgets and design primitives
+└── main.dart                         # Existing entry point
+```
+
+> **Implementation Note:** Modules are introduced progressively with real responsibilities, preserving clean boundaries at every step.
 
 ---
 
