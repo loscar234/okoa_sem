@@ -12,5 +12,6 @@ class DatabaseException implements Exception {
 
 /// Thrown when a query targeting a specific task ID finds no matching record.
 class TaskNotFoundException extends DatabaseException {
-  const TaskNotFoundException(int id) : super('Task with ID $id was not found');
+  const TaskNotFoundException(Object id)
+    : super('Task with ID $id was not found');
 }

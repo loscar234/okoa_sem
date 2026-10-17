@@ -18,10 +18,16 @@ class AppPreferences extends Table {
 
 /// Persistent local task entities supporting offline-first scheduling and tracking.
 class LocalTasks extends Table {
-  IntColumn get id => integer().autoIncrement()();
+  TextColumn get id => text()();
   TextColumn get title => text().withLength(min: 1, max: 255)();
-  BoolColumn get isActive => boolean().withDefault(const Constant(false))();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  TextColumn get taskType => text().withDefault(const Constant('time'))();
+  BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
 }
 
 LazyDatabase _openConnection() {

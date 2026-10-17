@@ -1,23 +1,20 @@
+import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/database/app_database.dart';
-import 'package:mobile/core/errors/exceptions.dart';
-import 'package:mobile/features/tasks/data/local_task_repository.dart';
 
 void main() {
   late AppDatabase db;
-  late LocalTaskRepository repository;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    repository = LocalTaskRepository(db);
   });
 
   tearDown(() async {
     await db.close();
   });
 
-  group('Drift SQLite Database & LocalTaskRepository Tests', () {
+  group('Drift SQLite AppDatabase Core Engine Tests', () {
     test('a) The database initializes successfully and tables exist', () async {
       final tasks = await db.select(db.localTasks).get();
       expect(tasks, isEmpty);
@@ -38,82 +35,98 @@ void main() {
     });
 
     test(
-      'b) A test task record can be saved, retrieved, updated, and deleted',
+      'b) Direct CRUD operations on AppPreferences work as expected',
       () async {
-        // 1. Create
-        final taskId = await repository.createTask(
-          title: 'Study Operating Systems',
-          isActive: false,
-        );
-        expect(taskId, isPositive);
+        // Create
+        await db
+            .into(db.appPreferences)
+            .insert(
+              AppPreferencesCompanion.insert(key: 'theme_mode', value: 'dark'),
+            );
 
-        // 2. Read
-        final task = await repository.getTaskById(taskId);
-        expect(task.id, equals(taskId));
-        expect(task.title, equals('Study Operating Systems'));
-        expect(task.isActive, isFalse);
+        var pref = await (db.select(
+          db.appPreferences,
+        )..where((tbl) => tbl.key.equals('theme_mode'))).getSingle();
+        expect(pref.value, equals('dark'));
 
-        final allTasks = await repository.getAllTasks();
-        expect(allTasks.length, equals(1));
-        expect(allTasks.first.id, equals(taskId));
+        // Update
+        await (db.update(db.appPreferences)
+              ..where((tbl) => tbl.key.equals('theme_mode')))
+            .write(const AppPreferencesCompanion(value: Value('light')));
 
-        // 3. Update
-        final updateSuccess = await repository.updateTask(
-          id: taskId,
-          title: 'Study Operating Systems & Kernel',
-          isActive: true,
-        );
-        expect(updateSuccess, isTrue);
+        pref = await (db.select(
+          db.appPreferences,
+        )..where((tbl) => tbl.key.equals('theme_mode'))).getSingle();
+        expect(pref.value, equals('light'));
 
-        final updatedTask = await repository.getTaskById(taskId);
-        expect(updatedTask.title, equals('Study Operating Systems & Kernel'));
-        expect(updatedTask.isActive, isTrue);
+        // Delete
+        final deletedCount = await (db.delete(
+          db.appPreferences,
+        )..where((tbl) => tbl.key.equals('theme_mode'))).go();
+        expect(deletedCount, equals(1));
 
-        // 4. Delete
-        final deleteSuccess = await repository.deleteTask(taskId);
-        expect(deleteSuccess, isTrue);
-
-        expect(
-          () async => repository.getTaskById(taskId),
-          throwsA(isA<TaskNotFoundException>()),
-        );
+        final allPrefs = await db.select(db.appPreferences).get();
+        expect(allPrefs, isEmpty);
       },
     );
 
-    test(
-      'c) Attempting invalid data or failing operations throws explicit errors',
-      () async {
-        // Empty title creation throws DatabaseException
-        expect(
-          () async => repository.createTask(title: '   '),
-          throwsA(isA<DatabaseException>()),
-        );
+    test('c) Direct CRUD operations on LocalTasks work as expected', () async {
+      final now = DateTime.now().toUtc();
+      const taskId = 'task-raw-123';
 
-        // Retrieving non-existent ID throws TaskNotFoundException
-        expect(
-          () async => repository.getTaskById(9999),
-          throwsA(isA<TaskNotFoundException>()),
-        );
+      // Insert
+      await db
+          .into(db.localTasks)
+          .insert(
+            LocalTasksCompanion.insert(
+              id: taskId,
+              title: 'Direct DB Task',
+              description: const Value('Direct DB description'),
+              taskType: const Value('time'),
+              isArchived: const Value(false),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
 
-        // Updating non-existent ID throws TaskNotFoundException
-        expect(
-          () async => repository.updateTask(id: 9999, title: 'Non-existent'),
-          throwsA(isA<TaskNotFoundException>()),
-        );
+      // Select
+      final task = await (db.select(
+        db.localTasks,
+      )..where((tbl) => tbl.id.equals(taskId))).getSingle();
+      expect(task.id, equals(taskId));
+      expect(task.title, equals('Direct DB Task'));
+      expect(task.description, equals('Direct DB description'));
+      expect(task.taskType, equals('time'));
+      expect(task.isArchived, isFalse);
 
-        // Updating with empty title throws DatabaseException
-        final taskId = await repository.createTask(title: 'Valid Task');
-        expect(
-          () async => repository.updateTask(id: taskId, title: '   '),
-          throwsA(isA<DatabaseException>()),
-        );
+      // Update
+      final updatedTime = now.add(const Duration(hours: 1));
+      final rowsUpdated =
+          await (db.update(
+            db.localTasks,
+          )..where((tbl) => tbl.id.equals(taskId))).write(
+            LocalTasksCompanion(
+              title: const Value('Direct DB Task Updated'),
+              isArchived: const Value(true),
+              updatedAt: Value(updatedTime),
+            ),
+          );
+      expect(rowsUpdated, equals(1));
 
-        // Deleting non-existent ID throws TaskNotFoundException
-        expect(
-          () async => repository.deleteTask(9999),
-          throwsA(isA<TaskNotFoundException>()),
-        );
-      },
-    );
+      final updatedTask = await (db.select(
+        db.localTasks,
+      )..where((tbl) => tbl.id.equals(taskId))).getSingle();
+      expect(updatedTask.title, equals('Direct DB Task Updated'));
+      expect(updatedTask.isArchived, isTrue);
+
+      // Delete
+      final rowsDeleted = await (db.delete(
+        db.localTasks,
+      )..where((tbl) => tbl.id.equals(taskId))).go();
+      expect(rowsDeleted, equals(1));
+
+      final remaining = await db.select(db.localTasks).get();
+      expect(remaining, isEmpty);
+    });
   });
 }

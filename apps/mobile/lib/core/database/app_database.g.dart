@@ -219,16 +219,12 @@ class $LocalTasksTable extends LocalTasks
   $LocalTasksTable(this.attachedDatabase, [this._alias]);
   static const VerificationMeta _idMeta = const VerificationMeta('id');
   @override
-  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
     'id',
     aliasedName,
     false,
-    hasAutoIncrement: true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'PRIMARY KEY AUTOINCREMENT',
-    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
   );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
@@ -243,18 +239,42 @@ class $LocalTasksTable extends LocalTasks
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _isActiveMeta = const VerificationMeta(
-    'isActive',
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
   );
   @override
-  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
-    'is_active',
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _taskTypeMeta = const VerificationMeta(
+    'taskType',
+  );
+  @override
+  late final GeneratedColumn<String> taskType = GeneratedColumn<String>(
+    'task_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('time'),
+  );
+  static const VerificationMeta _isArchivedMeta = const VerificationMeta(
+    'isArchived',
+  );
+  @override
+  late final GeneratedColumn<bool> isArchived = GeneratedColumn<bool>(
+    'is_archived',
     aliasedName,
     false,
     type: DriftSqlType.bool,
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("is_active" IN (0, 1))',
+      'CHECK ("is_archived" IN (0, 1))',
     ),
     defaultValue: const Constant(false),
   );
@@ -267,11 +287,29 @@ class $LocalTasksTable extends LocalTasks
     aliasedName,
     false,
     type: DriftSqlType.dateTime,
-    requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
   );
   @override
-  List<GeneratedColumn> get $columns => [id, title, isActive, createdAt];
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    description,
+    taskType,
+    isArchived,
+    createdAt,
+    updatedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -286,6 +324,8 @@ class $LocalTasksTable extends LocalTasks
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
     }
     if (data.containsKey('title')) {
       context.handle(
@@ -295,10 +335,25 @@ class $LocalTasksTable extends LocalTasks
     } else if (isInserting) {
       context.missing(_titleMeta);
     }
-    if (data.containsKey('is_active')) {
+    if (data.containsKey('description')) {
       context.handle(
-        _isActiveMeta,
-        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('task_type')) {
+      context.handle(
+        _taskTypeMeta,
+        taskType.isAcceptableOrUnknown(data['task_type']!, _taskTypeMeta),
+      );
+    }
+    if (data.containsKey('is_archived')) {
+      context.handle(
+        _isArchivedMeta,
+        isArchived.isAcceptableOrUnknown(data['is_archived']!, _isArchivedMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -306,6 +361,16 @@ class $LocalTasksTable extends LocalTasks
         _createdAtMeta,
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
     }
     return context;
   }
@@ -317,20 +382,32 @@ class $LocalTasksTable extends LocalTasks
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return LocalTask(
       id: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
+        DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
-      isActive: attachedDatabase.typeMapping.read(
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      taskType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_type'],
+      )!,
+      isArchived: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
-        data['${effectivePrefix}is_active'],
+        data['${effectivePrefix}is_archived'],
       )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
       )!,
     );
   }
@@ -342,23 +419,32 @@ class $LocalTasksTable extends LocalTasks
 }
 
 class LocalTask extends DataClass implements Insertable<LocalTask> {
-  final int id;
+  final String id;
   final String title;
-  final bool isActive;
+  final String description;
+  final String taskType;
+  final bool isArchived;
   final DateTime createdAt;
+  final DateTime updatedAt;
   const LocalTask({
     required this.id,
     required this.title,
-    required this.isActive,
+    required this.description,
+    required this.taskType,
+    required this.isArchived,
     required this.createdAt,
+    required this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    map['id'] = Variable<int>(id);
+    map['id'] = Variable<String>(id);
     map['title'] = Variable<String>(title);
-    map['is_active'] = Variable<bool>(isActive);
+    map['description'] = Variable<String>(description);
+    map['task_type'] = Variable<String>(taskType);
+    map['is_archived'] = Variable<bool>(isArchived);
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
 
@@ -366,8 +452,11 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     return LocalTasksCompanion(
       id: Value(id),
       title: Value(title),
-      isActive: Value(isActive),
+      description: Value(description),
+      taskType: Value(taskType),
+      isArchived: Value(isArchived),
       createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
     );
   }
 
@@ -377,40 +466,59 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return LocalTask(
-      id: serializer.fromJson<int>(json['id']),
+      id: serializer.fromJson<String>(json['id']),
       title: serializer.fromJson<String>(json['title']),
-      isActive: serializer.fromJson<bool>(json['isActive']),
+      description: serializer.fromJson<String>(json['description']),
+      taskType: serializer.fromJson<String>(json['taskType']),
+      isArchived: serializer.fromJson<bool>(json['isArchived']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
   @override
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
-      'id': serializer.toJson<int>(id),
+      'id': serializer.toJson<String>(id),
       'title': serializer.toJson<String>(title),
-      'isActive': serializer.toJson<bool>(isActive),
+      'description': serializer.toJson<String>(description),
+      'taskType': serializer.toJson<String>(taskType),
+      'isArchived': serializer.toJson<bool>(isArchived),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
 
   LocalTask copyWith({
-    int? id,
+    String? id,
     String? title,
-    bool? isActive,
+    String? description,
+    String? taskType,
+    bool? isArchived,
     DateTime? createdAt,
+    DateTime? updatedAt,
   }) => LocalTask(
     id: id ?? this.id,
     title: title ?? this.title,
-    isActive: isActive ?? this.isActive,
+    description: description ?? this.description,
+    taskType: taskType ?? this.taskType,
+    isArchived: isArchived ?? this.isArchived,
     createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
   );
   LocalTask copyWithCompanion(LocalTasksCompanion data) {
     return LocalTask(
       id: data.id.present ? data.id.value : this.id,
       title: data.title.present ? data.title.value : this.title,
-      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      taskType: data.taskType.present ? data.taskType.value : this.taskType,
+      isArchived: data.isArchived.present
+          ? data.isArchived.value
+          : this.isArchived,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -419,66 +527,111 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     return (StringBuffer('LocalTask(')
           ..write('id: $id, ')
           ..write('title: $title, ')
-          ..write('isActive: $isActive, ')
-          ..write('createdAt: $createdAt')
+          ..write('description: $description, ')
+          ..write('taskType: $taskType, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, title, isActive, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    title,
+    description,
+    taskType,
+    isArchived,
+    createdAt,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is LocalTask &&
           other.id == this.id &&
           other.title == this.title &&
-          other.isActive == this.isActive &&
-          other.createdAt == this.createdAt);
+          other.description == this.description &&
+          other.taskType == this.taskType &&
+          other.isArchived == this.isArchived &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
-  final Value<int> id;
+  final Value<String> id;
   final Value<String> title;
-  final Value<bool> isActive;
+  final Value<String> description;
+  final Value<String> taskType;
+  final Value<bool> isArchived;
   final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
   const LocalTasksCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
-    this.isActive = const Value.absent(),
+    this.description = const Value.absent(),
+    this.taskType = const Value.absent(),
+    this.isArchived = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
   });
   LocalTasksCompanion.insert({
-    this.id = const Value.absent(),
+    required String id,
     required String title,
-    this.isActive = const Value.absent(),
-    this.createdAt = const Value.absent(),
-  }) : title = Value(title);
+    this.description = const Value.absent(),
+    this.taskType = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
   static Insertable<LocalTask> custom({
-    Expression<int>? id,
+    Expression<String>? id,
     Expression<String>? title,
-    Expression<bool>? isActive,
+    Expression<String>? description,
+    Expression<String>? taskType,
+    Expression<bool>? isArchived,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (title != null) 'title': title,
-      if (isActive != null) 'is_active': isActive,
+      if (description != null) 'description': description,
+      if (taskType != null) 'task_type': taskType,
+      if (isArchived != null) 'is_archived': isArchived,
       if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
     });
   }
 
   LocalTasksCompanion copyWith({
-    Value<int>? id,
+    Value<String>? id,
     Value<String>? title,
-    Value<bool>? isActive,
+    Value<String>? description,
+    Value<String>? taskType,
+    Value<bool>? isArchived,
     Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
   }) {
     return LocalTasksCompanion(
       id: id ?? this.id,
       title: title ?? this.title,
-      isActive: isActive ?? this.isActive,
+      description: description ?? this.description,
+      taskType: taskType ?? this.taskType,
+      isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
     );
   }
 
@@ -486,16 +639,28 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     if (id.present) {
-      map['id'] = Variable<int>(id.value);
+      map['id'] = Variable<String>(id.value);
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
     }
-    if (isActive.present) {
-      map['is_active'] = Variable<bool>(isActive.value);
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (taskType.present) {
+      map['task_type'] = Variable<String>(taskType.value);
+    }
+    if (isArchived.present) {
+      map['is_archived'] = Variable<bool>(isArchived.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
     }
     return map;
   }
@@ -505,8 +670,12 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     return (StringBuffer('LocalTasksCompanion(')
           ..write('id: $id, ')
           ..write('title: $title, ')
-          ..write('isActive: $isActive, ')
-          ..write('createdAt: $createdAt')
+          ..write('description: $description, ')
+          ..write('taskType: $taskType, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -677,16 +846,24 @@ typedef $$AppPreferencesTableProcessedTableManager =
       PrefetchHooks Function()
     >;
 typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
-  Value<int> id,
+  required String id,
   required String title,
-  Value<bool> isActive,
-  Value<DateTime> createdAt,
+  Value<String> description,
+  Value<String> taskType,
+  Value<bool> isArchived,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
 });
 typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
-  Value<int> id,
+  Value<String> id,
   Value<String> title,
-  Value<bool> isActive,
+  Value<String> description,
+  Value<String> taskType,
+  Value<bool> isArchived,
   Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
 });
 
 class $$LocalTasksTableFilterComposer
@@ -698,7 +875,7 @@ class $$LocalTasksTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<int> get id => $composableBuilder(
+  ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnFilters(column),
   );
@@ -708,13 +885,28 @@ class $$LocalTasksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<bool> get isActive => $composableBuilder(
-    column: $table.isActive,
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskType => $composableBuilder(
+    column: $table.taskType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isArchived => $composableBuilder(
+    column: $table.isArchived,
     builder: (column) => ColumnFilters(column),
   );
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -728,7 +920,7 @@ class $$LocalTasksTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<int> get id => $composableBuilder(
+  ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnOrderings(column),
   );
@@ -738,13 +930,28 @@ class $$LocalTasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<bool> get isActive => $composableBuilder(
-    column: $table.isActive,
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskType => $composableBuilder(
+    column: $table.taskType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isArchived => $composableBuilder(
+    column: $table.isArchived,
     builder: (column) => ColumnOrderings(column),
   );
 
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -758,17 +965,30 @@ class $$LocalTasksTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<int> get id =>
+  GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
 
-  GeneratedColumn<bool> get isActive =>
-      $composableBuilder(column: $table.isActive, builder: (column) => column);
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get taskType =>
+      $composableBuilder(column: $table.taskType, builder: (column) => column);
+
+  GeneratedColumn<bool> get isArchived => $composableBuilder(
+    column: $table.isArchived,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
 
 class $$LocalTasksTableTableManager
@@ -802,27 +1022,43 @@ class $$LocalTasksTableTableManager
               $$LocalTasksTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
-                Value<int> id = const Value.absent(),
+                Value<String> id = const Value.absent(),
                 Value<String> title = const Value.absent(),
-                Value<bool> isActive = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String> taskType = const Value.absent(),
+                Value<bool> isArchived = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
               }) => LocalTasksCompanion(
                 id: id,
                 title: title,
-                isActive: isActive,
+                description: description,
+                taskType: taskType,
+                isArchived: isArchived,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
               ),
           createCompanionCallback:
               ({
-                Value<int> id = const Value.absent(),
+                required String id,
                 required String title,
-                Value<bool> isActive = const Value.absent(),
-                Value<DateTime> createdAt = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String> taskType = const Value.absent(),
+                Value<bool> isArchived = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
               }) => LocalTasksCompanion.insert(
                 id: id,
                 title: title,
-                isActive: isActive,
+                description: description,
+                taskType: taskType,
+                isArchived: isArchived,
                 createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map(
