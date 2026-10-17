@@ -1,14 +1,13 @@
-import 'dart:async';
-
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 void main() {
-  runApp(const RestrictionPOCApp());
+  runApp(const MovementPOCApp());
 }
 
-class RestrictionPOCApp extends StatelessWidget {
-  const RestrictionPOCApp({super.key});
+class MovementPOCApp extends StatelessWidget {
+  const MovementPOCApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -21,119 +20,69 @@ class RestrictionPOCApp extends StatelessWidget {
           surface: Color(0xFF141416),
         ),
       ),
-      home: const RestrictionTestBenchScreen(),
+      home: const MovementTestScreen(),
     );
   }
 }
 
-class RestrictionTestBenchScreen extends StatefulWidget {
-  const RestrictionTestBenchScreen({super.key});
+class MovementTestScreen extends StatefulWidget {
+  const MovementTestScreen({super.key});
 
   @override
-  State<RestrictionTestBenchScreen> createState() =>
-      _RestrictionTestBenchScreenState();
+  State<MovementTestScreen> createState() => _MovementTestScreenState();
 }
 
-class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
-    with WidgetsBindingObserver {
-  static const enforcementChannel = MethodChannel(
-    'com.okoasem/enforcement_channel',
-  );
+class _MovementTestScreenState extends State<MovementTestScreen> {
+  static const platform = MethodChannel('com.okoasem/movement_channel');
+  static const stepStream = EventChannel('com.okoasem/step_stream');
 
-  bool _isAccessibilityEnabled = false;
-  bool _isEnforcementActive = false;
-  final String _targetPackage = 'com.android.chrome';
-  final List<String> _interceptionLogs = [];
-  Timer? _statusPollTimer;
+  Map<dynamic, dynamic> _sensorStatus = {};
+  double _steps = 0;
+  double _initialSteps = -1;
+  StreamSubscription? _stepSubscription;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _setupMethodCallHandler();
-    _checkStatus();
-    _statusPollTimer = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => _checkStatus(),
-    );
+    _checkSensors();
+    _startListeningToSteps();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _statusPollTimer?.cancel();
+    _stepSubscription?.cancel();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkStatus();
-    }
-  }
-
-  void _setupMethodCallHandler() {
-    enforcementChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onAppBlocked') {
-        final Map<dynamic, dynamic> data =
-            call.arguments as Map<dynamic, dynamic>;
-        final String pkg = data['package'].toString();
-        final now = DateTime.now();
-        final timeStr =
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
-        setState(() {
-          _interceptionLogs.insert(
-            0,
-            '[$timeStr] BLOCKED: $pkg -> Redirected to Home & OKOA SEM',
-          );
-        });
-      }
-    });
-  }
-
-  Future<void> _checkStatus() async {
+  Future<void> _checkSensors() async {
     try {
-      final Map<dynamic, dynamic>? status = await enforcementChannel
-          .invokeMapMethod('getEnforcementStatus');
-      if (status != null && mounted) {
-        setState(() {
-          _isAccessibilityEnabled = status['serviceRunning'] as bool? ?? false;
-          _isEnforcementActive = status['enforcementActive'] as bool? ?? false;
-        });
-      }
+      final status = await platform.invokeMapMethod('checkSensors');
+      setState(() => _sensorStatus = status ?? {});
     } on PlatformException catch (e) {
-      debugPrint('Status check error: ${e.message}');
+      debugPrint('Sensor check error: ${e.message}');
     }
   }
 
-  Future<void> _toggleEnforcement(bool value) async {
-    try {
-      final bool active =
-          await enforcementChannel.invokeMethod<bool>('setEnforcementActive', {
-            'active': value,
-          }) ??
-          false;
+  Future<void> _requestPermissions() async {
+    await platform.invokeMethod('requestPermissions');
+  }
+
+  void _startListeningToSteps() {
+    _stepSubscription = stepStream.receiveBroadcastStream().listen((event) {
       setState(() {
-        _isEnforcementActive = active;
+        if (_initialSteps == -1) _initialSteps = event as double;
+        _steps = (event as double) - _initialSteps; // Calculate steps since app opened
       });
-    } on PlatformException catch (e) {
-      debugPrint('Enforcement toggle error: ${e.message}');
-    }
-  }
-
-  Future<void> _openAccessibilitySettings() async {
-    try {
-      await enforcementChannel.invokeMethod('openAccessibilitySettings');
-    } on PlatformException catch (e) {
-      debugPrint('Settings navigation error: ${e.message}');
-    }
+    }, onError: (error) {
+      debugPrint('Step stream error: $error');
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('POC 2.3: App Restriction Gate'),
+        title: const Text('POC 2.5: Movement & Sensors'),
         backgroundColor: const Color(0xFF141416),
       ),
       body: Padding(
@@ -141,152 +90,72 @@ class _RestrictionTestBenchScreenState extends State<RestrictionTestBenchScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF141416),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isAccessibilityEnabled ? Colors.green : Colors.red,
-                  width: 1.5,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _isAccessibilityEnabled
-                            ? 'ACCESSIBILITY SERVICE: ACTIVE'
-                            : 'ACCESSIBILITY SERVICE: OFF',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: _isAccessibilityEnabled
-                              ? Colors.green
-                              : Colors.red,
-                        ),
-                      ),
-                      Icon(
-                        _isAccessibilityEnabled
-                            ? Icons.check_circle
-                            : Icons.warning_amber_rounded,
-                        color: _isAccessibilityEnabled
-                            ? Colors.green
-                            : Colors.red,
-                      ),
-                    ],
-                  ),
-                  if (!_isAccessibilityEnabled) ...[
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF1493),
-                      ),
-                      onPressed: _openAccessibilitySettings,
-                      child: const Text('Open Accessibility Settings'),
-                    ),
-                  ],
-                ],
-              ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF1493)),
+              onPressed: _requestPermissions,
+              child: const Text('Request Physical Activity & GPS Permissions'),
             ),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF141416),
-                borderRadius: BorderRadius.circular(12),
-              ),
+              decoration: BoxDecoration(color: const Color(0xFF141416), borderRadius: BorderRadius.circular(12)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Active Enforcement Session',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Target Locked App: $_targetPackage',
-                    style: const TextStyle(color: Colors.grey),
-                  ),
+                  const Text('Hardware Availability', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Enforcement Gate Active'),
-                    subtitle: Text(
-                      _isEnforcementActive
-                          ? 'Interception engaged. Chrome is locked.'
-                          : 'Idle. Target apps open freely.',
-                      style: TextStyle(
-                        color: _isEnforcementActive
-                            ? const Color(0xFFFF1493)
-                            : Colors.grey,
-                      ),
-                    ),
-                    value: _isEnforcementActive,
-                    activeThumbColor: const Color(0xFFFF1493),
-                    onChanged: _isAccessibilityEnabled
-                        ? _toggleEnforcement
-                        : null,
+                  _buildStatusRow('Hardware Step Counter', _sensorStatus['hasStepCounter'] == true),
+                  _buildStatusRow('Hardware Accelerometer', _sensorStatus['hasAccelerometer'] == true),
+                  _buildStatusRow('GPS Provider Enabled', _sensorStatus['isGpsEnabled'] == true),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: const Color(0xFF141416), borderRadius: BorderRadius.circular(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Live Activity Feed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 12),
+                  const Text('Steps taken in current session:', style: TextStyle(color: Colors.grey)),
+                  Text(
+                    _steps.toInt().toString(),
+                    style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Color(0xFFFF1493)),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Real-Time Interception Log',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+            const Expanded(
+              child: SingleChildScrollView(
+                child: Text(
+                  'Test Instructions:\n\n'
+                  '1. Request permissions above.\n'
+                  '2. Leave phone on table (Steps should not change).\n'
+                  '3. Shake the phone violently (Should NOT register as steps).\n'
+                  '4. Walk around the room (Steps should increase).\n'
+                  '5. Lock the screen, walk 20 steps, unlock. (Steps should update).',
+                  style: TextStyle(color: Colors.grey, height: 1.5),
                 ),
-                if (_interceptionLogs.isNotEmpty)
-                  TextButton(
-                    onPressed: () => setState(() => _interceptionLogs.clear()),
-                    child: const Text(
-                      'Clear',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF141416),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: _interceptionLogs.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No interception events yet. Turn enforcement ON and attempt to open Chrome.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: _interceptionLogs.length,
-                        itemBuilder: (context, index) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4.0),
-                            child: Text(
-                              _interceptionLogs[index],
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Color(0xFFFF1493),
-                                fontFamily: 'monospace',
-                              ),
-                            ),
-                          );
-                        },
-                      ),
               ),
-            ),
+            )
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildStatusRow(String label, bool isAvailable) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label),
+          Icon(isAvailable ? Icons.check_circle : Icons.cancel, color: isAvailable ? Colors.green : Colors.red),
+        ],
       ),
     );
   }
