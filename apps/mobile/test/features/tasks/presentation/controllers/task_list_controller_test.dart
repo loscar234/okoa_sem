@@ -1,0 +1,200 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:mobile/core/errors/exceptions.dart';
+import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
+import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
+
+class MockTaskRepository extends Mock implements TaskRepository {}
+
+void main() {
+  late MockTaskRepository mockRepository;
+  late ProviderContainer container;
+
+  final testDate = DateTime.utc(2026, 10, 18, 12, 0, 0);
+
+  final sampleTask = TaskEntity(
+    id: 'sample-task-1',
+    title: 'Study Architecture',
+    description: 'Clean Architecture in Flutter',
+    taskType: TaskType.time,
+    isArchived: false,
+    createdAt: testDate,
+    updatedAt: testDate,
+  );
+
+  setUpAll(() {
+    registerFallbackValue(
+      TaskEntity(
+        id: 'fallback-id',
+        title: 'fallback',
+        description: 'fallback',
+        taskType: TaskType.time,
+        isArchived: false,
+        createdAt: DateTime.utc(2026, 1, 1),
+        updatedAt: DateTime.utc(2026, 1, 1),
+      ),
+    );
+  });
+
+  setUp(() {
+    mockRepository = MockTaskRepository();
+  });
+
+  tearDown(() {
+    container.dispose();
+  });
+
+  group('TaskListController Unit Tests', () {
+    test(
+      'a) Controller starts in a loading state and transitions to data',
+      () async {
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => [sampleTask]);
+
+        container = ProviderContainer(
+          overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+        );
+
+        final states = <AsyncValue<List<TaskEntity>>>[];
+        container.listen(
+          taskListControllerProvider,
+          (previous, next) => states.add(next),
+          fireImmediately: true,
+        );
+
+        // Verify initial state is loading
+        expect(states.first, isA<AsyncLoading<List<TaskEntity>>>());
+
+        // Wait for asynchronous build completion
+        final result = await container.read(taskListControllerProvider.future);
+        expect(result, equals([sampleTask]));
+
+        // Verify final state is data
+        expect(states.last, isA<AsyncData<List<TaskEntity>>>());
+        expect(states.last.value, equals([sampleTask]));
+        verify(() => mockRepository.getAllTasks()).called(1);
+      },
+    );
+
+    test('b) Controller transitions to an error state if repository throws an exception', () async {
+      when(() => mockRepository.getAllTasks()).thenAnswer(
+        (_) => Future.error(const DatabaseException('Database read failure')),
+      );
+
+      container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+      );
+
+      final states = <AsyncValue<List<TaskEntity>>>[];
+      container.listen(
+        taskListControllerProvider,
+        (previous, next) => states.add(next),
+        onError: (err, st) {},
+        fireImmediately: true,
+      );
+
+      // Wait for asynchronous pipeline to settle
+      await pumpEventQueue();
+
+      // State must transition to AsyncError
+      final currentState = container.read(taskListControllerProvider);
+      expect(currentState, isA<AsyncError<List<TaskEntity>>>());
+      expect(currentState.error, isA<DatabaseException>());
+      expect(states.last, isA<AsyncError<List<TaskEntity>>>());
+    });
+
+    test(
+      'c) addTask successfully saves a new task and updates the state',
+      () async {
+        final initialTasks = [sampleTask];
+        final createdTask = TaskEntity(
+          id: 'new-task-uuid',
+          title: 'New Exam Prep',
+          description: 'Review Past Papers',
+          taskType: TaskType.application,
+          isArchived: false,
+          createdAt: testDate,
+          updatedAt: testDate,
+        );
+
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => initialTasks);
+        when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+
+        container = ProviderContainer(
+          overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+        );
+
+        // Await initial build
+        await container.read(taskListControllerProvider.future);
+
+        // Prepare repository response for post-add refresh
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => [createdTask, sampleTask]);
+
+        // Add task via controller
+        await container
+            .read(taskListControllerProvider.notifier)
+            .addTask(
+              'New Exam Prep',
+              'Review Past Papers',
+              TaskType.application,
+            );
+
+        // Verify repository received the task
+        verify(
+          () => mockRepository.createTask(
+            any(
+              that: isA<TaskEntity>()
+                  .having((t) => t.title, 'title', 'New Exam Prep')
+                  .having(
+                    (t) => t.description,
+                    'description',
+                    'Review Past Papers',
+                  )
+                  .having((t) => t.taskType, 'taskType', TaskType.application),
+            ),
+          ),
+        ).called(1);
+
+        // Verify state is updated with the new task list
+        final finalState = container.read(taskListControllerProvider);
+        expect(finalState, isA<AsyncData<List<TaskEntity>>>());
+        expect(finalState.value, equals([createdTask, sampleTask]));
+      },
+    );
+
+    test(
+      'd) loadTasks manually triggers state reload and reflects errors',
+      () async {
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => [sampleTask]);
+
+        container = ProviderContainer(
+          overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+        );
+
+        await container.read(taskListControllerProvider.future);
+        expect(
+          container.read(taskListControllerProvider).value,
+          equals([sampleTask]),
+        );
+
+        // Switch repository to throw an error on subsequent load
+        when(() => mockRepository.getAllTasks()).thenAnswer(
+          (_) => Future.error(const DatabaseException('Connection dropped')),
+        );
+
+        await container.read(taskListControllerProvider.notifier).loadTasks();
+
+        final state = container.read(taskListControllerProvider);
+        expect(state, isA<AsyncError<List<TaskEntity>>>());
+        expect(state.error, isA<DatabaseException>());
+      },
+    );
+  });
+}
