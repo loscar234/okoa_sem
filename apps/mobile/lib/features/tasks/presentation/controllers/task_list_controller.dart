@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../domain/entities/task_entity.dart';
 
@@ -24,13 +25,18 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   }
 
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
+  /// Throws [ValidationFailure] if the title is empty.
   Future<void> addTask(String title, String description, TaskType type) async {
+    if (title.trim().isEmpty) {
+      throw const ValidationFailure('Task title cannot be empty.');
+    }
+
     final repository = ref.read(taskRepositoryProvider);
     final now = DateTime.now().toUtc();
     final newTask = TaskEntity(
       id: const Uuid().v4(),
-      title: title,
-      description: description,
+      title: title.trim(),
+      description: description.trim(),
       taskType: type,
       isArchived: false,
       createdAt: now,
@@ -40,6 +46,54 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.createTask(newTask);
+      return _fetchTasks();
+    });
+  }
+
+  /// Validates and updates an existing task in [TaskRepository], then refreshes state.
+  /// Throws [ValidationFailure] if the title is empty.
+  Future<void> updateTask(TaskEntity updatedTask) async {
+    if (updatedTask.title.trim().isEmpty) {
+      throw const ValidationFailure('Task title cannot be empty.');
+    }
+
+    final repository = ref.read(taskRepositoryProvider);
+    final taskToSave = updatedTask.copyWith(
+      title: updatedTask.title.trim(),
+      description: updatedTask.description.trim(),
+      updatedAt: DateTime.now().toUtc(),
+    );
+
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() async {
+      await repository.updateTask(taskToSave);
+      return _fetchTasks();
+    });
+  }
+
+  /// Archives a task by its [id], marking [isArchived] = true, and refreshes state.
+  Future<void> archiveTask(String id) async {
+    final repository = ref.read(taskRepositoryProvider);
+    final task = await repository.getTaskById(id);
+    final archivedTask = task.copyWith(
+      isArchived: true,
+      updatedAt: DateTime.now().toUtc(),
+    );
+
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() async {
+      await repository.updateTask(archivedTask);
+      return _fetchTasks();
+    });
+  }
+
+  /// Removes a task from the database by its [id], then refreshes state.
+  Future<void> deleteTask(String id) async {
+    final repository = ref.read(taskRepositoryProvider);
+
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() async {
+      await repository.deleteTask(id);
       return _fetchTasks();
     });
   }

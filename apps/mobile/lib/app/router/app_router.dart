@@ -8,6 +8,8 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
+import '../../features/tasks/presentation/screens/task_form_screen.dart';
+import '../../features/tasks/presentation/screens/task_list_screen.dart';
 import '../../main.dart';
 
 /// Listenable that triggers GoRouter redirect re-evaluation whenever
@@ -47,6 +49,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/permissions',
         builder: (context, state) => const PermissionEducationScreen(),
+      ),
+      GoRoute(
+        path: '/tasks',
+        builder: (context, state) => const TaskListScreen(),
+      ),
+      GoRoute(
+        path: '/tasks/new',
+        builder: (context, state) => const TaskFormScreen(),
+      ),
+      GoRoute(
+        path: '/tasks/edit/:id',
+        builder: (context, state) =>
+            TaskFormScreen(taskId: state.pathParameters['id']),
       ),
     ],
     redirect: (BuildContext context, GoRouterState state) {

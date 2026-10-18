@@ -237,6 +237,12 @@ class _Phase3IntegrationScreenState
         title: const Text('OKOA SEM — Phase 3 Foundation'),
         actions: [
           IconButton(
+            key: const Key('open_tasks_screen_button'),
+            icon: const Icon(Icons.task_alt),
+            tooltip: 'Manage Tasks',
+            onPressed: () => context.push('/tasks'),
+          ),
+          IconButton(
             key: const Key('open_permissions_screen_button'),
             icon: const Icon(Icons.shield_outlined),
             tooltip: 'Enforcement Permissions',
@@ -310,6 +316,13 @@ class _Phase3IntegrationScreenState
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AppButton.secondary(
+                      key: const Key('manage_tasks_button'),
+                      onPressed: () => context.push('/tasks'),
+                      icon: const Icon(Icons.format_list_bulleted, size: 18),
+                      label: 'Manage Tasks Screen',
                     ),
                   ],
                 ),
