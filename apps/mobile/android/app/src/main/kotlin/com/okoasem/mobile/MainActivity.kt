@@ -7,6 +7,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val ENFORCEMENT_CHANNEL = "com.okoasem/enforcement_channel"
+    private val CAPABILITY_CHANNEL = "com.okoasem/platform_capabilities"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -20,6 +21,20 @@ class MainActivity : FlutterActivity() {
                     val active = call.argument<Boolean>("active") ?: false
                     EnforcementAccessibilityService.isEnforcementActive = active
                     result.success(active)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CAPABILITY_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "checkCapabilityAvailability" -> {
+                    val capabilityName = call.argument<String>("capabilityName")
+                    if (capabilityName == "ACCESSIBILITY_SERVICE") {
+                        result.success("SUPPORTED")
+                    } else {
+                        result.success("UNSUPPORTED")
+                    }
                 }
                 else -> result.notImplemented()
             }
