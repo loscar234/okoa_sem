@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_shapes.dart';
+
 /// Standardized text input field for OKOA SEM wrapping [TextFormField].
 class AppTextField extends StatelessWidget {
   final String? labelText;
@@ -31,19 +33,28 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      controller: controller,
-      validator: validator,
-      onChanged: onChanged,
-      obscureText: obscureText,
-      keyboardType: keyboardType,
-      autofocus: autofocus,
-      maxLines: maxLines,
-      decoration: InputDecoration(
-        labelText: labelText,
-        hintText: hintText,
-        prefixIcon: prefixIcon,
-        suffixIcon: suffixIcon,
+    return Semantics(
+      textField: true,
+      label: labelText ?? hintText,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppShapes.minTouchTarget),
+        child: TextFormField(
+          controller: controller,
+          validator: validator,
+          onChanged: onChanged,
+          obscureText: obscureText,
+          keyboardType: keyboardType,
+          autofocus: autofocus,
+          maxLines: maxLines,
+          decoration: InputDecoration(
+            labelText: labelText,
+            hintText: hintText,
+            hintMaxLines: 1,
+            hintStyle: const TextStyle(overflow: TextOverflow.ellipsis),
+            prefixIcon: prefixIcon,
+            suffixIcon: suffixIcon,
+          ),
+        ),
       ),
     );
   }

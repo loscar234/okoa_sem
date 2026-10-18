@@ -65,7 +65,15 @@ class AppButton extends StatelessWidget {
                 icon!,
                 const SizedBox(width: AppSpacing.sm),
               ],
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
             ],
           );
 
@@ -79,10 +87,17 @@ class AppButton extends StatelessWidget {
             child: childWidget,
           );
 
-    return SizedBox(
-      width: width,
-      height: AppShapes.minTouchTarget,
-      child: button,
+    return Semantics(
+      button: true,
+      enabled: isClickable,
+      label: label,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: AppShapes.minTouchTarget,
+          minWidth: width ?? 0,
+        ),
+        child: SizedBox(width: width, child: button),
+      ),
     );
   }
 }

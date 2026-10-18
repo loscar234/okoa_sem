@@ -8,6 +8,8 @@ import 'core/providers/platform_providers.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
+import 'shared/layout/keyboard_dismiss_wrapper.dart';
+import 'shared/layout/responsive_layout.dart';
 import 'shared/theme/app_colors.dart';
 import 'shared/theme/app_spacing.dart';
 import 'shared/theme/app_theme.dart';
@@ -154,24 +156,31 @@ class _Phase3IntegrationScreenState
         return AlertDialog(
           backgroundColor: AppColors.surfaceElevated,
           title: const Text('Add Test Task'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppTextField(
-                key: const Key('task_title_input'),
-                controller: titleController,
-                autofocus: true,
-                labelText: 'Task Title',
-                hintText: 'e.g., Study Clean Architecture',
+          content: SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(dialogContext).viewInsets.bottom,
               ),
-              const SizedBox(height: AppSpacing.md),
-              AppTextField(
-                key: const Key('task_description_input'),
-                controller: descriptionController,
-                labelText: 'Description',
-                hintText: 'e.g., Review Phase 3 repositories',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppTextField(
+                    key: const Key('task_title_input'),
+                    controller: titleController,
+                    autofocus: true,
+                    labelText: 'Task Title',
+                    hintText: 'e.g., Study Clean Architecture',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppTextField(
+                    key: const Key('task_description_input'),
+                    controller: descriptionController,
+                    labelText: 'Description',
+                    hintText: 'e.g., Review Phase 3 repositories',
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -226,156 +235,164 @@ class _Phase3IntegrationScreenState
           ),
         ],
       ),
-      body: Padding(
-        padding: AppSpacing.paddingLg,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Controls Card using AppCard
-            AppCard(
-              padding: AppSpacing.paddingMd,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SectionHeading(
-                    title: 'Integration Controls',
-                    trailing: _lastCapabilityStatus != null
-                        ? StatusIndicator(
-                            label: _lastCapabilityStatus!.name,
-                            status: _mapStatusToType(_lastCapabilityStatus),
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    _platformStatusMessage,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
+      body: KeyboardDismissWrapper(
+        child: ResponsiveLayout(
+          padding: AppSpacing.paddingLg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Controls Card using AppCard
+              AppCard(
+                padding: AppSpacing.paddingMd,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionHeading(
+                      title: 'Integration Controls',
+                      trailing: _lastCapabilityStatus != null
+                          ? StatusIndicator(
+                              label: _lastCapabilityStatus!.name,
+                              status: _mapStatusToType(_lastCapabilityStatus),
+                            )
+                          : null,
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton.primary(
-                          key: const Key('check_platform_button'),
-                          onPressed: _checkPlatformCapability,
-                          icon: const Icon(Icons.security, size: 18),
-                          label: 'Check Platform',
-                        ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      _platformStatusMessage,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: AppButton.secondary(
-                          key: const Key('trigger_failure_button'),
-                          onPressed: _triggerSimulatedFailure,
-                          icon: const Icon(
-                            Icons.bug_report,
-                            size: 18,
-                            color: AppColors.error,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppButton.primary(
+                            key: const Key('check_platform_button'),
+                            onPressed: _checkPlatformCapability,
+                            icon: const Icon(Icons.security, size: 18),
+                            label: 'Check Platform',
                           ),
-                          label: 'Simulate Error',
                         ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const AppearanceSettingsSection(),
-            const SizedBox(height: AppSpacing.lg),
-            const SectionHeading(title: 'Persisted SQLite Tasks'),
-            const SizedBox(height: AppSpacing.sm),
-            // Tasks list from Drift via Riverpod
-            Expanded(
-              child: taskListAsync.when(
-                loading: () =>
-                    const AppLoadingState(message: 'Loading tasks...'),
-                error: (error, _) => AppErrorState(
-                  errorMessage: error.toString(),
-                  onRetry: () =>
-                      ref.read(taskListControllerProvider.notifier).loadTasks(),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: AppButton.secondary(
+                            key: const Key('trigger_failure_button'),
+                            onPressed: _triggerSimulatedFailure,
+                            icon: const Icon(
+                              Icons.bug_report,
+                              size: 18,
+                              color: AppColors.error,
+                            ),
+                            label: 'Simulate Error',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                data: (tasks) {
-                  if (tasks.isEmpty) {
-                    return AppEmptyState(
-                      title: 'No tasks in SQLite database.\nTap + to add one.',
-                      message:
-                          'Add study sessions to start active enforcement.',
-                      onAction: _showAddTaskDialog,
-                      actionLabel: 'Create First Task',
-                    );
-                  }
-                  return ListView.separated(
-                    itemCount: tasks.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final task = tasks[index];
-                      return AppCard(
-                        padding: AppSpacing.paddingMd,
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor: Theme.of(context)
-                                  .colorScheme
-                                  .primary,
-                              child: const Icon(
-                                Icons.check_circle_outline,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    task.title,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    task.description.isEmpty
-                                        ? 'Type: ${task.taskType.name}'
-                                        : '${task.description} (${task.taskType.name})',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              task.createdAt
-                                  .toLocal()
-                                  .toString()
-                                  .split('.')
-                                  .first,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              const AppearanceSettingsSection(),
+              const SizedBox(height: AppSpacing.lg),
+              const SectionHeading(title: 'Persisted SQLite Tasks'),
+              const SizedBox(height: AppSpacing.sm),
+              // Tasks list from Drift via Riverpod
+              Expanded(
+                child: taskListAsync.when(
+                  loading: () =>
+                      const AppLoadingState(message: 'Loading tasks...'),
+                  error: (error, _) => AppErrorState(
+                    errorMessage: error.toString(),
+                    onRetry: () => ref
+                        .read(taskListControllerProvider.notifier)
+                        .loadTasks(),
+                  ),
+                  data: (tasks) {
+                    if (tasks.isEmpty) {
+                      return AppEmptyState(
+                        title:
+                            'No tasks in SQLite database.\nTap + to add one.',
+                        message:
+                            'Add study sessions to start active enforcement.',
+                        onAction: _showAddTaskDialog,
+                        actionLabel: 'Create First Task',
+                      );
+                    }
+                    return ListView.separated(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.of(context).viewInsets.bottom,
+                      ),
+                      itemCount: tasks.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
+                      itemBuilder: (context, index) {
+                        final task = tasks[index];
+                        return AppCard(
+                          padding: AppSpacing.paddingMd,
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .primary,
+                                child: const Icon(
+                                  Icons.check_circle_outline,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      task.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      task.description.isEmpty
+                                          ? 'Type: ${task.taskType.name}'
+                                          : '${task.description} (${task.taskType.name})',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                task.createdAt
+                                    .toLocal()
+                                    .toString()
+                                    .split('.')
+                                    .first,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton(
         key: const Key('add_task_fab'),
+        tooltip: 'Add Task',
         onPressed: _showAddTaskDialog,
         child: const Icon(Icons.add),
       ),
