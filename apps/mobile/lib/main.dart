@@ -7,6 +7,9 @@ import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
+import 'shared/theme/app_colors.dart';
+import 'shared/theme/app_spacing.dart';
+import 'shared/theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,13 +27,7 @@ class OkoaSemApp extends StatelessWidget {
     return MaterialApp(
       title: 'OKOA SEM',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0D0E11),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFFF1493),
-          surface: Color(0xFF16181D),
-        ),
-      ),
+      theme: AppTheme.darkTheme,
       home: const Phase3IntegrationScreen(),
     );
   }
@@ -72,8 +69,8 @@ class _Phase3IntegrationScreenState
             SnackBar(
               content: Text('Capability: ${status.name.toUpperCase()}'),
               backgroundColor: status == CapabilityStatus.supported
-                  ? Colors.green.shade800
-                  : Colors.orange.shade800,
+                  ? AppColors.success
+                  : AppColors.warning,
             ),
           );
       }
@@ -105,7 +102,7 @@ class _Phase3IntegrationScreenState
         ..showSnackBar(
           SnackBar(
             content: Text('Handled Failure: ${failure.message}'),
-            backgroundColor: Colors.redAccent.shade700,
+            backgroundColor: AppColors.error,
             action: SnackBarAction(
               label: 'DISMISS',
               textColor: Colors.white,
@@ -126,7 +123,7 @@ class _Phase3IntegrationScreenState
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF1E2128),
+          backgroundColor: AppColors.surfaceElevated,
           title: const Text('Add Test Task'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -140,7 +137,7 @@ class _Phase3IntegrationScreenState
                   hintText: 'e.g., Study Clean Architecture',
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 key: const Key('task_description_input'),
                 controller: descriptionController,
@@ -183,7 +180,6 @@ class _Phase3IntegrationScreenState
     return Scaffold(
       appBar: AppBar(
         title: const Text('OKOA SEM — Phase 3 Foundation'),
-        backgroundColor: const Color(0xFF16181D),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -194,15 +190,15 @@ class _Phase3IntegrationScreenState
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: AppSpacing.paddingLg,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Controls card
             Card(
-              color: const Color(0xFF1E2128),
+              color: AppColors.surfaceElevated,
               child: Padding(
-                padding: const EdgeInsets.all(12.0),
+                padding: AppSpacing.paddingMd,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -213,15 +209,15 @@ class _Phase3IntegrationScreenState
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       _platformStatusMessage,
                       style: const TextStyle(
                         fontSize: 13,
-                        color: Colors.white70,
+                        color: AppColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.md),
                     Row(
                       children: [
                         Expanded(
@@ -232,7 +228,7 @@ class _Phase3IntegrationScreenState
                             label: const Text('Check Platform'),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: OutlinedButton.icon(
                             key: const Key('trigger_failure_button'),
@@ -240,7 +236,7 @@ class _Phase3IntegrationScreenState
                             icon: const Icon(Icons.bug_report, size: 18),
                             label: const Text('Simulate Error'),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.redAccent,
+                              foregroundColor: AppColors.error,
                             ),
                           ),
                         ),
@@ -250,12 +246,12 @@ class _Phase3IntegrationScreenState
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
             const Text(
               'Persisted SQLite Tasks',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             // Tasks list from Drift via Riverpod
             Expanded(
               child: taskListAsync.when(
@@ -267,11 +263,11 @@ class _Phase3IntegrationScreenState
                       const Icon(
                         Icons.error_outline,
                         size: 48,
-                        color: Colors.redAccent,
+                        color: AppColors.error,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       Text('Error: $error'),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       ElevatedButton(
                         onPressed: () => ref
                             .read(taskListControllerProvider.notifier)
@@ -287,7 +283,7 @@ class _Phase3IntegrationScreenState
                       child: Text(
                         'No tasks in SQLite database.\nTap + to add one.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white60),
+                        style: TextStyle(color: AppColors.textSecondary),
                       ),
                     );
                   }
@@ -298,7 +294,7 @@ class _Phase3IntegrationScreenState
                       final task = tasks[index];
                       return ListTile(
                         leading: const CircleAvatar(
-                          backgroundColor: Color(0xFFFF1493),
+                          backgroundColor: AppColors.accent,
                           child: Icon(
                             Icons.check_circle_outline,
                             color: Colors.white,
@@ -314,7 +310,7 @@ class _Phase3IntegrationScreenState
                           task.createdAt.toLocal().toString().split('.').first,
                           style: const TextStyle(
                             fontSize: 11,
-                            color: Colors.white38,
+                            color: AppColors.textMuted,
                           ),
                         ),
                       );
