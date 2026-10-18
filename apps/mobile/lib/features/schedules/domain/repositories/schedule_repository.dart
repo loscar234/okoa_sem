@@ -20,6 +20,11 @@ abstract class ScheduleRepository {
     bool simulateFailure = false,
   });
 
+  /// Inserts a batch of schedule occurrences, ignoring any conflicting IDs (idempotent).
+  Future<void> batchInsertOccurrences(
+    List<ScheduleOccurrenceEntity> occurrences,
+  );
+
   /// Retrieves a schedule template by its unique [id].
   Future<ScheduleTemplateEntity> getTemplateById(String id);
 

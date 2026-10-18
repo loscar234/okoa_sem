@@ -72,6 +72,26 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   }
 
   @override
+  Future<void> batchInsertOccurrences(
+    List<ScheduleOccurrenceEntity> occurrences,
+  ) async {
+    if (occurrences.isEmpty) return;
+    try {
+      final companions = occurrences.map((o) => o.toCompanion()).toList();
+      await database.batch((batch) {
+        batch.insertAll(
+          database.localScheduleOccurrences,
+          companions,
+          mode: InsertMode.insertOrIgnore,
+        );
+      });
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException('Failed to batch insert occurrences', e);
+    }
+  }
+
+  @override
   Future<ScheduleTemplateEntity> getTemplateById(String id) async {
     try {
       final row = await (database.select(
