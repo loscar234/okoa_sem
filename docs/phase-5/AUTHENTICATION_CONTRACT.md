@@ -82,12 +82,12 @@ Creates a new student user account and immediately issues authentication credent
 #### Successful Response: `201 Created`
 ```json
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "accessToken": "sample_access_token_jwt",
+  "refreshToken": "sample_refresh_token_uuid",
   "tokenType": "Bearer",
   "expiresIn": 900,
   "user": {
-    "id": "e4b2d1c0-9a8b-4c7e-b6d5-8f3a1e2b4c5d",
+    "id": "sample-user-uuid",
     "email": "student@university.edu",
     "displayName": "Alex Morgan",
     "createdAt": "2026-10-18T19:30:00.000Z"
@@ -133,12 +133,12 @@ Authenticates a user with email and password, returning access and refresh token
 #### Successful Response: `200 OK`
 ```json
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "accessToken": "sample_access_token_jwt",
+  "refreshToken": "sample_refresh_token_uuid",
   "tokenType": "Bearer",
   "expiresIn": 900,
   "user": {
-    "id": "e4b2d1c0-9a8b-4c7e-b6d5-8f3a1e2b4c5d",
+    "id": "sample-user-uuid",
     "email": "student@university.edu",
     "displayName": "Alex Morgan",
     "createdAt": "2026-10-18T19:30:00.000Z"
@@ -173,7 +173,7 @@ Rotates an expired access token using an active refresh token.
 #### Request Payload:
 ```json
 {
-  "refreshToken": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+  "refreshToken": "sample_refresh_token_uuid"
 }
 ```
 
@@ -184,8 +184,8 @@ Rotates an expired access token using an active refresh token.
 #### Successful Response: `200 OK`
 ```json
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.new...",
-  "refreshToken": "9d1f8872-3211-4a1b-855c-f18eb2a01de8",
+  "accessToken": "new_sample_access_token_jwt",
+  "refreshToken": "new_sample_refresh_token_uuid",
   "tokenType": "Bearer",
   "expiresIn": 900
 }
@@ -217,7 +217,7 @@ Revokes the current session and invalidates the associated refresh token.
 #### Request Payload:
 ```json
 {
-  "refreshToken": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+  "refreshToken": "sample_refresh_token_uuid"
 }
 ```
 *(Optionally accepts `refreshToken` in body to invalidate a specific device session).*
@@ -240,13 +240,13 @@ Retrieves the profile of the currently authenticated student user.
 
 #### Headers:
 ```http
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+Authorization: Bearer <sample_access_token>
 ```
 
 #### Successful Response: `200 OK`
 ```json
 {
-  "id": "e4b2d1c0-9a8b-4c7e-b6d5-8f3a1e2b4c5d",
+  "id": "sample-user-uuid",
   "email": "student@university.edu",
   "displayName": "Alex Morgan",
   "createdAt": "2026-10-18T19:30:00.000Z",

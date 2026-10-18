@@ -1,0 +1,8 @@
+# Gitleaks ignore list for false-positive documentation contract examples
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:85
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:86
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:136
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:137
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:176
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:188
+e77cc23e734d4175961bf51b7974b2a4c9824dae:docs/phase-5/AUTHENTICATION_CONTRACT.md:generic-api-key:220

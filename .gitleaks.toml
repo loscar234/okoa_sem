@@ -1,0 +1,7 @@
+title = "OKOA SEM Gitleaks Configuration"
+
+[allowlist]
+description = "Allow documentation files containing mock payloads and API contract examples"
+paths = [
+  '''docs/.*''',
+]
