@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/tasks/data/repositories/local_task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
 import '../database/app_database.dart';
+import '../database/preferences_repository.dart';
 
 /// Provider for the application's Drift [AppDatabase] instance.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -15,4 +16,10 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 final taskRepositoryProvider = Provider<TaskRepository>((ref) {
   final database = ref.watch(appDatabaseProvider);
   return LocalTaskRepositoryImpl(database);
+});
+
+/// Provider for the abstract [PreferencesRepository] contract.
+final preferencesRepositoryProvider = Provider<PreferencesRepository>((ref) {
+  final database = ref.watch(appDatabaseProvider);
+  return PreferencesRepositoryImpl(database);
 });

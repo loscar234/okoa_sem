@@ -6,13 +6,13 @@ import 'app_spacing.dart';
 
 /// Centralized theme definition providing the "Spatial Dark" system for OKOA SEM.
 abstract final class AppTheme {
-  /// Primary dark theme implementation for OKOA SEM.
-  static ThemeData get darkTheme {
+  /// Primary dark theme implementation for OKOA SEM with dynamic accent color.
+  static ThemeData darkTheme([Color accentColor = AppColors.accent]) {
     final base = ThemeData.dark();
 
-    const colorScheme = ColorScheme.dark(
+    final colorScheme = ColorScheme.dark(
       surface: AppColors.surface,
-      primary: AppColors.accent,
+      primary: accentColor,
       onPrimary: Colors.white,
       onSurface: AppColors.textPrimary,
       onSurfaceVariant: AppColors.textSecondary,
@@ -40,7 +40,7 @@ abstract final class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.accent,
+          backgroundColor: accentColor,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: AppShapes.stadiumBorder,
@@ -63,8 +63,8 @@ abstract final class AppTheme {
           ),
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: AppColors.accent,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: accentColor,
         foregroundColor: Colors.white,
         elevation: 2,
         shape: AppShapes.stadiumBorder,
@@ -101,7 +101,7 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppShapes.cardRadius,
-          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+          borderSide: BorderSide(color: accentColor, width: 1.5),
         ),
       ),
       dividerTheme: const DividerThemeData(

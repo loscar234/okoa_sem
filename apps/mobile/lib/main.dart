@@ -5,11 +5,13 @@ import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
+import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
 import 'shared/theme/app_colors.dart';
 import 'shared/theme/app_spacing.dart';
 import 'shared/theme/app_theme.dart';
+import 'shared/theme/theme_controller.dart';
 import 'shared/widgets/app_button.dart';
 import 'shared/widgets/app_card.dart';
 import 'shared/widgets/app_state_views.dart';
@@ -25,16 +27,30 @@ void main() {
 }
 
 /// Root widget of the OKOA SEM mobile application.
-class OkoaSemApp extends StatelessWidget {
+class OkoaSemApp extends ConsumerWidget {
   const OkoaSemApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'OKOA SEM',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
-      home: const Phase3IntegrationScreen(),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeAsync = ref.watch(themeControllerProvider);
+
+    return themeAsync.when(
+      loading: () => const ColoredBox(
+        color: AppColors.background,
+        child: SizedBox.expand(),
+      ),
+      error: (_, _) => MaterialApp(
+        title: 'OKOA SEM',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.darkTheme(AppColors.accent),
+        home: const Phase3IntegrationScreen(),
+      ),
+      data: (accentColor) => MaterialApp(
+        title: 'OKOA SEM',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.darkTheme(accentColor),
+        home: const Phase3IntegrationScreen(),
+      ),
     );
   }
 }
@@ -263,6 +279,8 @@ class _Phase3IntegrationScreenState
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.md),
+            const AppearanceSettingsSection(),
             const SizedBox(height: AppSpacing.lg),
             const SectionHeading(title: 'Persisted SQLite Tasks'),
             const SizedBox(height: AppSpacing.sm),
@@ -296,9 +314,11 @@ class _Phase3IntegrationScreenState
                         padding: AppSpacing.paddingMd,
                         child: Row(
                           children: [
-                            const CircleAvatar(
-                              backgroundColor: AppColors.accent,
-                              child: Icon(
+                            CircleAvatar(
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .primary,
+                              child: const Icon(
                                 Icons.check_circle_outline,
                                 color: Colors.white,
                               ),

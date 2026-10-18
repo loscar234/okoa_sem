@@ -12,7 +12,7 @@ import 'package:mobile/shared/widgets/status_indicator.dart';
 void main() {
   Widget buildTestableWidget(Widget child) {
     return MaterialApp(
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.darkTheme(),
       home: Scaffold(body: child),
     );
   }
@@ -212,7 +212,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.darkTheme,
+          theme: AppTheme.darkTheme(),
           home: Builder(
             builder: (context) {
               return ElevatedButton(
