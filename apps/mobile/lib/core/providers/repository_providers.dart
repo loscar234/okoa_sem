@@ -4,6 +4,8 @@ import '../../features/auth/data/remote_auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/schedules/data/repositories/local_schedule_repository_impl.dart';
 import '../../features/schedules/domain/repositories/schedule_repository.dart';
+import '../../features/schedules/domain/services/conflict_detector_service.dart';
+import '../../features/schedules/domain/services/schedule_edit_service.dart';
 import '../../features/schedules/domain/services/schedule_generator_service.dart';
 import '../../features/tasks/data/repositories/local_task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
@@ -49,4 +51,26 @@ final scheduleGeneratorServiceProvider = Provider<ScheduleGeneratorService>((
   ref,
 ) {
   return const ScheduleGeneratorService();
+});
+
+/// Provider for the domain [ConflictDetectorService].
+final conflictDetectorServiceProvider = Provider<ConflictDetectorService>((
+  ref,
+) {
+  final scheduleRepository = ref.watch(scheduleRepositoryProvider);
+  final taskRepository = ref.watch(taskRepositoryProvider);
+  return ConflictDetectorService(
+    scheduleRepository: scheduleRepository,
+    taskRepository: taskRepository,
+  );
+});
+
+/// Provider for the domain [ScheduleEditService].
+final scheduleEditServiceProvider = Provider<ScheduleEditService>((ref) {
+  final scheduleRepository = ref.watch(scheduleRepositoryProvider);
+  final generatorService = ref.watch(scheduleGeneratorServiceProvider);
+  return ScheduleEditService(
+    scheduleRepository: scheduleRepository,
+    generatorService: generatorService,
+  );
 });

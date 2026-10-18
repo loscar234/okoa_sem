@@ -48,6 +48,31 @@ class ScheduleFormController extends AsyncNotifier<void> {
     final endFormatted =
         '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
 
+    final actualStartTime = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      startTime.hour,
+      startTime.minute,
+    ).toUtc();
+    final actualEndTime = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      endTime.hour,
+      endTime.minute,
+    ).toUtc();
+
+    // Detect overlapping scheduled sessions before persisting
+    final conflictDetector = ref.read(conflictDetectorServiceProvider);
+    final conflictWarning = await conflictDetector.checkConflict(
+      start: actualStartTime,
+      end: actualEndTime,
+    );
+    if (conflictWarning != null) {
+      throw ValidationFailure(conflictWarning);
+    }
+
     final templateId = const Uuid().v4();
     final template = ScheduleTemplateEntity(
       id: templateId,
@@ -63,6 +88,8 @@ class ScheduleFormController extends AsyncNotifier<void> {
       id: const Uuid().v4(),
       templateId: templateId,
       scheduledDate: occurrenceDate,
+      actualStartTime: actualStartTime,
+      actualEndTime: actualEndTime,
       status: 'pending',
     );
 
@@ -132,6 +159,18 @@ class ScheduleFormController extends AsyncNotifier<void> {
       recurrenceRules: sortedDays,
       timezonePolicy: timezonePolicy,
     );
+
+    // Detect overlapping scheduled sessions across the upcoming recurrence window
+    final conflictDetector = ref.read(conflictDetectorServiceProvider);
+    final now = DateTime.now();
+    final conflictWarning = await conflictDetector.checkTemplateConflicts(
+      template: template,
+      windowStart: now,
+      windowEnd: now.add(const Duration(days: 14)),
+    );
+    if (conflictWarning != null) {
+      throw ValidationFailure(conflictWarning);
+    }
 
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {

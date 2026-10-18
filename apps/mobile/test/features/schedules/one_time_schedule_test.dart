@@ -64,6 +64,8 @@ void main() {
 
     when(() => mockScheduleRepository.createOneTimeSchedule(any(), any()))
         .thenAnswer((_) async {});
+    when(() => mockScheduleRepository.getOverlappingOccurrences(any(), any()))
+        .thenAnswer((_) async => []);
     when(() => mockTaskRepository.getAllTasks())
         .thenAnswer((_) async => [sampleTask]);
   });
@@ -188,8 +190,16 @@ void main() {
                   'scheduledDate',
                   DateTime.utc(2026, 10, 25),
                 )
-                .having((o) => o.actualStartTime, 'actualStartTime', isNull)
-                .having((o) => o.actualEndTime, 'actualEndTime', isNull),
+                .having(
+                  (o) => o.actualStartTime,
+                  'actualStartTime',
+                  DateTime(2026, 10, 25, 9, 15).toUtc(),
+                )
+                .having(
+                  (o) => o.actualEndTime,
+                  'actualEndTime',
+                  DateTime(2026, 10, 25, 11, 45).toUtc(),
+                ),
           ),
         ),
       ).called(1);

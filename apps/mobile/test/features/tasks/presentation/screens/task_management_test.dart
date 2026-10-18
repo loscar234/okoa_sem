@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/errors/failures.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
 import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
@@ -14,10 +15,13 @@ import 'package:mobile/shared/widgets/app_state_views.dart';
 
 class MockTaskRepository extends Mock implements TaskRepository {}
 
+class MockScheduleRepository extends Mock implements ScheduleRepository {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockTaskRepository mockRepository;
+  late MockScheduleRepository mockScheduleRepository;
 
   final sampleDate = DateTime.utc(2026, 10, 19, 10, 0, 0);
 
@@ -67,6 +71,7 @@ void main() {
 
   setUp(() {
     mockRepository = MockTaskRepository();
+    mockScheduleRepository = MockScheduleRepository();
     when(() => mockRepository.getAllTasks())
         .thenAnswer((_) async => [activeTask1, activeTask2, archivedTask]);
     when(() => mockRepository.getTaskById('task-1'))
@@ -74,6 +79,12 @@ void main() {
     when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
     when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
     when(() => mockRepository.deleteTask(any())).thenAnswer((_) async {});
+    when(
+      () => mockScheduleRepository.deletePendingFutureOccurrencesForTask(
+        any(),
+        any(),
+      ),
+    ).thenAnswer((_) async {});
   });
 
   Widget buildTaskListScreen({List<TaskEntity>? tasks}) {
@@ -81,7 +92,10 @@ void main() {
       when(() => mockRepository.getAllTasks()).thenAnswer((_) async => tasks);
     }
     return ProviderScope(
-      overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+      overrides: [
+        taskRepositoryProvider.overrideWithValue(mockRepository),
+        scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+      ],
       child: const MaterialApp(home: TaskListScreen()),
     );
   }

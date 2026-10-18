@@ -57,6 +57,8 @@ void main() {
 
     when(() => mockScheduleRepository.createRecurringSchedule(any()))
         .thenAnswer((_) async {});
+    when(() => mockScheduleRepository.getOverlappingOccurrences(any(), any()))
+        .thenAnswer((_) async => []);
     when(() => mockTaskRepository.getAllTasks())
         .thenAnswer((_) async => [sampleTask]);
   });

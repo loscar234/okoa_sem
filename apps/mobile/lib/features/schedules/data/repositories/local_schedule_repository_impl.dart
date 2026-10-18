@@ -168,4 +168,92 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       );
     }
   }
+
+  @override
+  Future<List<ScheduleOccurrenceEntity>> getOverlappingOccurrences(
+    DateTime start,
+    DateTime end,
+  ) async {
+    try {
+      final startUtc = start.toUtc();
+      final endUtc = end.toUtc();
+      final rows =
+          await (database.select(database.localScheduleOccurrences)..where(
+                (tbl) =>
+                    tbl.actualStartTime.isNotNull() &
+                    tbl.actualEndTime.isNotNull() &
+                    tbl.actualStartTime.isSmallerThanValue(endUtc) &
+                    tbl.actualEndTime.isBiggerThanValue(startUtc) &
+                    tbl.status.isNotValue('cancelled'),
+              ))
+              .get();
+      return rows.map((r) => r.toDomain()).toList();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException('Failed to get overlapping occurrences', e);
+    }
+  }
+
+  @override
+  Future<void> deletePendingFutureOccurrences(
+    String templateId,
+    DateTime fromDate,
+  ) async {
+    try {
+      final fromDateUtc = DateTime.utc(
+        fromDate.year,
+        fromDate.month,
+        fromDate.day,
+      );
+      await (database.delete(database.localScheduleOccurrences)..where(
+            (tbl) =>
+                tbl.templateId.equals(templateId) &
+                tbl.scheduledDate.isBiggerOrEqualValue(fromDateUtc) &
+                tbl.status.equals('pending'),
+          ))
+          .go();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to delete pending future occurrences for template $templateId',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<void> deletePendingFutureOccurrencesForTask(
+    String taskId,
+    DateTime fromDate,
+  ) async {
+    try {
+      final templates = await getTemplatesForTask(taskId);
+      for (final template in templates) {
+        await deletePendingFutureOccurrences(template.id, fromDate);
+      }
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to delete pending occurrences for task $taskId',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<void> updateRecurringSchedule(
+    ScheduleTemplateEntity updatedTemplate,
+  ) async {
+    try {
+      await database
+          .update(database.localScheduleTemplates)
+          .replace(updatedTemplate.toCompanion());
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to update recurring schedule template ${updatedTemplate.id}',
+        e,
+      );
+    }
+  }
 }

@@ -39,4 +39,26 @@ abstract class ScheduleRepository {
     DateTime start,
     DateTime end,
   );
+
+  /// Queries for any occurrences whose time boundaries overlap with [start] to [end].
+  Future<List<ScheduleOccurrenceEntity>> getOverlappingOccurrences(
+    DateTime start,
+    DateTime end,
+  );
+
+  /// Deletes only pending occurrences matching [templateId] where scheduledDate >= [fromDate].
+  /// Preserves historical past occurrences and non-pending (e.g. completed) records.
+  Future<void> deletePendingFutureOccurrences(
+    String templateId,
+    DateTime fromDate,
+  );
+
+  /// Deletes all pending future occurrences associated with all templates of a given [taskId].
+  Future<void> deletePendingFutureOccurrencesForTask(
+    String taskId,
+    DateTime fromDate,
+  );
+
+  /// Updates an existing recurring schedule template.
+  Future<void> updateRecurringSchedule(ScheduleTemplateEntity updatedTemplate);
 }

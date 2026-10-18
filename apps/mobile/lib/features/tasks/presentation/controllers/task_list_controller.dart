@@ -72,8 +72,10 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   }
 
   /// Archives a task by its [id], marking [isArchived] = true, and refreshes state.
+  /// Also deletes pending future occurrences so an archived task stops spawning new calendar events.
   Future<void> archiveTask(String id) async {
     final repository = ref.read(taskRepositoryProvider);
+    final scheduleRepository = ref.read(scheduleRepositoryProvider);
     final task = await repository.getTaskById(id);
     final archivedTask = task.copyWith(
       isArchived: true,
@@ -83,6 +85,10 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.updateTask(archivedTask);
+      await scheduleRepository.deletePendingFutureOccurrencesForTask(
+        id,
+        DateTime.now(),
+      );
       return _fetchTasks();
     });
   }
