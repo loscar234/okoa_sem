@@ -90,6 +90,11 @@ class AuthController extends AsyncNotifier<UserEntity?> {
       state = AsyncData(state.value);
     }
   }
+
+  /// Handles forced local session expiration (e.g. from failed token refresh).
+  void handleSessionExpired() {
+    state = const AsyncData(null);
+  }
 }
 
 /// Provider exposing the [AuthController] and authenticated [UserEntity?].

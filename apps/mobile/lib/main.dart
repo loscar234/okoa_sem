@@ -5,6 +5,8 @@ import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
+import 'features/auth/presentation/controllers/auth_controller.dart';
+import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
@@ -35,28 +37,33 @@ class OkoaSemApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeAsync = ref.watch(themeControllerProvider);
+    final authAsync = ref.watch(authControllerProvider);
 
-    return themeAsync.when(
-      loading: () => const MaterialApp(
+    // If either theme or authentication status is determining, show dark anti-flash canvas
+    if (themeAsync.isLoading || authAsync.isLoading) {
+      return const MaterialApp(
         debugShowCheckedModeBanner: false,
         home: Scaffold(
           key: Key('startup_anti_flash_canvas'),
           backgroundColor: AppColors.background,
           body: SizedBox.expand(),
         ),
-      ),
-      error: (_, _) => MaterialApp(
-        title: 'OKOA SEM',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme(AppColors.accent),
-        home: const Phase3IntegrationScreen(),
-      ),
-      data: (accentColor) => MaterialApp(
-        title: 'OKOA SEM',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme(accentColor),
-        home: const Phase3IntegrationScreen(),
-      ),
+      );
+    }
+
+    final accentColor = themeAsync.value ?? AppColors.accent;
+    final user = authAsync.value;
+
+    // Route to Phase3IntegrationScreen if authenticated, or LoginScreen if unauthenticated
+    final Widget homeScreen = user != null
+        ? const Phase3IntegrationScreen()
+        : const LoginScreen();
+
+    return MaterialApp(
+      title: 'OKOA SEM',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme(accentColor),
+      home: homeScreen,
     );
   }
 }

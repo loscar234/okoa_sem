@@ -7,6 +7,8 @@ import '../../features/tasks/domain/repositories/task_repository.dart';
 import '../database/app_database.dart';
 import '../database/preferences_repository.dart';
 
+import 'network_providers.dart';
+
 /// Provider for the application's Drift [AppDatabase] instance.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final database = AppDatabase();
@@ -28,5 +30,7 @@ final preferencesRepositoryProvider = Provider<PreferencesRepository>((ref) {
 
 /// Provider for the abstract [AuthRepository] contract.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return RemoteAuthRepositoryImpl();
+  final dio = ref.watch(dioProvider);
+  final secureStorage = ref.watch(secureStorageProvider);
+  return RemoteAuthRepositoryImpl(dio: dio, secureStorage: secureStorage);
 });

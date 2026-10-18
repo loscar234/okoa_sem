@@ -8,9 +8,15 @@ import 'package:mobile/core/database/app_database.dart';
 import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/core/errors/exceptions.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/core/utilities/result.dart';
+import 'package:mobile/features/auth/domain/entities/user_entity.dart';
+import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/main.dart';
 import 'package:mobile/shared/theme/app_colors.dart';
 import 'package:mobile/shared/theme/theme_controller.dart';
+import 'package:mocktail/mocktail.dart';
+
+class MockAuthRepository extends Mock implements AuthRepository {}
 
 /// Simulates SQLite disk/I/O failure to verify error resiliency.
 class FailingPreferencesRepository implements PreferencesRepository {
@@ -138,11 +144,23 @@ void main() {
         final completer = Completer<String?>();
         final delayedRepo = DelayedPreferencesRepository(completer.future);
 
+        final mockAuthRepo = MockAuthRepository();
+        when(() => mockAuthRepo.getCurrentUser()).thenAnswer(
+          (_) async => const Result.success(
+            UserEntity(
+              id: 'test-user',
+              email: 'student@okoasem.org',
+              displayName: 'Student',
+            ),
+          ),
+        );
+
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               appDatabaseProvider.overrideWithValue(sharedDb),
               preferencesRepositoryProvider.overrideWithValue(delayedRepo),
+              authRepositoryProvider.overrideWithValue(mockAuthRepo),
             ],
             child: const OkoaSemApp(),
           ),

@@ -14,7 +14,14 @@ import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
 import 'package:mobile/main.dart';
 
+import 'package:mobile/core/utilities/result.dart';
+import 'package:mobile/features/auth/domain/entities/user_entity.dart';
+import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:mocktail/mocktail.dart';
+
 import 'fixtures/task_fixtures.dart';
+
+class MockAuthRepository extends Mock implements AuthRepository {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -151,12 +158,24 @@ void main() {
         );
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+        final mockAuthRepo = MockAuthRepository();
+        when(() => mockAuthRepo.getCurrentUser()).thenAnswer(
+          (_) async => const Result.success(
+            UserEntity(
+              id: 'test-user',
+              email: 'student@okoasem.org',
+              displayName: 'Student',
+            ),
+          ),
+        );
+
         // Pump the complete app with in-memory database
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               appDatabaseProvider.overrideWithValue(testDb),
               taskRepositoryProvider.overrideWithValue(taskRepository),
+              authRepositoryProvider.overrideWithValue(mockAuthRepo),
             ],
             child: const OkoaSemApp(),
           ),
