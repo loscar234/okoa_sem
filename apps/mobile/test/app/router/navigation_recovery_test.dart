@@ -1,0 +1,216 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/database/preferences_repository.dart';
+import 'package:mobile/core/platform/capability_status.dart';
+import 'package:mobile/core/platform/platform_capability_service.dart';
+import 'package:mobile/core/providers/network_providers.dart';
+import 'package:mobile/core/providers/platform_providers.dart';
+import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/core/utilities/result.dart';
+import 'package:mobile/features/auth/data/remote_auth_repository_impl.dart';
+import 'package:mobile/features/auth/domain/entities/user_entity.dart';
+import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/main.dart';
+import 'package:mocktail/mocktail.dart';
+
+class MockPreferencesRepository extends Mock implements PreferencesRepository {}
+
+class MockAuthRepository extends Mock implements AuthRepository {}
+
+class MockTaskRepository extends Mock implements TaskRepository {}
+
+class MockFlutterSecureStorage extends Mock implements FlutterSecureStorage {}
+
+class MockPlatformCapabilityService extends Mock
+    implements PlatformCapabilityService {}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late MockPreferencesRepository mockPreferencesRepository;
+  late MockAuthRepository mockAuthRepository;
+  late MockTaskRepository mockTaskRepository;
+  late MockFlutterSecureStorage mockSecureStorage;
+  late MockPlatformCapabilityService mockPlatformService;
+
+  const testUser = UserEntity(
+    id: 'user-nav-123',
+    email: 'student.nav@university.edu',
+    displayName: 'Sam Taylor',
+  );
+
+  setUp(() {
+    mockPreferencesRepository = MockPreferencesRepository();
+    mockAuthRepository = MockAuthRepository();
+    mockTaskRepository = MockTaskRepository();
+    mockSecureStorage = MockFlutterSecureStorage();
+    mockPlatformService = MockPlatformCapabilityService();
+
+    when(() => mockPreferencesRepository.getString(any()))
+        .thenAnswer((_) async => null);
+    when(() => mockPreferencesRepository.setOnboardingCompleted(any()))
+        .thenAnswer((_) async {});
+    when(() => mockTaskRepository.getAllTasks()).thenAnswer((_) async => []);
+    when(() => mockPlatformService.checkCapabilityAvailability(any()))
+        .thenAnswer((_) async => CapabilityStatus.supported);
+    when(() => mockPlatformService.requestCapabilityEnvironment(any()))
+        .thenAnswer((_) async {});
+    when(() => mockSecureStorage.read(key: any(named: 'key')))
+        .thenAnswer((_) async => null);
+    when(() => mockSecureStorage.delete(key: any(named: 'key')))
+        .thenAnswer((_) async {});
+  });
+
+  Widget buildApp() {
+    return ProviderScope(
+      overrides: [
+        preferencesRepositoryProvider.overrideWithValue(
+          mockPreferencesRepository,
+        ),
+        authRepositoryProvider.overrideWithValue(mockAuthRepository),
+        taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+        secureStorageProvider.overrideWithValue(mockSecureStorage),
+        platformCapabilityServiceProvider.overrideWithValue(
+          mockPlatformService,
+        ),
+      ],
+      child: const OkoaSemApp(),
+    );
+  }
+
+  group('Phase 5 — Task 7: Protected Navigation and Recovery Tests', () {
+    testWidgets(
+      'a) a new user (no preferences) opens the app and routes to Onboarding',
+      (tester) async {
+        when(() => mockPreferencesRepository.hasCompletedOnboarding())
+            .thenAnswer((_) async => false);
+        when(() => mockAuthRepository.getCurrentUser())
+            .thenAnswer((_) async => const Result.success(null));
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OnboardingScreen), findsOneWidget);
+        expect(find.text('Welcome to OKOA SEM'), findsOneWidget);
+        expect(find.byType(LoginScreen), findsNothing);
+        expect(find.byType(Phase3IntegrationScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'b) an interrupted onboarding (flag = false) resumes at Onboarding',
+      (tester) async {
+        // Simulating second app launch where onboarding was started but not finished
+        when(() => mockPreferencesRepository.hasCompletedOnboarding())
+            .thenAnswer((_) async => false);
+        when(() => mockAuthRepository.getCurrentUser())
+            .thenAnswer((_) async => const Result.success(null));
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OnboardingScreen), findsOneWidget);
+        expect(find.byKey(const Key('onboarding_page_view')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'c) a registered user (onboarding = true, no session) routes to Login',
+      (tester) async {
+        when(() => mockPreferencesRepository.hasCompletedOnboarding())
+            .thenAnswer((_) async => true);
+        when(() => mockAuthRepository.getCurrentUser())
+            .thenAnswer((_) async => const Result.success(null));
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OnboardingScreen), findsNothing);
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.text('Sign In to OKOA SEM'), findsOneWidget);
+        expect(find.byKey(const Key('login_email_input')), findsOneWidget);
+      },
+    );
+
+    testWidgets('d) a valid session routes to Home', (tester) async {
+      when(() => mockPreferencesRepository.hasCompletedOnboarding())
+          .thenAnswer((_) async => true);
+      when(() => mockAuthRepository.getCurrentUser())
+          .thenAnswer((_) async => const Result.success(testUser));
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
+      expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
+    });
+
+    testWidgets(
+      'e) network unavailable (mock repository throws SocketException) still routes to Home because the local session cache survives',
+      (tester) async {
+        when(() => mockPreferencesRepository.hasCompletedOnboarding())
+            .thenAnswer((_) async => true);
+
+        // Network is down: auth repository query throws SocketException
+        when(() => mockAuthRepository.getCurrentUser())
+            .thenThrow(const SocketException('Network unreachable (offline)'));
+
+        // Local FlutterSecureStorage has cached session
+        when(
+          () => mockSecureStorage.read(
+            key: RemoteAuthRepositoryImpl.userProfileKey,
+          ),
+        ).thenAnswer((_) async => jsonEncode(testUser.toMap()));
+        when(
+          () => mockSecureStorage.read(
+            key: RemoteAuthRepositoryImpl.accessTokenKey,
+          ),
+        ).thenAnswer((_) async => 'cached-jwt-offline-token');
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        // Must still route to Home because local cache survived
+        expect(find.byType(LoginScreen), findsNothing);
+        expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
+        expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
+      },
+    );
+
+    testWidgets('f) the user signs out and routes to Login', (tester) async {
+      when(() => mockPreferencesRepository.hasCompletedOnboarding())
+          .thenAnswer((_) async => true);
+      when(() => mockAuthRepository.getCurrentUser())
+          .thenAnswer((_) async => const Result.success(testUser));
+      when(() => mockAuthRepository.logout())
+          .thenAnswer((_) async => const Result.success(null));
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      // Initially at Home
+      expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
+
+      // Tap logout button
+      final logoutBtn = find.byKey(const Key('home_logout_button'));
+      expect(logoutBtn, findsOneWidget);
+      await tester.tap(logoutBtn);
+      await tester.pumpAndSettle();
+
+      // Guard redirects to LoginScreen
+      expect(find.byType(Phase3IntegrationScreen), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.text('Sign In to OKOA SEM'), findsOneWidget);
+    });
+  });
+}

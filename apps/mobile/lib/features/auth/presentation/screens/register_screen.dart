@@ -8,6 +8,9 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+
+import 'package:go_router/go_router.dart';
+
 import '../controllers/auth_controller.dart';
 
 /// Presentation screen for student registration and account creation.
@@ -292,6 +295,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             : () {
                                 if (Navigator.of(context).canPop()) {
                                   Navigator.of(context).pop();
+                                } else {
+                                  context.go('/login');
                                 }
                               },
                         child: const Text('Sign In'),

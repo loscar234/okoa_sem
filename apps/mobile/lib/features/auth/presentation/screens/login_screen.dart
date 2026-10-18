@@ -8,8 +8,10 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+
+import 'package:go_router/go_router.dart';
+
 import '../controllers/auth_controller.dart';
-import 'register_screen.dart';
 
 /// Presentation screen for student login and authentication.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -215,13 +217,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         key: const Key('login_to_register_button'),
                         onPressed: isLoading
                             ? null
-                            : () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const RegisterScreen(),
-                                  ),
-                                );
-                              },
+                            : () => context.push('/register'),
                         child: const Text('Sign Up'),
                       ),
                     ],

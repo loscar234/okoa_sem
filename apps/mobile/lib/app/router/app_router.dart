@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/presentation/controllers/auth_controller.dart';
+import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/register_screen.dart';
+import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
+import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
+import '../../features/permissions/presentation/screens/permission_education_screen.dart';
+import '../../main.dart';
+
+/// Listenable that triggers GoRouter redirect re-evaluation whenever
+/// either the onboarding or authentication state changes in Riverpod.
+class RouterNotifier extends ChangeNotifier {
+  final Ref _ref;
+
+  RouterNotifier(this._ref) {
+    _ref.listen(onboardingControllerProvider, (_, _) => notifyListeners());
+    _ref.listen(authControllerProvider, (_, _) => notifyListeners());
+  }
+}
+
+/// Provider exposing the declarative [GoRouter] instance with authentication
+/// and onboarding guards.
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final notifier = RouterNotifier(ref);
+
+  return GoRouter(
+    initialLocation: '/home',
+    refreshListenable: notifier,
+    routes: [
+      GoRoute(path: '/', redirect: (context, state) => '/home'),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const Phase3IntegrationScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/permissions',
+        builder: (context, state) => const PermissionEducationScreen(),
+      ),
+    ],
+    redirect: (BuildContext context, GoRouterState state) {
+      final onboardingAsync = ref.read(onboardingControllerProvider);
+      final authAsync = ref.read(authControllerProvider);
+
+      // a) If onboarding or auth is still initializing/loading, return null (wait)
+      if (onboardingAsync.isLoading || authAsync.isLoading) {
+        return null;
+      }
+
+      final isOnboardingCompleted = onboardingAsync.value ?? false;
+      final user = authAsync.value;
+      final location = state.uri.path;
+
+      final isOnboardingRoute = location == '/onboarding';
+      final isAuthRoute = location == '/login' || location == '/register';
+
+      // b) If onboarding is false, force redirect to /onboarding
+      if (!isOnboardingCompleted) {
+        return isOnboardingRoute ? null : '/onboarding';
+      }
+
+      // If onboarding is completed and user is on /onboarding, navigate out
+      if (isOnboardingRoute) {
+        return user != null ? '/home' : '/login';
+      }
+
+      // c) If onboarding is true but auth has no user (and not already on auth route), force redirect to /login
+      if (user == null) {
+        return isAuthRoute ? null : '/login';
+      }
+
+      // d) If onboarding is true and auth has a user, prevent access to /login or /register by redirecting to /home
+      if (isAuthRoute) {
+        return '/home';
+      }
+
+      // Allow access to requested route (e.g. /home, /permissions)
+      return null;
+    },
+  );
+});

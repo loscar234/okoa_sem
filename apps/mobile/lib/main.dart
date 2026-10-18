@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app/router/app_router.dart';
+
+import 'package:go_router/go_router.dart';
+
 import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
-import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
-import 'features/onboarding/presentation/screens/onboarding_screen.dart';
-import 'features/permissions/presentation/screens/permission_education_screen.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
@@ -58,24 +59,13 @@ class OkoaSemApp extends ConsumerWidget {
     }
 
     final accentColor = themeAsync.value ?? AppColors.accent;
-    final isOnboardingCompleted = onboardingAsync.value ?? false;
-    final user = authAsync.value;
+    final router = ref.watch(appRouterProvider);
 
-    // Routing Logic:
-    // a) If onboardingCompleted is false -> Route to OnboardingScreen
-    // b) Else if user is null -> Route to LoginScreen
-    // c) Else -> Route to Phase3IntegrationScreen
-    final Widget homeScreen = !isOnboardingCompleted
-        ? const OnboardingScreen()
-        : user != null
-        ? const Phase3IntegrationScreen()
-        : const LoginScreen();
-
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'OKOA SEM',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme(accentColor),
-      home: homeScreen,
+      routerConfig: router,
     );
   }
 }
@@ -250,11 +240,13 @@ class _Phase3IntegrationScreenState
             key: const Key('open_permissions_screen_button'),
             icon: const Icon(Icons.shield_outlined),
             tooltip: 'Enforcement Permissions',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const PermissionEducationScreen(),
-              ),
-            ),
+            onPressed: () => context.push('/permissions'),
+          ),
+          IconButton(
+            key: const Key('home_logout_button'),
+            icon: const Icon(Icons.logout),
+            tooltip: 'Logout',
+            onPressed: () => ref.read(authControllerProvider.notifier).logout(),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
