@@ -25,4 +25,14 @@ abstract class TaskRepository {
   ///
   /// Throws [TaskNotFoundException] if the task does not exist.
   Future<void> deleteTask(String id);
+
+  /// Persists a task and an associated override record atomically within a single transaction.
+  ///
+  /// If [simulateFailure] is set to true, simulates an exception after the task
+  /// is inserted to prove atomic transaction rollback.
+  Future<void> createTaskWithOverride(
+    TaskEntity task,
+    String overrideReason, {
+    bool simulateFailure = false,
+  });
 }

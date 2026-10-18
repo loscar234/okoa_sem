@@ -52,6 +52,7 @@ void main() {
         description: 'Network forensics report',
         taskType: 'movement',
         isArchived: true,
+        synced: false,
         createdAt: testDate1,
         updatedAt: testDate2,
       );

@@ -90,4 +90,50 @@ class LocalTaskRepositoryImpl implements TaskRepository {
       throw DatabaseException('Failed to delete task with id $id', e);
     }
   }
+
+  @override
+  Future<void> createTaskWithOverride(
+    TaskEntity task,
+    String overrideReason, {
+    bool simulateFailure = false,
+  }) async {
+    try {
+      if (task.title.trim().isEmpty) {
+        throw const DatabaseException('Task title cannot be empty.');
+      }
+      if (overrideReason.trim().isEmpty) {
+        throw const DatabaseException('Override reason cannot be empty.');
+      }
+
+      await database.transaction(() async {
+        // Step 1: Insert task
+        await database.into(database.localTasks).insert(task.toCompanion());
+
+        // Step 2: Simulate failure if requested to test atomic rollback
+        if (simulateFailure) {
+          throw const DatabaseException(
+            'Simulated transaction failure: rolling back task and override insertion.',
+          );
+        }
+
+        // Step 3: Insert override referencing task
+        await database
+            .into(database.localOverrides)
+            .insert(
+              LocalOverridesCompanion.insert(
+                id: 'override_${task.id}',
+                taskId: task.id,
+                reason: overrideReason.trim(),
+                createdAt: DateTime.now().toUtc(),
+              ),
+            );
+      });
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Transaction failed for task ${task.id} with override',
+        e,
+      );
+    }
+  }
 }

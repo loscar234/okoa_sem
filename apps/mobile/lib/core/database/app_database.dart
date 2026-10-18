@@ -23,8 +23,23 @@ class LocalTasks extends Table {
   TextColumn get description => text().withDefault(const Constant(''))();
   TextColumn get taskType => text().withDefault(const Constant('time'))();
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
+  BoolColumn get synced => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => ['CHECK (length(title) > 0)'];
+}
+
+/// Tracks manual overrides or exemptions applied to scheduled tasks.
+class LocalOverrides extends Table {
+  TextColumn get id => text()();
+  TextColumn get taskId => text().references(LocalTasks, #id)();
+  TextColumn get reason => text()();
+  DateTimeColumn get createdAt => dateTime()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -38,12 +53,12 @@ LazyDatabase _openConnection() {
   });
 }
 
-@DriftDatabase(tables: [AppPreferences, LocalTasks])
+@DriftDatabase(tables: [AppPreferences, LocalTasks, LocalOverrides])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,7 +66,13 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
     },
     onUpgrade: (Migrator m, int from, int to) async {
-      // Future schema version migrations will be handled here incrementally
+      if (from < 2) {
+        await m.addColumn(localTasks, localTasks.synced);
+        await m.createTable(localOverrides);
+      }
+    },
+    beforeOpen: (OpeningDetails details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
     },
   );
 }

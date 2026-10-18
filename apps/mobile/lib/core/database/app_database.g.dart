@@ -278,6 +278,19 @@ class $LocalTasksTable extends LocalTasks
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -307,6 +320,7 @@ class $LocalTasksTable extends LocalTasks
     description,
     taskType,
     isArchived,
+    synced,
     createdAt,
     updatedAt,
   ];
@@ -356,6 +370,12 @@ class $LocalTasksTable extends LocalTasks
         isArchived.isAcceptableOrUnknown(data['is_archived']!, _isArchivedMeta),
       );
     }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -401,6 +421,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.bool,
         data['${effectivePrefix}is_archived'],
       )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -424,6 +448,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String description;
   final String taskType;
   final bool isArchived;
+  final bool synced;
   final DateTime createdAt;
   final DateTime updatedAt;
   const LocalTask({
@@ -432,6 +457,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     required this.description,
     required this.taskType,
     required this.isArchived,
+    required this.synced,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -443,6 +469,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     map['description'] = Variable<String>(description);
     map['task_type'] = Variable<String>(taskType);
     map['is_archived'] = Variable<bool>(isArchived);
+    map['synced'] = Variable<bool>(synced);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -455,6 +482,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       description: Value(description),
       taskType: Value(taskType),
       isArchived: Value(isArchived),
+      synced: Value(synced),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -471,6 +499,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       description: serializer.fromJson<String>(json['description']),
       taskType: serializer.fromJson<String>(json['taskType']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
+      synced: serializer.fromJson<bool>(json['synced']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -484,6 +513,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       'description': serializer.toJson<String>(description),
       'taskType': serializer.toJson<String>(taskType),
       'isArchived': serializer.toJson<bool>(isArchived),
+      'synced': serializer.toJson<bool>(synced),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -495,6 +525,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     String? description,
     String? taskType,
     bool? isArchived,
+    bool? synced,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => LocalTask(
@@ -503,6 +534,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     description: description ?? this.description,
     taskType: taskType ?? this.taskType,
     isArchived: isArchived ?? this.isArchived,
+    synced: synced ?? this.synced,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -517,6 +549,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       isArchived: data.isArchived.present
           ? data.isArchived.value
           : this.isArchived,
+      synced: data.synced.present ? data.synced.value : this.synced,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -530,6 +563,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ..write('description: $description, ')
           ..write('taskType: $taskType, ')
           ..write('isArchived: $isArchived, ')
+          ..write('synced: $synced, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -543,6 +577,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     description,
     taskType,
     isArchived,
+    synced,
     createdAt,
     updatedAt,
   );
@@ -555,6 +590,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           other.description == this.description &&
           other.taskType == this.taskType &&
           other.isArchived == this.isArchived &&
+          other.synced == this.synced &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -565,6 +601,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> description;
   final Value<String> taskType;
   final Value<bool> isArchived;
+  final Value<bool> synced;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -574,6 +611,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.description = const Value.absent(),
     this.taskType = const Value.absent(),
     this.isArchived = const Value.absent(),
+    this.synced = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -584,6 +622,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.description = const Value.absent(),
     this.taskType = const Value.absent(),
     this.isArchived = const Value.absent(),
+    this.synced = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -597,6 +636,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Expression<String>? description,
     Expression<String>? taskType,
     Expression<bool>? isArchived,
+    Expression<bool>? synced,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -607,6 +647,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       if (description != null) 'description': description,
       if (taskType != null) 'task_type': taskType,
       if (isArchived != null) 'is_archived': isArchived,
+      if (synced != null) 'synced': synced,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -619,6 +660,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Value<String>? description,
     Value<String>? taskType,
     Value<bool>? isArchived,
+    Value<bool>? synced,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -629,6 +671,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       description: description ?? this.description,
       taskType: taskType ?? this.taskType,
       isArchived: isArchived ?? this.isArchived,
+      synced: synced ?? this.synced,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -653,6 +696,9 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     if (isArchived.present) {
       map['is_archived'] = Variable<bool>(isArchived.value);
     }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -673,8 +719,318 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
           ..write('description: $description, ')
           ..write('taskType: $taskType, ')
           ..write('isArchived: $isArchived, ')
+          ..write('synced: $synced, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalOverridesTable extends LocalOverrides
+    with TableInfo<$LocalOverridesTable, LocalOverride> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES local_tasks (id)',
+    ),
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, taskId, reason, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_overrides';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalOverride> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalOverride map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalOverride(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalOverridesTable createAlias(String alias) {
+    return $LocalOverridesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalOverride extends DataClass implements Insertable<LocalOverride> {
+  final String id;
+  final String taskId;
+  final String reason;
+  final DateTime createdAt;
+  const LocalOverride({
+    required this.id,
+    required this.taskId,
+    required this.reason,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['task_id'] = Variable<String>(taskId);
+    map['reason'] = Variable<String>(reason);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  LocalOverridesCompanion toCompanion(bool nullToAbsent) {
+    return LocalOverridesCompanion(
+      id: Value(id),
+      taskId: Value(taskId),
+      reason: Value(reason),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory LocalOverride.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalOverride(
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      reason: serializer.fromJson<String>(json['reason']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String>(taskId),
+      'reason': serializer.toJson<String>(reason),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  LocalOverride copyWith({
+    String? id,
+    String? taskId,
+    String? reason,
+    DateTime? createdAt,
+  }) => LocalOverride(
+    id: id ?? this.id,
+    taskId: taskId ?? this.taskId,
+    reason: reason ?? this.reason,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  LocalOverride copyWithCompanion(LocalOverridesCompanion data) {
+    return LocalOverride(
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalOverride(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('reason: $reason, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, taskId, reason, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalOverride &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.reason == this.reason &&
+          other.createdAt == this.createdAt);
+}
+
+class LocalOverridesCompanion extends UpdateCompanion<LocalOverride> {
+  final Value<String> id;
+  final Value<String> taskId;
+  final Value<String> reason;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const LocalOverridesCompanion({
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalOverridesCompanion.insert({
+    required String id,
+    required String taskId,
+    required String reason,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       taskId = Value(taskId),
+       reason = Value(reason),
+       createdAt = Value(createdAt);
+  static Insertable<LocalOverride> custom({
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? reason,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (reason != null) 'reason': reason,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalOverridesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? taskId,
+    Value<String>? reason,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return LocalOverridesCompanion(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      reason: reason ?? this.reason,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalOverridesCompanion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('reason: $reason, ')
+          ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -686,6 +1042,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $AppPreferencesTable appPreferences = $AppPreferencesTable(this);
   late final $LocalTasksTable localTasks = $LocalTasksTable(this);
+  late final $LocalOverridesTable localOverrides = $LocalOverridesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -693,6 +1050,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     appPreferences,
     localTasks,
+    localOverrides,
   ];
 }
 
@@ -851,6 +1209,7 @@ typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> description,
   Value<String> taskType,
   Value<bool> isArchived,
+  Value<bool> synced,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -861,10 +1220,34 @@ typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> description,
   Value<String> taskType,
   Value<bool> isArchived,
+  Value<bool> synced,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
 });
+
+final class $$LocalTasksTableReferences
+    extends BaseReferences<_$AppDatabase, $LocalTasksTable, LocalTask> {
+  $$LocalTasksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$LocalOverridesTable, List<LocalOverride>>
+  _localOverridesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.localOverrides,
+    aliasName: 'local_tasks__id__local_overrides__task_id',
+  );
+
+  $$LocalOverridesTableProcessedTableManager get localOverridesRefs {
+    final manager = $$LocalOverridesTableTableManager(
+      $_db,
+      $_db.localOverrides,
+    ).filter((f) => f.taskId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_localOverridesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
 
 class $$LocalTasksTableFilterComposer
     extends Composer<_$AppDatabase, $LocalTasksTable> {
@@ -900,6 +1283,11 @@ class $$LocalTasksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
@@ -909,6 +1297,31 @@ class $$LocalTasksTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> localOverridesRefs(
+    Expression<bool> Function($$LocalOverridesTableFilterComposer f) f,
+  ) {
+    final $$LocalOverridesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localOverrides,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOverridesTableFilterComposer(
+            $db: $db,
+            $table: $db.localOverrides,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$LocalTasksTableOrderingComposer
@@ -942,6 +1355,11 @@ class $$LocalTasksTableOrderingComposer
 
   ColumnOrderings<bool> get isArchived => $composableBuilder(
     column: $table.isArchived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -984,11 +1402,39 @@ class $$LocalTasksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> localOverridesRefs<T extends Object>(
+    Expression<T> Function($$LocalOverridesTableAnnotationComposer a) f,
+  ) {
+    final $$LocalOverridesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localOverrides,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOverridesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localOverrides,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$LocalTasksTableTableManager
@@ -1002,12 +1448,9 @@ class $$LocalTasksTableTableManager
           $$LocalTasksTableAnnotationComposer,
           $$LocalTasksTableCreateCompanionBuilder,
           $$LocalTasksTableUpdateCompanionBuilder,
-          (
-            LocalTask,
-            BaseReferences<_$AppDatabase, $LocalTasksTable, LocalTask>,
-          ),
+          (LocalTask, $$LocalTasksTableReferences),
           LocalTask,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool localOverridesRefs})
         > {
   $$LocalTasksTableTableManager(_$AppDatabase db, $LocalTasksTable table)
     : super(
@@ -1027,6 +1470,7 @@ class $$LocalTasksTableTableManager
                 Value<String> description = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -1036,6 +1480,7 @@ class $$LocalTasksTableTableManager
                 description: description,
                 taskType: taskType,
                 isArchived: isArchived,
+                synced: synced,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -1047,6 +1492,7 @@ class $$LocalTasksTableTableManager
                 Value<String> description = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -1056,6 +1502,7 @@ class $$LocalTasksTableTableManager
                 description: description,
                 taskType: taskType,
                 isArchived: isArchived,
+                synced: synced,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -1064,15 +1511,42 @@ class $$LocalTasksTableTableManager
               .map(
                 (e) => (
                   e.readTable<$LocalTasksTable, LocalTask>(table),
-                  BaseReferences<_$AppDatabase, $LocalTasksTable, LocalTask>(
-                    db,
-                    table,
-                    e,
-                  ),
+                  $$LocalTasksTableReferences(db, table, e),
                 ),
               )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({localOverridesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (localOverridesRefs) db.localOverrides,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (localOverridesRefs)
+                    await $_getPrefetchedData<
+                      LocalTask,
+                      $LocalTasksTable,
+                      LocalOverride
+                    >(
+                      currentTable: table,
+                      referencedTable: $$LocalTasksTableReferences
+                          ._localOverridesRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$LocalTasksTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).localOverridesRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.taskId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
         ),
       );
 }
@@ -1087,9 +1561,311 @@ typedef $$LocalTasksTableProcessedTableManager =
       $$LocalTasksTableAnnotationComposer,
       $$LocalTasksTableCreateCompanionBuilder,
       $$LocalTasksTableUpdateCompanionBuilder,
-      (LocalTask, BaseReferences<_$AppDatabase, $LocalTasksTable, LocalTask>),
+      (LocalTask, $$LocalTasksTableReferences),
       LocalTask,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool localOverridesRefs})
+    >;
+typedef $$LocalOverridesTableCreateCompanionBuilder =
+    LocalOverridesCompanion Function({
+      required String id,
+      required String taskId,
+      required String reason,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$LocalOverridesTableUpdateCompanionBuilder =
+    LocalOverridesCompanion Function({
+      Value<String> id,
+      Value<String> taskId,
+      Value<String> reason,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$LocalOverridesTableReferences
+    extends BaseReferences<_$AppDatabase, $LocalOverridesTable, LocalOverride> {
+  $$LocalOverridesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $LocalTasksTable _taskIdTable(_$AppDatabase db) =>
+      db.localTasks.createAlias('local_overrides__task_id__local_tasks__id');
+
+  $$LocalTasksTableProcessedTableManager get taskId {
+    final $_column = $_itemColumn<String>('task_id')!;
+
+    final manager = $$LocalTasksTableTableManager(
+      $_db,
+      $_db.localTasks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_taskIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$LocalOverridesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalOverridesTable> {
+  $$LocalOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$LocalTasksTableFilterComposer get taskId {
+    final $$LocalTasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableFilterComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LocalOverridesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalOverridesTable> {
+  $$LocalOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$LocalTasksTableOrderingComposer get taskId {
+    final $$LocalTasksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableOrderingComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LocalOverridesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalOverridesTable> {
+  $$LocalOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$LocalTasksTableAnnotationComposer get taskId {
+    final $$LocalTasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LocalOverridesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalOverridesTable,
+          LocalOverride,
+          $$LocalOverridesTableFilterComposer,
+          $$LocalOverridesTableOrderingComposer,
+          $$LocalOverridesTableAnnotationComposer,
+          $$LocalOverridesTableCreateCompanionBuilder,
+          $$LocalOverridesTableUpdateCompanionBuilder,
+          (LocalOverride, $$LocalOverridesTableReferences),
+          LocalOverride,
+          PrefetchHooks Function({bool taskId})
+        > {
+  $$LocalOverridesTableTableManager(
+    _$AppDatabase db,
+    $LocalOverridesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalOverridesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalOverridesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalOverridesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalOverridesCompanion(
+                id: id,
+                taskId: taskId,
+                reason: reason,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String taskId,
+                required String reason,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalOverridesCompanion.insert(
+                id: id,
+                taskId: taskId,
+                reason: reason,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalOverridesTable, LocalOverride>(table),
+                  $$LocalOverridesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({taskId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (taskId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.taskId,
+                        referencedTable: $$LocalOverridesTableReferences
+                            ._taskIdTable(db),
+                        referencedColumn: $$LocalOverridesTableReferences
+                            ._taskIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$LocalOverridesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalOverridesTable,
+      LocalOverride,
+      $$LocalOverridesTableFilterComposer,
+      $$LocalOverridesTableOrderingComposer,
+      $$LocalOverridesTableAnnotationComposer,
+      $$LocalOverridesTableCreateCompanionBuilder,
+      $$LocalOverridesTableUpdateCompanionBuilder,
+      (LocalOverride, $$LocalOverridesTableReferences),
+      LocalOverride,
+      PrefetchHooks Function({bool taskId})
     >;
 
 class $AppDatabaseManager {
@@ -1099,4 +1875,6 @@ class $AppDatabaseManager {
       $$AppPreferencesTableTableManager(_db, _db.appPreferences);
   $$LocalTasksTableTableManager get localTasks =>
       $$LocalTasksTableTableManager(_db, _db.localTasks);
+  $$LocalOverridesTableTableManager get localOverrides =>
+      $$LocalOverridesTableTableManager(_db, _db.localOverrides);
 }
