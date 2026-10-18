@@ -12,6 +12,14 @@ abstract class ScheduleRepository {
     bool simulateFailure = false,
   });
 
+  /// Persists a recurring schedule template.
+  ///
+  /// Note: Generating individual occurrences across recurrence days is handled in Task 6.
+  Future<void> createRecurringSchedule(
+    ScheduleTemplateEntity template, {
+    bool simulateFailure = false,
+  });
+
   /// Retrieves a schedule template by its unique [id].
   Future<ScheduleTemplateEntity> getTemplateById(String id);
 

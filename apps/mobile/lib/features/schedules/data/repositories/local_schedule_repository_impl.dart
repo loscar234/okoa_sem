@@ -49,6 +49,29 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   }
 
   @override
+  Future<void> createRecurringSchedule(
+    ScheduleTemplateEntity template, {
+    bool simulateFailure = false,
+  }) async {
+    try {
+      if (simulateFailure) {
+        throw const DatabaseException(
+          'Simulated database failure creating recurring schedule.',
+        );
+      }
+      await database
+          .into(database.localScheduleTemplates)
+          .insert(template.toCompanion());
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to create recurring schedule for task ${template.taskId}',
+        e,
+      );
+    }
+  }
+
+  @override
   Future<ScheduleTemplateEntity> getTemplateById(String id) async {
     try {
       final row = await (database.select(
