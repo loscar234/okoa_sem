@@ -3,10 +3,15 @@ name: Backend Quality
 on:
   push:
     branches: [ main ]
-    paths: [ 'apps/api/**' ]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/backend-quality.yml'
   pull_request:
     branches: [ main ]
-    paths: [ 'apps/api/**' ]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/backend-quality.yml'
+  workflow_dispatch:
 
 jobs:
   build:
