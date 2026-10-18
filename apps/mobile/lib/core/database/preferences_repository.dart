@@ -14,6 +14,16 @@ abstract class PreferencesRepository {
 
   /// Clears all stored key-value pairs.
   Future<void> clear();
+
+  /// Key used to store onboarding completion status in preferences.
+  static const String onboardingCompletedKey = 'onboarding_completed';
+
+  /// Retrieves whether the user has completed the initial onboarding flow.
+  /// Defaults to `false` if not set or invalid.
+  Future<bool> hasCompletedOnboarding();
+
+  /// Persists the onboarding completion status.
+  Future<void> setOnboardingCompleted(bool isCompleted);
 }
 
 /// Concrete implementation of [PreferencesRepository] backed by Drift's [AppPreferences] table.
@@ -69,5 +79,19 @@ class PreferencesRepositoryImpl implements PreferencesRepository {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to clear preferences', e);
     }
+  }
+
+  @override
+  Future<bool> hasCompletedOnboarding() async {
+    final value = await getString(PreferencesRepository.onboardingCompletedKey);
+    return value == 'true';
+  }
+
+  @override
+  Future<void> setOnboardingCompleted(bool isCompleted) async {
+    await setString(
+      PreferencesRepository.onboardingCompletedKey,
+      isCompleted.toString(),
+    );
   }
 }

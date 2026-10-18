@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/database/app_database.dart';
+import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/core/errors/failures.dart';
 import 'package:mobile/core/logging/app_logger.dart';
 import 'package:mobile/core/platform/capability_status.dart';
@@ -30,9 +31,10 @@ void main() {
     late AppDatabase testDb;
     late LocalTaskRepositoryImpl taskRepository;
 
-    setUp(() {
+    setUp(() async {
       testDb = AppDatabase(NativeDatabase.memory());
       taskRepository = LocalTaskRepositoryImpl(testDb);
+      await PreferencesRepositoryImpl(testDb).setOnboardingCompleted(true);
     });
 
     tearDown(() async {

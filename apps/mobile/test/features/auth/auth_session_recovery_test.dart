@@ -36,6 +36,10 @@ void main() {
 
     when(() => mockPreferencesRepository.getString(any()))
         .thenAnswer((_) async => null);
+    when(() => mockPreferencesRepository.hasCompletedOnboarding())
+        .thenAnswer((_) async => true);
+    when(() => mockPreferencesRepository.setOnboardingCompleted(any()))
+        .thenAnswer((_) async {});
     when(() => mockTaskRepository.getAllTasks()).thenAnswer((_) async => []);
   });
 

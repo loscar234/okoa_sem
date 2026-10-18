@@ -4,7 +4,7 @@ import '../theme/app_shapes.dart';
 import '../theme/app_spacing.dart';
 
 /// Style variants supported by [AppButton].
-enum AppButtonVariant { primary, secondary }
+enum AppButtonVariant { primary, secondary, text }
 
 /// Standardized action button for OKOA SEM adhering to the "Spatial Dark" system.
 ///
@@ -38,6 +38,16 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.width,
   }) : variant = AppButtonVariant.secondary;
+
+  const AppButton.text({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.isDisabled = false,
+    this.icon,
+    this.width,
+  }) : variant = AppButtonVariant.text;
 
   @override
   Widget build(BuildContext context) {
@@ -77,15 +87,20 @@ class AppButton extends StatelessWidget {
             ],
           );
 
-    final button = variant == AppButtonVariant.primary
-        ? ElevatedButton(
-            onPressed: isClickable ? onPressed : null,
-            child: childWidget,
-          )
-        : OutlinedButton(
-            onPressed: isClickable ? onPressed : null,
-            child: childWidget,
-          );
+    final button = switch (variant) {
+      AppButtonVariant.primary => ElevatedButton(
+        onPressed: isClickable ? onPressed : null,
+        child: childWidget,
+      ),
+      AppButtonVariant.secondary => OutlinedButton(
+        onPressed: isClickable ? onPressed : null,
+        child: childWidget,
+      ),
+      AppButtonVariant.text => TextButton(
+        onPressed: isClickable ? onPressed : null,
+        child: childWidget,
+      ),
+    };
 
     return Semantics(
       button: true,

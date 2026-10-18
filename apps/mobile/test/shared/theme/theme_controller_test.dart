@@ -76,6 +76,24 @@ void main() {
         expect(await preferencesRepository.getString('k2'), isNull);
       },
     );
+
+    test(
+      'hasCompletedOnboarding defaults to false on uninitialized database',
+      () async {
+        expect(await preferencesRepository.hasCompletedOnboarding(), isFalse);
+      },
+    );
+
+    test(
+      'setOnboardingCompleted persists true and false correctly in SQLite',
+      () async {
+        await preferencesRepository.setOnboardingCompleted(true);
+        expect(await preferencesRepository.hasCompletedOnboarding(), isTrue);
+
+        await preferencesRepository.setOnboardingCompleted(false);
+        expect(await preferencesRepository.hasCompletedOnboarding(), isFalse);
+      },
+    );
   });
 
   group('ThemeController Hex Helper Tests', () {

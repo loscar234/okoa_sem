@@ -39,6 +39,16 @@ class FailingPreferencesRepository implements PreferencesRepository {
   Future<void> clear() async {
     throw const DatabaseException('Simulated SQLite disk I/O failure');
   }
+
+  @override
+  Future<bool> hasCompletedOnboarding() async {
+    throw const DatabaseException('Simulated SQLite disk I/O failure');
+  }
+
+  @override
+  Future<void> setOnboardingCompleted(bool isCompleted) async {
+    throw const DatabaseException('Simulated SQLite disk I/O failure');
+  }
 }
 
 /// Allows controlled delay of the initial preference resolution to verify anti-flash behavior.
@@ -58,6 +68,12 @@ class DelayedPreferencesRepository implements PreferencesRepository {
 
   @override
   Future<void> clear() async {}
+
+  @override
+  Future<bool> hasCompletedOnboarding() async => true;
+
+  @override
+  Future<void> setOnboardingCompleted(bool isCompleted) async {}
 }
 
 void main() {

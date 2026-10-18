@@ -7,6 +7,8 @@ import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
+import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
+import 'features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
@@ -38,9 +40,12 @@ class OkoaSemApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeAsync = ref.watch(themeControllerProvider);
     final authAsync = ref.watch(authControllerProvider);
+    final onboardingAsync = ref.watch(onboardingControllerProvider);
 
-    // If either theme or authentication status is determining, show dark anti-flash canvas
-    if (themeAsync.isLoading || authAsync.isLoading) {
+    // If theme, authentication, or onboarding status is determining, show dark anti-flash canvas
+    if (themeAsync.isLoading ||
+        authAsync.isLoading ||
+        onboardingAsync.isLoading) {
       return const MaterialApp(
         debugShowCheckedModeBanner: false,
         home: Scaffold(
@@ -52,10 +57,16 @@ class OkoaSemApp extends ConsumerWidget {
     }
 
     final accentColor = themeAsync.value ?? AppColors.accent;
+    final isOnboardingCompleted = onboardingAsync.value ?? false;
     final user = authAsync.value;
 
-    // Route to Phase3IntegrationScreen if authenticated, or LoginScreen if unauthenticated
-    final Widget homeScreen = user != null
+    // Routing Logic:
+    // a) If onboardingCompleted is false -> Route to OnboardingScreen
+    // b) Else if user is null -> Route to LoginScreen
+    // c) Else -> Route to Phase3IntegrationScreen
+    final Widget homeScreen = !isOnboardingCompleted
+        ? const OnboardingScreen()
+        : user != null
         ? const Phase3IntegrationScreen()
         : const LoginScreen();
 
