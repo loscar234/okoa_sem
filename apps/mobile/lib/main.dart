@@ -35,9 +35,13 @@ class OkoaSemApp extends ConsumerWidget {
     final themeAsync = ref.watch(themeControllerProvider);
 
     return themeAsync.when(
-      loading: () => const ColoredBox(
-        color: AppColors.background,
-        child: SizedBox.expand(),
+      loading: () => const MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          key: Key('startup_anti_flash_canvas'),
+          backgroundColor: AppColors.background,
+          body: SizedBox.expand(),
+        ),
       ),
       error: (_, _) => MaterialApp(
         title: 'OKOA SEM',
