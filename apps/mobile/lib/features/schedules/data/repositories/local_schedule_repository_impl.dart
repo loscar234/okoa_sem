@@ -1,0 +1,128 @@
+import 'package:drift/drift.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/errors/exceptions.dart';
+import '../../domain/entities/schedule_occurrence_entity.dart';
+import '../../domain/entities/schedule_template_entity.dart';
+import '../../domain/repositories/schedule_repository.dart';
+import '../mappers/schedule_occurrence_mapper.dart';
+import '../mappers/schedule_template_mapper.dart';
+
+/// Concrete implementation of [ScheduleRepository] backed by Drift SQLite database.
+class LocalScheduleRepositoryImpl implements ScheduleRepository {
+  final AppDatabase database;
+
+  LocalScheduleRepositoryImpl(this.database);
+
+  @override
+  Future<void> createOneTimeSchedule(
+    ScheduleTemplateEntity template,
+    ScheduleOccurrenceEntity occurrence, {
+    bool simulateFailure = false,
+  }) async {
+    try {
+      await database.transaction(() async {
+        // Step 1: Insert template
+        await database
+            .into(database.localScheduleTemplates)
+            .insert(template.toCompanion());
+
+        // Step 2: Simulate failure if requested to test atomic rollback
+        if (simulateFailure) {
+          throw const DatabaseException(
+            'Simulated transaction failure: rolling back template and occurrence insertion.',
+          );
+        }
+
+        // Step 3: Insert occurrence referencing template
+        await database
+            .into(database.localScheduleOccurrences)
+            .insert(occurrence.toCompanion());
+      });
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Transaction failed creating one-time schedule for task ${template.taskId}',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<ScheduleTemplateEntity> getTemplateById(String id) async {
+    try {
+      final row = await (database.select(
+        database.localScheduleTemplates,
+      )..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
+      if (row == null) {
+        throw DatabaseException('Schedule template with id $id not found.');
+      }
+      return row.toDomain();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException('Failed to retrieve template $id', e);
+    }
+  }
+
+  @override
+  Future<List<ScheduleTemplateEntity>> getTemplatesForTask(
+    String taskId,
+  ) async {
+    try {
+      final rows = await (database.select(
+        database.localScheduleTemplates,
+      )..where((tbl) => tbl.taskId.equals(taskId))).get();
+      return rows.map((r) => r.toDomain()).toList();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to retrieve templates for task $taskId',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDate(
+    DateTime date,
+  ) async {
+    try {
+      final targetDate = DateTime.utc(date.year, date.month, date.day);
+      final rows = await (database.select(
+        database.localScheduleOccurrences,
+      )..where((tbl) => tbl.scheduledDate.equals(targetDate))).get();
+      return rows.map((r) => r.toDomain()).toList();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to retrieve occurrences for date $date',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDateRange(
+    DateTime start,
+    DateTime end,
+  ) async {
+    try {
+      final startDate = DateTime.utc(start.year, start.month, start.day);
+      final endDate = DateTime.utc(end.year, end.month, end.day, 23, 59, 59);
+      final rows =
+          await (database.select(database.localScheduleOccurrences)..where(
+                (tbl) =>
+                    tbl.scheduledDate.isBiggerOrEqualValue(startDate) &
+                    tbl.scheduledDate.isSmallerOrEqualValue(endDate),
+              ))
+              .get();
+      return rows.map((r) => r.toDomain()).toList();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to retrieve occurrences for date range',
+        e,
+      );
+    }
+  }
+}

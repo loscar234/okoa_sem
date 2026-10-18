@@ -1,0 +1,29 @@
+import '../entities/schedule_occurrence_entity.dart';
+import '../entities/schedule_template_entity.dart';
+
+/// Abstract domain repository interface for Schedule Template and Occurrence management.
+abstract class ScheduleRepository {
+  /// Atomically persists a schedule template and its corresponding initial occurrence.
+  ///
+  /// Wrapped in a single database transaction: both must succeed, or all changes roll back.
+  Future<void> createOneTimeSchedule(
+    ScheduleTemplateEntity template,
+    ScheduleOccurrenceEntity occurrence, {
+    bool simulateFailure = false,
+  });
+
+  /// Retrieves a schedule template by its unique [id].
+  Future<ScheduleTemplateEntity> getTemplateById(String id);
+
+  /// Retrieves all schedule templates associated with a specific [taskId].
+  Future<List<ScheduleTemplateEntity>> getTemplatesForTask(String taskId);
+
+  /// Retrieves all schedule occurrences for a specific calendar date (UTC midnight).
+  Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDate(DateTime date);
+
+  /// Retrieves all schedule occurrences within a date range [start] to [end].
+  Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDateRange(
+    DateTime start,
+    DateTime end,
+  );
+}

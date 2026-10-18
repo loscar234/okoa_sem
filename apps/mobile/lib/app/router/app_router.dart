@@ -8,6 +8,7 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
+import '../../features/schedules/presentation/screens/one_time_schedule_screen.dart';
 import '../../features/tasks/presentation/screens/task_form_screen.dart';
 import '../../features/tasks/presentation/screens/task_list_screen.dart';
 import '../../main.dart';
@@ -62,6 +63,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/tasks/edit/:id',
         builder: (context, state) =>
             TaskFormScreen(taskId: state.pathParameters['id']),
+      ),
+      GoRoute(
+        path: '/schedules/new/one-time',
+        builder: (context, state) => OneTimeScheduleScreen(
+          preselectedTaskId: state.uri.queryParameters['taskId'],
+        ),
       ),
     ],
     redirect: (BuildContext context, GoRouterState state) {
