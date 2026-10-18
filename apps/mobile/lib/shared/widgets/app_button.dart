@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_shapes.dart';
+import '../theme/app_spacing.dart';
+
+/// Style variants supported by [AppButton].
+enum AppButtonVariant { primary, secondary }
+
+/// Standardized action button for OKOA SEM adhering to the "Spatial Dark" system.
+///
+/// Enforces a minimum 48dp touch target, stadium pill geometry, and
+/// handles loading and disabled states gracefully.
+class AppButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final AppButtonVariant variant;
+  final bool isLoading;
+  final bool isDisabled;
+  final Widget? icon;
+  final double? width;
+
+  const AppButton.primary({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.isDisabled = false,
+    this.icon,
+    this.width,
+  }) : variant = AppButtonVariant.primary;
+
+  const AppButton.secondary({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.isDisabled = false,
+    this.icon,
+    this.width,
+  }) : variant = AppButtonVariant.secondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isClickable = !isLoading && !isDisabled && onPressed != null;
+
+    final childWidget = isLoading
+        ? SizedBox(
+            height: 20,
+            width: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                variant == AppButtonVariant.primary
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.primary,
+              ),
+            ),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                icon!,
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ],
+          );
+
+    final button = variant == AppButtonVariant.primary
+        ? ElevatedButton(
+            onPressed: isClickable ? onPressed : null,
+            child: childWidget,
+          )
+        : OutlinedButton(
+            onPressed: isClickable ? onPressed : null,
+            child: childWidget,
+          );
+
+    return SizedBox(
+      width: width,
+      height: AppShapes.minTouchTarget,
+      child: button,
+    );
+  }
+}

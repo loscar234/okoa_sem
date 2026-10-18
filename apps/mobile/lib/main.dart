@@ -10,6 +10,12 @@ import 'features/tasks/presentation/controllers/task_list_controller.dart';
 import 'shared/theme/app_colors.dart';
 import 'shared/theme/app_spacing.dart';
 import 'shared/theme/app_theme.dart';
+import 'shared/widgets/app_button.dart';
+import 'shared/widgets/app_card.dart';
+import 'shared/widgets/app_state_views.dart';
+import 'shared/widgets/app_text_field.dart';
+import 'shared/widgets/section_heading.dart';
+import 'shared/widgets/status_indicator.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +51,7 @@ class Phase3IntegrationScreen extends ConsumerStatefulWidget {
 class _Phase3IntegrationScreenState
     extends ConsumerState<Phase3IntegrationScreen> {
   String _platformStatusMessage = 'Capability status not checked yet';
+  CapabilityStatus? _lastCapabilityStatus;
 
   Future<void> _checkPlatformCapability() async {
     try {
@@ -59,6 +66,7 @@ class _Phase3IntegrationScreenState
 
       if (mounted) {
         setState(() {
+          _lastCapabilityStatus = status;
           _platformStatusMessage =
               'Accessibility Service: ${status.name.toUpperCase()}';
         });
@@ -78,6 +86,7 @@ class _Phase3IntegrationScreenState
       AppLogger.instance.error('Failed checking platform capability', e, st);
       if (mounted) {
         setState(() {
+          _lastCapabilityStatus = CapabilityStatus.failed;
           _platformStatusMessage = 'Error checking capability';
         });
       }
@@ -128,23 +137,19 @@ class _Phase3IntegrationScreenState
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              AppTextField(
                 key: const Key('task_title_input'),
                 controller: titleController,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Task Title',
-                  hintText: 'e.g., Study Clean Architecture',
-                ),
+                labelText: 'Task Title',
+                hintText: 'e.g., Study Clean Architecture',
               ),
               const SizedBox(height: AppSpacing.md),
-              TextField(
+              AppTextField(
                 key: const Key('task_description_input'),
                 controller: descriptionController,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'e.g., Review Phase 3 repositories',
-                ),
+                labelText: 'Description',
+                hintText: 'e.g., Review Phase 3 repositories',
               ),
             ],
           ),
@@ -173,6 +178,18 @@ class _Phase3IntegrationScreenState
     );
   }
 
+  StatusType _mapStatusToType(CapabilityStatus? status) {
+    if (status == null) return StatusType.unknown;
+    return switch (status) {
+      CapabilityStatus.supported => StatusType.active,
+      CapabilityStatus.permissionRequired => StatusType.warning,
+      CapabilityStatus.permissionDenied ||
+      CapabilityStatus.unsupported ||
+      CapabilityStatus.failed => StatusType.error,
+      CapabilityStatus.unknown => StatusType.unknown,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final taskListAsync = ref.watch(taskListControllerProvider);
@@ -194,124 +211,135 @@ class _Phase3IntegrationScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Controls card
-            Card(
-              color: AppColors.surfaceElevated,
-              child: Padding(
-                padding: AppSpacing.paddingMd,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Integration Controls',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+            // Controls Card using AppCard
+            AppCard(
+              padding: AppSpacing.paddingMd,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SectionHeading(
+                    title: 'Integration Controls',
+                    trailing: _lastCapabilityStatus != null
+                        ? StatusIndicator(
+                            label: _lastCapabilityStatus!.name,
+                            status: _mapStatusToType(_lastCapabilityStatus),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    _platformStatusMessage,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      _platformStatusMessage,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            key: const Key('check_platform_button'),
-                            onPressed: _checkPlatformCapability,
-                            icon: const Icon(Icons.security, size: 18),
-                            label: const Text('Check Platform'),
-                          ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppButton.primary(
+                          key: const Key('check_platform_button'),
+                          onPressed: _checkPlatformCapability,
+                          icon: const Icon(Icons.security, size: 18),
+                          label: 'Check Platform',
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('trigger_failure_button'),
-                            onPressed: _triggerSimulatedFailure,
-                            icon: const Icon(Icons.bug_report, size: 18),
-                            label: const Text('Simulate Error'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.error,
-                            ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: AppButton.secondary(
+                          key: const Key('trigger_failure_button'),
+                          onPressed: _triggerSimulatedFailure,
+                          icon: const Icon(
+                            Icons.bug_report,
+                            size: 18,
+                            color: AppColors.error,
                           ),
+                          label: 'Simulate Error',
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            const Text(
-              'Persisted SQLite Tasks',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
+            const SectionHeading(title: 'Persisted SQLite Tasks'),
             const SizedBox(height: AppSpacing.sm),
             // Tasks list from Drift via Riverpod
             Expanded(
               child: taskListAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.error_outline,
-                        size: 48,
-                        color: AppColors.error,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text('Error: $error'),
-                      const SizedBox(height: AppSpacing.sm),
-                      ElevatedButton(
-                        onPressed: () => ref
-                            .read(taskListControllerProvider.notifier)
-                            .loadTasks(),
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
+                loading: () =>
+                    const AppLoadingState(message: 'Loading tasks...'),
+                error: (error, _) => AppErrorState(
+                  errorMessage: error.toString(),
+                  onRetry: () =>
+                      ref.read(taskListControllerProvider.notifier).loadTasks(),
                 ),
                 data: (tasks) {
                   if (tasks.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No tasks in SQLite database.\nTap + to add one.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
+                    return AppEmptyState(
+                      title: 'No tasks in SQLite database.\nTap + to add one.',
+                      message:
+                          'Add study sessions to start active enforcement.',
+                      onAction: _showAddTaskDialog,
+                      actionLabel: 'Create First Task',
                     );
                   }
                   return ListView.separated(
                     itemCount: tasks.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
                     itemBuilder: (context, index) {
                       final task = tasks[index];
-                      return ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: AppColors.accent,
-                          child: Icon(
-                            Icons.check_circle_outline,
-                            color: Colors.white,
-                          ),
-                        ),
-                        title: Text(task.title),
-                        subtitle: Text(
-                          task.description.isEmpty
-                              ? 'Type: ${task.taskType.name}'
-                              : '${task.description} (${task.taskType.name})',
-                        ),
-                        trailing: Text(
-                          task.createdAt.toLocal().toString().split('.').first,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                          ),
+                      return AppCard(
+                        padding: AppSpacing.paddingMd,
+                        child: Row(
+                          children: [
+                            const CircleAvatar(
+                              backgroundColor: AppColors.accent,
+                              child: Icon(
+                                Icons.check_circle_outline,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    task.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    task.description.isEmpty
+                                        ? 'Type: ${task.taskType.name}'
+                                        : '${task.description} (${task.taskType.name})',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              task.createdAt
+                                  .toLocal()
+                                  .toString()
+                                  .split('.')
+                                  .first,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     },
