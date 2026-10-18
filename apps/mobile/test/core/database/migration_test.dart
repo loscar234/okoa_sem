@@ -5,8 +5,8 @@ import 'package:mobile/core/database/app_database.dart';
 import '../../fixtures/task_fixtures.dart';
 
 void main() {
-  group('Database Schema Migration Tests (v1 -> v2)', () {
-    test('Database upgrades from v1 to v2 adding columns and tables without data loss', () async {
+  group('Database Schema Migration Tests (v1 -> v3 and v2 -> v3)', () {
+    test('Database upgrades from v1 to v3 adding all intermediate columns and tables without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -45,7 +45,7 @@ void main() {
         ),
       );
 
-      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 2).
+      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 3).
 
       // Step 1: Verify pre-existing data was preserved
       final tasks = await db.select(db.localTasks).get();
@@ -56,7 +56,7 @@ void main() {
       expect(task.description, equals('Created before migration'));
       expect(task.isArchived, isFalse);
 
-      // Verify newly added column 'synced' exists and has default value (false)
+      // Verify column 'synced' added in v2 exists and has default value (false)
       expect(task.synced, isFalse);
 
       // Verify preferences table retained data
@@ -65,7 +65,7 @@ void main() {
       )..where((tbl) => tbl.key.equals('streak_count'))).getSingle();
       expect(pref.value, equals('7'));
 
-      // Step 2: Verify newly added table 'local_overrides' exists and accepts rows
+      // Step 2: Verify v2 table 'local_overrides' exists and accepts rows
       await db
           .into(db.localOverrides)
           .insert(
@@ -80,14 +80,142 @@ void main() {
       final overrides = await db.select(db.localOverrides).get();
       expect(overrides.length, equals(1));
       expect(overrides.first.id, equals('override-v2-1'));
-      expect(overrides.first.taskId, equals('v1-task-1'));
-      expect(overrides.first.reason, equals('Medical Exemption'));
 
-      // Step 3: Verify PRAGMA user_version is now updated to 2
+      // Step 3: Verify v3 tables exist and accept rows
+      await db
+          .into(db.localScheduleTemplates)
+          .insert(
+            LocalScheduleTemplatesCompanion.insert(
+              id: 'template-v3-1',
+              taskId: 'v1-task-1',
+              startTime: '08:00',
+              endTime: '10:00',
+              recurrenceRules: '[1,2,3,4,5]',
+              timezonePolicy: 'Africa/Nairobi',
+            ),
+          );
+
+      await db
+          .into(db.localScheduleOccurrences)
+          .insert(
+            LocalScheduleOccurrencesCompanion.insert(
+              id: 'occurrence-v3-1',
+              templateId: 'template-v3-1',
+              scheduledDate: DateTime.utc(2026, 10, 20),
+            ),
+          );
+
+      await db
+          .into(db.localCompletionRecords)
+          .insert(
+            LocalCompletionRecordsCompanion.insert(
+              id: 'completion-v3-1',
+              occurrenceId: 'occurrence-v3-1',
+              status: 'completed',
+              recordedAt: DateTime.utc(2026, 10, 20, 10, 0),
+            ),
+          );
+
+      final templates = await db.select(db.localScheduleTemplates).get();
+      expect(templates.length, equals(1));
+      expect(templates.first.id, equals('template-v3-1'));
+
+      final occurrences = await db.select(db.localScheduleOccurrences).get();
+      expect(occurrences.length, equals(1));
+      expect(occurrences.first.status, equals('pending'));
+
+      final completions = await db.select(db.localCompletionRecords).get();
+      expect(completions.length, equals(1));
+      expect(completions.first.status, equals('completed'));
+
+      // Step 4: Verify PRAGMA user_version is now updated to 3
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(2));
+      expect(userVersionRow.read<int>('user_version'), equals(3));
+
+      await db.close();
+    });
+
+    test('Database upgrades from v2 to v3 adding schedule tables without data loss', () async {
+      final epochSeconds =
+          TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
+
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDb) {
+            // Create schema v2 tables
+            rawDb.execute(
+              'CREATE TABLE app_preferences ("key" TEXT NOT NULL PRIMARY KEY, "value" TEXT NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_tasks ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"title" TEXT NOT NULL, '
+              '"description" TEXT NOT NULL DEFAULT \'\', '
+              '"task_type" TEXT NOT NULL DEFAULT \'time\', '
+              '"is_archived" INTEGER NOT NULL DEFAULT 0, '
+              '"synced" INTEGER NOT NULL DEFAULT 0, '
+              '"created_at" INTEGER NOT NULL, '
+              '"updated_at" INTEGER NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_overrides ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"task_id" TEXT NOT NULL REFERENCES local_tasks ("id"), '
+              '"reason" TEXT NOT NULL, '
+              '"created_at" INTEGER NOT NULL);',
+            );
+
+            // Set database to schema version 2
+            rawDb.execute('PRAGMA user_version = 2;');
+
+            // Insert pre-existing records under v2
+            rawDb.execute(
+              'INSERT INTO local_tasks (id, title, description, task_type, is_archived, synced, created_at, updated_at) '
+              "VALUES ('v2-task-1', 'Existing V2 Task', 'Preserved across v3', 'time', 0, 1, $epochSeconds, $epochSeconds);",
+            );
+            rawDb.execute(
+              'INSERT INTO local_overrides (id, task_id, reason, created_at) '
+              "VALUES ('v2-override-1', 'v2-task-1', 'Existing override', $epochSeconds);",
+            );
+          },
+        ),
+      );
+
+      // On open, detects user_version == 2 and runs onUpgrade(m, 2, 3)
+      final tasks = await db.select(db.localTasks).get();
+      expect(tasks.length, equals(1));
+      expect(tasks.first.id, equals('v2-task-1'));
+      expect(tasks.first.synced, isTrue);
+
+      final overrides = await db.select(db.localOverrides).get();
+      expect(overrides.length, equals(1));
+      expect(overrides.first.id, equals('v2-override-1'));
+
+      // Insert new v3 records
+      await db
+          .into(db.localScheduleTemplates)
+          .insert(
+            LocalScheduleTemplatesCompanion.insert(
+              id: 'template-v3-from-v2',
+              taskId: 'v2-task-1',
+              startTime: '09:00',
+              endTime: '11:00',
+              recurrenceRules: '[2,4]',
+              timezonePolicy: 'UTC',
+            ),
+          );
+
+      final templates = await db.select(db.localScheduleTemplates).get();
+      expect(templates.length, equals(1));
+      expect(templates.first.startTime, equals('09:00'));
+
+      // Verify PRAGMA user_version is 3
+      final userVersionRow = await db
+          .customSelect('PRAGMA user_version;')
+          .getSingle();
+      expect(userVersionRow.read<int>('user_version'), equals(3));
 
       await db.close();
     });

@@ -5,6 +5,7 @@ class ScheduleOccurrenceEntity {
   final DateTime scheduledDate;
   final DateTime? actualStartTime;
   final DateTime? actualEndTime;
+  final String status;
 
   const ScheduleOccurrenceEntity({
     required this.id,
@@ -12,6 +13,7 @@ class ScheduleOccurrenceEntity {
     required this.scheduledDate,
     this.actualStartTime,
     this.actualEndTime,
+    this.status = 'pending',
   });
 
   Map<String, dynamic> toMap() {
@@ -21,6 +23,7 @@ class ScheduleOccurrenceEntity {
       'scheduledDate': scheduledDate.toUtc().toIso8601String(),
       'actualStartTime': actualStartTime?.toUtc().toIso8601String(),
       'actualEndTime': actualEndTime?.toUtc().toIso8601String(),
+      'status': status,
     };
   }
 
@@ -35,6 +38,7 @@ class ScheduleOccurrenceEntity {
       actualEndTime: map['actualEndTime'] != null
           ? DateTime.parse(map['actualEndTime'] as String).toUtc()
           : null,
+      status: map['status'] as String? ?? 'pending',
     );
   }
 
@@ -44,6 +48,7 @@ class ScheduleOccurrenceEntity {
     DateTime? scheduledDate,
     DateTime? actualStartTime,
     DateTime? actualEndTime,
+    String? status,
   }) {
     return ScheduleOccurrenceEntity(
       id: id ?? this.id,
@@ -51,6 +56,7 @@ class ScheduleOccurrenceEntity {
       scheduledDate: scheduledDate ?? this.scheduledDate,
       actualStartTime: actualStartTime ?? this.actualStartTime,
       actualEndTime: actualEndTime ?? this.actualEndTime,
+      status: status ?? this.status,
     );
   }
 
@@ -63,7 +69,8 @@ class ScheduleOccurrenceEntity {
           templateId == other.templateId &&
           scheduledDate == other.scheduledDate &&
           actualStartTime == other.actualStartTime &&
-          actualEndTime == other.actualEndTime;
+          actualEndTime == other.actualEndTime &&
+          status == other.status;
 
   @override
   int get hashCode =>
@@ -71,10 +78,11 @@ class ScheduleOccurrenceEntity {
       templateId.hashCode ^
       scheduledDate.hashCode ^
       actualStartTime.hashCode ^
-      actualEndTime.hashCode;
+      actualEndTime.hashCode ^
+      status.hashCode;
 
   @override
   String toString() {
-    return 'ScheduleOccurrenceEntity(id: $id, templateId: $templateId, date: $scheduledDate)';
+    return 'ScheduleOccurrenceEntity(id: $id, templateId: $templateId, date: $scheduledDate, status: $status)';
   }
 }

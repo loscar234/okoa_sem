@@ -45,6 +45,46 @@ class LocalOverrides extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Recurring schedule templates defining recurrence rules and active time windows for tasks.
+class LocalScheduleTemplates extends Table {
+  TextColumn get id => text()();
+  TextColumn get taskId => text().references(LocalTasks, #id)();
+  TextColumn get startTime => text()();
+  TextColumn get endTime => text()();
+  TextColumn get recurrenceRules => text()(); // JSON array of ints
+  TextColumn get timezonePolicy => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Concrete date-specific scheduled task occurrences generated from templates.
+class LocalScheduleOccurrences extends Table {
+  TextColumn get id => text()();
+  TextColumn get templateId => text().references(LocalScheduleTemplates, #id)();
+  DateTimeColumn get scheduledDate => dateTime()();
+  DateTimeColumn get actualStartTime => dateTime().nullable()();
+  DateTimeColumn get actualEndTime => dateTime().nullable()();
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Final resolution and verification records for scheduled occurrences.
+class LocalCompletionRecords extends Table {
+  TextColumn get id => text()();
+  TextColumn get occurrenceId =>
+      text().references(LocalScheduleOccurrences, #id)();
+  TextColumn get status => text()();
+  BoolColumn get isVerifiedBySystem =>
+      boolean().withDefault(const Constant(false))();
+  DateTimeColumn get recordedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
@@ -53,12 +93,21 @@ LazyDatabase _openConnection() {
   });
 }
 
-@DriftDatabase(tables: [AppPreferences, LocalTasks, LocalOverrides])
+@DriftDatabase(
+  tables: [
+    AppPreferences,
+    LocalTasks,
+    LocalOverrides,
+    LocalScheduleTemplates,
+    LocalScheduleOccurrences,
+    LocalCompletionRecords,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,6 +118,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         await m.addColumn(localTasks, localTasks.synced);
         await m.createTable(localOverrides);
+      }
+      if (from < 3) {
+        await m.createTable(localScheduleTemplates);
+        await m.createTable(localScheduleOccurrences);
+        await m.createTable(localCompletionRecords);
       }
     },
     beforeOpen: (OpeningDetails details) async {
