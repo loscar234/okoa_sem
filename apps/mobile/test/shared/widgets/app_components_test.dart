@@ -130,6 +130,52 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Syncing schedule...'), findsOneWidget);
     });
+
+    testWidgets(
+      'AppErrorState and AppEmptyState render completely distinct widget trees and illustrations',
+      (tester) async {
+        // 1. Render AppErrorState
+        await tester.pumpWidget(
+          buildTestableWidget(
+            AppErrorState(
+              title: 'Critical Failure',
+              errorMessage: 'Database connection failed',
+              onRetry: () {},
+            ),
+          ),
+        );
+
+        // AppErrorState contains error icon, error color, and Retry button
+        expect(find.byIcon(Icons.error_outline), findsOneWidget);
+        expect(find.text('Critical Failure'), findsOneWidget);
+        expect(find.text('Database connection failed'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+        // It must NOT contain empty state components
+        expect(find.byIcon(Icons.inbox_outlined), findsNothing);
+        expect(find.text('No Tasks Scheduled'), findsNothing);
+
+        // 2. Render AppEmptyState
+        await tester.pumpWidget(
+          buildTestableWidget(
+            AppEmptyState(
+              title: 'Empty State',
+              message: 'Nothing here yet',
+              actionLabel: 'Add First Item',
+              onAction: () {},
+            ),
+          ),
+        );
+
+        // AppEmptyState contains inbox illustration, primary CTA, and descriptive message
+        expect(find.byIcon(Icons.inbox_outlined), findsOneWidget);
+        expect(find.text('Empty State'), findsOneWidget);
+        expect(find.text('Nothing here yet'), findsOneWidget);
+        expect(find.text('Add First Item'), findsOneWidget);
+        // It must NOT contain error state components
+        expect(find.byIcon(Icons.error_outline), findsNothing);
+        expect(find.text('Retry'), findsNothing);
+      },
+    );
   });
 
   group('Additional Foundation Component Tests', () {

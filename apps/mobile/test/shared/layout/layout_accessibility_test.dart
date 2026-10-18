@@ -103,6 +103,42 @@ void main() {
         expect(constrainedBox.constraints.maxWidth, equals(600.0));
       },
     );
+
+    testWidgets('ResponsiveLayout defaults to 600px max width when omitted', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme(),
+          home: const Scaffold(
+            body: ResponsiveLayout(
+              child: SizedBox(
+                key: Key('default_responsive_content'),
+                height: 100,
+                child: Text('Default Width Content'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final constrainedBox = tester.widget<ConstrainedBox>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('default_responsive_content')),
+              matching: find.byType(ConstrainedBox),
+            )
+            .first,
+      );
+      expect(constrainedBox.constraints.maxWidth, equals(600.0));
+      expect(ResponsiveLayout.defaultMaxWidth, equals(600.0));
+    });
   });
 
   group('Accessibility & Text Scaling Tests', () {
