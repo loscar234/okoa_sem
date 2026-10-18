@@ -1,6 +1,14 @@
 package com.okoasem.mobile
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.AppOpsManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.Process
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -30,14 +38,70 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "checkCapabilityAvailability" -> {
                     val capabilityName = call.argument<String>("capabilityName")
-                    if (capabilityName == "ACCESSIBILITY_SERVICE") {
-                        result.success("SUPPORTED")
-                    } else {
-                        result.success("UNSUPPORTED")
+                    when (capabilityName) {
+                        "ACCESSIBILITY_SERVICE" -> {
+                            val isEnabled = isAccessibilityServiceEnabled()
+                            result.success(if (isEnabled) "SUPPORTED" else "PERMISSION_REQUIRED")
+                        }
+                        "USAGE_STATS" -> {
+                            val isGranted = isUsageAccessGranted()
+                            result.success(if (isGranted) "SUPPORTED" else "PERMISSION_REQUIRED")
+                        }
+                        else -> {
+                            result.success("UNSUPPORTED")
+                        }
+                    }
+                }
+                "requestCapabilityEnvironment" -> {
+                    val capabilityName = call.argument<String>("capabilityName")
+                    when (capabilityName) {
+                        "ACCESSIBILITY_SERVICE" -> {
+                            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(intent)
+                            result.success(null)
+                        }
+                        "USAGE_STATS" -> {
+                            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(intent)
+                            result.success(null)
+                        }
+                        else -> {
+                            result.error("INVALID_CAPABILITY", "Unknown capability: $capabilityName", null)
+                        }
                     }
                 }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        if (EnforcementAccessibilityService.isServiceRunning) return true
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+        val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        return enabledServices.any { it.resolveInfo?.serviceInfo?.packageName == packageName }
+    }
+
+    private fun isUsageAccessGranted(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
     }
 }

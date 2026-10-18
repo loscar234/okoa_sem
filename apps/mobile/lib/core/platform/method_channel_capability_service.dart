@@ -29,4 +29,16 @@ class MethodChannelCapabilityService implements PlatformCapabilityService {
       return CapabilityStatus.failed;
     }
   }
+
+  @override
+  Future<void> requestCapabilityEnvironment(String capabilityName) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'requestCapabilityEnvironment',
+        <String, dynamic>{'capabilityName': capabilityName},
+      );
+    } on PlatformException {
+      // Platform exception handled gracefully
+    } catch (_) {}
+  }
 }

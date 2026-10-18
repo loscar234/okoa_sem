@@ -9,6 +9,7 @@ import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'features/permissions/presentation/screens/permission_education_screen.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
@@ -245,6 +246,16 @@ class _Phase3IntegrationScreenState
       appBar: AppBar(
         title: const Text('OKOA SEM — Phase 3 Foundation'),
         actions: [
+          IconButton(
+            key: const Key('open_permissions_screen_button'),
+            icon: const Icon(Icons.shield_outlined),
+            tooltip: 'Enforcement Permissions',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PermissionEducationScreen(),
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Reload Tasks',

@@ -122,5 +122,35 @@ void main() {
         equals(CapabilityStatus.unknown),
       );
     });
+
+    test('f) requestCapabilityEnvironment invokes native method with capabilityName', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            log.add(call);
+            return null;
+          });
+
+      await service.requestCapabilityEnvironment('ACCESSIBILITY_SERVICE');
+
+      expect(log.length, equals(1));
+      expect(log.first.method, equals('requestCapabilityEnvironment'));
+      expect(
+        log.first.arguments,
+        equals(<String, dynamic>{'capabilityName': 'ACCESSIBILITY_SERVICE'}),
+      );
+    });
+
+    test(
+      'g) requestCapabilityEnvironment handles PlatformException gracefully',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              throw PlatformException(code: 'SETTINGS_UNAVAILABLE');
+            });
+
+        // Should not throw
+        await service.requestCapabilityEnvironment('USAGE_STATS');
+      },
+    );
   });
 }
