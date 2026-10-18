@@ -1,0 +1,239 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../../../../core/errors/failures.dart';
+import '../../../../core/logging/app_logger.dart';
+import '../../../../core/utilities/result.dart';
+import '../domain/entities/user_entity.dart';
+import '../domain/repositories/auth_repository.dart';
+
+/// Concrete implementation of [AuthRepository] interacting with the OKOA SEM API via [Dio]
+/// and securely persisting tokens with [FlutterSecureStorage].
+class RemoteAuthRepositoryImpl implements AuthRepository {
+  final Dio _dio;
+  final FlutterSecureStorage _secureStorage;
+
+  static const String defaultBaseUrl = 'http://10.0.2.2:3000';
+  static const String accessTokenKey = 'auth_access_token';
+  static const String refreshTokenKey = 'auth_refresh_token';
+  static const String userProfileKey = 'auth_user_profile';
+
+  RemoteAuthRepositoryImpl({
+    Dio? dio,
+    FlutterSecureStorage? secureStorage,
+    String baseUrl = defaultBaseUrl,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: baseUrl,
+               connectTimeout: const Duration(seconds: 10),
+               receiveTimeout: const Duration(seconds: 10),
+               headers: {
+                 'Content-Type': 'application/json',
+                 'Accept': 'application/json',
+               },
+             ),
+           ),
+       _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  @override
+  Future<Result<UserEntity>> login({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/auth/login',
+        data: {'email': email.trim().toLowerCase(), 'password': password},
+      );
+
+      final data = response.data;
+      if (response.statusCode == 200 && data != null) {
+        return await _saveSessionAndReturnUser(data);
+      }
+
+      return const Result.failure(
+        PlatformFailure('Unexpected server response during login.'),
+      );
+    } on DioException catch (e, st) {
+      AppLogger.instance.error('Login request failed', e, st);
+      return Result.failure(_handleDioError(e));
+    } catch (e, st) {
+      AppLogger.instance.error('Unexpected error during login', e, st);
+      return Result.failure(PlatformFailure(e.toString(), e));
+    }
+  }
+
+  @override
+  Future<Result<UserEntity>> register({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/auth/register',
+        data: {
+          'email': email.trim().toLowerCase(),
+          'password': password,
+          'displayName': displayName.trim(),
+        },
+      );
+
+      final data = response.data;
+      if (response.statusCode == 201 && data != null) {
+        return await _saveSessionAndReturnUser(data);
+      }
+
+      return const Result.failure(
+        PlatformFailure('Unexpected server response during registration.'),
+      );
+    } on DioException catch (e, st) {
+      AppLogger.instance.error('Registration request failed', e, st);
+      return Result.failure(_handleDioError(e));
+    } catch (e, st) {
+      AppLogger.instance.error('Unexpected error during registration', e, st);
+      return Result.failure(PlatformFailure(e.toString(), e));
+    }
+  }
+
+  @override
+  Future<Result<UserEntity?>> getCurrentUser() async {
+    try {
+      final userJson = await _secureStorage.read(key: userProfileKey);
+      final token = await _secureStorage.read(key: accessTokenKey);
+
+      if (userJson != null && token != null) {
+        final map = jsonDecode(userJson) as Map<String, dynamic>;
+        return Result.success(UserEntity.fromMap(map));
+      }
+      return const Result.success(null);
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Failed reading user from secure storage',
+        e,
+        st,
+      );
+      return Result.failure(
+        PlatformFailure('Failed to retrieve cached user session', e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> logout() async {
+    try {
+      final token = await _secureStorage.read(key: accessTokenKey);
+      final refreshToken = await _secureStorage.read(key: refreshTokenKey);
+
+      if (token != null) {
+        try {
+          await _dio.post<dynamic>(
+            '/auth/logout',
+            data: refreshToken != null ? {'refreshToken': refreshToken} : null,
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
+        } catch (_) {
+          // Failure to reach server during logout should not block local session purge
+        }
+      }
+
+      await _secureStorage.delete(key: accessTokenKey);
+      await _secureStorage.delete(key: refreshTokenKey);
+      await _secureStorage.delete(key: userProfileKey);
+
+      return const Result.success(null);
+    } catch (e, st) {
+      AppLogger.instance.error('Error during logout', e, st);
+      return Result.failure(PlatformFailure('Failed to logout cleanly', e));
+    }
+  }
+
+  Future<Result<UserEntity>> _saveSessionAndReturnUser(
+    Map<String, dynamic> data,
+  ) async {
+    final accessToken = data['accessToken'] as String?;
+    final refreshToken = data['refreshToken'] as String?;
+    final userMap = data['user'] as Map<String, dynamic>?;
+
+    if (accessToken == null || userMap == null) {
+      return const Result.failure(
+        PlatformFailure('Malformed authentication response from server.'),
+      );
+    }
+
+    final user = UserEntity.fromMap(userMap);
+
+    await _secureStorage.write(key: accessTokenKey, value: accessToken);
+    if (refreshToken != null) {
+      await _secureStorage.write(key: refreshTokenKey, value: refreshToken);
+    }
+    await _secureStorage.write(
+      key: userProfileKey,
+      value: jsonEncode(user.toMap()),
+    );
+
+    return Result.success(user);
+  }
+
+  Failure _handleDioError(DioException e) {
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.connectionError) {
+      return PlatformFailure(
+        'Unable to connect to the authentication server. Please check your network connection.',
+        e,
+      );
+    }
+
+    final statusCode = e.response?.statusCode;
+    final responseData = e.response?.data;
+
+    String? serverMessage;
+    if (responseData is Map<String, dynamic>) {
+      final msg = responseData['message'];
+      if (msg is String) {
+        serverMessage = msg;
+      } else if (msg is List) {
+        serverMessage = msg.join(', ');
+      }
+    }
+
+    if (statusCode == 400) {
+      return ValidationFailure(
+        serverMessage ?? 'Invalid request data. Please verify your inputs.',
+        e,
+      );
+    }
+
+    if (statusCode == 401) {
+      return ValidationFailure(
+        serverMessage ?? 'Invalid email or password.',
+        e,
+      );
+    }
+
+    if (statusCode == 409) {
+      return ValidationFailure(
+        serverMessage ?? 'An account with this email address already exists.',
+        e,
+      );
+    }
+
+    if (statusCode != null && statusCode >= 500) {
+      return PlatformFailure(
+        'The server encountered an error. Please try again later.',
+        e,
+      );
+    }
+
+    return PlatformFailure(
+      serverMessage ?? e.message ?? 'An unexpected network error occurred.',
+      e,
+    );
+  }
+}

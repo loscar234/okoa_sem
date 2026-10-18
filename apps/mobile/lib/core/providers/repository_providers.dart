@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/data/remote_auth_repository_impl.dart';
+import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/tasks/data/repositories/local_task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
 import '../database/app_database.dart';
@@ -22,4 +24,9 @@ final taskRepositoryProvider = Provider<TaskRepository>((ref) {
 final preferencesRepositoryProvider = Provider<PreferencesRepository>((ref) {
   final database = ref.watch(appDatabaseProvider);
   return PreferencesRepositoryImpl(database);
+});
+
+/// Provider for the abstract [AuthRepository] contract.
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return RemoteAuthRepositoryImpl();
 });
