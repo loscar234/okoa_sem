@@ -60,6 +60,19 @@ class FailingPreferencesRepository implements PreferencesRepository {
   Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config) async {
     throw const DatabaseException('Simulated SQLite disk I/O failure');
   }
+
+  @override
+  Future<DateTime?> getDailyPlanCompletion(DateTime targetDate) async {
+    throw const DatabaseException('Simulated SQLite disk I/O failure');
+  }
+
+  @override
+  Future<void> setDailyPlanCompletion(
+    DateTime targetDate,
+    DateTime completedAt,
+  ) async {
+    throw const DatabaseException('Simulated SQLite disk I/O failure');
+  }
 }
 
 /// Allows controlled delay of the initial preference resolution to verify anti-flash behavior.
@@ -91,6 +104,15 @@ class DelayedPreferencesRepository implements PreferencesRepository {
 
   @override
   Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config) async {}
+
+  @override
+  Future<DateTime?> getDailyPlanCompletion(DateTime targetDate) async => null;
+
+  @override
+  Future<void> setDailyPlanCompletion(
+    DateTime targetDate,
+    DateTime completedAt,
+  ) async {}
 }
 
 void main() {

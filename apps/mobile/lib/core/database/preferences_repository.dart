@@ -36,6 +36,23 @@ abstract class PreferencesRepository {
 
   /// Persists the daily planning deadline configuration as a JSON string.
   Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config);
+
+  /// Formats the preferences storage key for a target date's plan completion timestamp.
+  static String dailyPlanCompletionKey(DateTime targetDate) {
+    final y = targetDate.year;
+    final m = targetDate.month.toString().padLeft(2, '0');
+    final d = targetDate.day.toString().padLeft(2, '0');
+    return 'daily_plan_completed_$y$m$d';
+  }
+
+  /// Retrieves the timestamp when the daily plan for [targetDate] was marked complete, or null.
+  Future<DateTime?> getDailyPlanCompletion(DateTime targetDate);
+
+  /// Persists the timestamp when the daily plan for [targetDate] was confirmed and completed.
+  Future<void> setDailyPlanCompletion(
+    DateTime targetDate,
+    DateTime completedAt,
+  );
 }
 
 /// Concrete implementation of [PreferencesRepository] backed by Drift's [AppPreferences] table.
@@ -125,5 +142,22 @@ class PreferencesRepositoryImpl implements PreferencesRepository {
   Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config) async {
     final jsonStr = jsonEncode(config.toMap());
     await setString(PreferencesRepository.dailyPlanningDeadlineKey, jsonStr);
+  }
+
+  @override
+  Future<DateTime?> getDailyPlanCompletion(DateTime targetDate) async {
+    final key = PreferencesRepository.dailyPlanCompletionKey(targetDate);
+    final value = await getString(key);
+    if (value == null || value.trim().isEmpty) return null;
+    return DateTime.tryParse(value)?.toUtc();
+  }
+
+  @override
+  Future<void> setDailyPlanCompletion(
+    DateTime targetDate,
+    DateTime completedAt,
+  ) async {
+    final key = PreferencesRepository.dailyPlanCompletionKey(targetDate);
+    await setString(key, completedAt.toUtc().toIso8601String());
   }
 }
