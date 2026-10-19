@@ -21,15 +21,38 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL).setMethodCallHandler { call, result ->
+        val enforcementChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL)
+        EnforcementAccessibilityService.blockedAppCallback = { blockedPackage ->
+            enforcementChannel.invokeMethod("onAppBlocked", mapOf("packageName" to blockedPackage))
+        }
+
+        enforcementChannel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "isAccessibilityServiceEnabled" -> {
-                    result.success(EnforcementAccessibilityService.isServiceRunning)
+                "isAccessibilityServiceEnabled", "isAccessibilityServiceActive" -> {
+                    result.success(EnforcementAccessibilityService.isServiceRunning || isAccessibilityServiceEnabled())
+                }
+                "isEnforcementActive" -> {
+                    result.success(EnforcementAccessibilityService.isEnforcementActive)
                 }
                 "setEnforcementActive" -> {
                     val active = call.argument<Boolean>("active") ?: false
                     EnforcementAccessibilityService.isEnforcementActive = active
                     result.success(active)
+                }
+                "updateRestrictedPackages" -> {
+                    val packages = call.argument<List<String>>("packages") ?: emptyList()
+                    EnforcementAccessibilityService.updateRestrictedPackages(packages, applicationContext)
+                    result.success(null)
+                }
+                "getRestrictedPackages" -> {
+                    result.success(EnforcementAccessibilityService.restrictedPackages.toList())
+                }
+                "requestAccessibilitySettings" -> {
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    startActivity(intent)
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }
