@@ -306,6 +306,31 @@ void main() {
         );
       },
     );
+
+    test(
+      'expireOverride explicitly transitions an active override to expired',
+      () async {
+        final now = DateTime.utc(2026, 10, 20, 15, 0);
+        const dayKey = '2026-10-20';
+
+        await repository.createOverride(
+          id: 'ov-to-expire',
+          localDayKey: dayKey,
+          reason: 'To be expired',
+          duration: const Duration(minutes: 30),
+          currentTime: now,
+        );
+
+        // Verify active
+        expect(await repository.getActiveOverride(currentTime: now), isNotNull);
+
+        // Explicitly expire
+        await repository.expireOverride('ov-to-expire');
+
+        // Verify no longer active
+        expect(await repository.getActiveOverride(currentTime: now), isNull);
+      },
+    );
   });
 
   group(

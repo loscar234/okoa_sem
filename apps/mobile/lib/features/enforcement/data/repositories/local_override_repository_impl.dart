@@ -180,6 +180,13 @@ class LocalOverrideRepositoryImpl implements OverrideRepository {
   }
 
   @override
+  Future<void> expireOverride(String overrideId) async {
+    await (database.update(database.localOverrideRecords)
+          ..where((t) => t.id.equals(overrideId)))
+        .write(const LocalOverrideRecordsCompanion(status: Value('expired')));
+  }
+
+  @override
   Future<void> cancelOverride(String overrideId) async {
     await (database.update(database.localOverrideRecords)
           ..where((t) => t.id.equals(overrideId)))

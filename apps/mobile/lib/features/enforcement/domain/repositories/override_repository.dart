@@ -27,6 +27,9 @@ abstract class OverrideRepository {
   /// relative to [currentTime] to 'expired'.
   Future<void> expireActiveOverrides(DateTime currentTime);
 
+  /// Transitions a specific active override session to 'expired'.
+  Future<void> expireOverride(String overrideId);
+
   /// Manually ends or cancels an active override session early.
   ///
   /// Note: Under the Consumed on Acceptance Rule, cancelling does NOT restore

@@ -12,6 +12,7 @@ import 'package:mobile/features/schedules/domain/entities/schedule_template_enti
 import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/features/enforcement/domain/repositories/override_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
@@ -23,12 +24,15 @@ class MockTimeService extends Mock implements TimeService {}
 class MockEnforcementPlatformService extends Mock
     implements EnforcementPlatformService {}
 
+class MockOverrideRepository extends Mock implements OverrideRepository {}
+
 void main() {
   group('EnforcementController Unit Tests', () {
     late MockScheduleRepository mockScheduleRepo;
     late MockTaskRepository mockTaskRepo;
     late MockTimeService mockTimeService;
     late MockEnforcementPlatformService mockPlatformService;
+    late MockOverrideRepository mockOverrideRepo;
     late ProviderContainer container;
 
     final fixedNow = DateTime(2026, 10, 19, 14, 30);
@@ -38,6 +42,7 @@ void main() {
       mockTaskRepo = MockTaskRepository();
       mockTimeService = MockTimeService();
       mockPlatformService = MockEnforcementPlatformService();
+      mockOverrideRepo = MockOverrideRepository();
 
       when(() => mockTimeService.now()).thenReturn(fixedNow);
       when(() => mockTimeService.currentTimeZone())
@@ -47,6 +52,11 @@ void main() {
           .thenAnswer((_) async {});
       when(() => mockPlatformService.setEnforcementActive(any()))
           .thenAnswer((_) async => true);
+      when(
+        () => mockOverrideRepo.getActiveOverride(
+          currentTime: any(named: 'currentTime'),
+        ),
+      ).thenAnswer((_) async => null);
     });
 
     tearDown(() {
@@ -62,6 +72,7 @@ void main() {
           enforcementPlatformServiceProvider.overrideWithValue(
             mockPlatformService,
           ),
+          overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
         ],
       );
     }

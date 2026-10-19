@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/platform_providers.dart';
@@ -10,6 +11,7 @@ import '../../../tasks/domain/entities/task_entity.dart';
 import '../../domain/entities/enforcement_health.dart';
 import '../../domain/entities/enforcement_policy_result.dart';
 import '../../domain/entities/enforcement_status.dart';
+import '../../domain/entities/override_session_entity.dart';
 import '../../domain/entities/user_enforcement_status.dart';
 import '../../domain/services/enforcement_policy_engine.dart';
 import 'enforcement_health_controller.dart';
@@ -31,11 +33,14 @@ const Set<String> systemWhitelistedPackages = {
 };
 
 /// Riverpod state controller coordinating real-time schedule evaluation,
-/// native restriction snapshot synchronization, and periodic schedule reconciliation.
-class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
+/// native restriction snapshot synchronization, override reconciliation,
+/// and periodic schedule synchronization.
+class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
+    with WidgetsBindingObserver {
   Timer? _pollingTimer;
   TaskEntity? _currentActiveTask;
   ScheduleOccurrenceEntity? _currentActiveOccurrence;
+  OverrideSessionEntity? _currentActiveOverride;
 
   /// The currently active task driving the enforcement policy, if any.
   TaskEntity? get currentActiveTask => _currentActiveTask;
@@ -44,31 +49,86 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
   ScheduleOccurrenceEntity? get currentActiveOccurrence =>
       _currentActiveOccurrence;
 
+  /// The currently active override session, if any.
+  OverrideSessionEntity? get currentActiveOverride => _currentActiveOverride;
+
   @override
   Future<EnforcementPolicyResult> build() async {
+    try {
+      WidgetsBinding.instance.addObserver(this);
+    } catch (_) {
+      // Binding might not be initialized in non-widget unit test environments.
+    }
+
     // Set up periodic schedule synchronization (every 30 seconds)
     _pollingTimer?.cancel();
     _pollingTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => refreshEnforcement(),
     );
-    ref.onDispose(() => _pollingTimer?.cancel());
+    ref.onDispose(() {
+      _pollingTimer?.cancel();
+      try {
+        WidgetsBinding.instance.removeObserver(this);
+      } catch (_) {}
+    });
 
     return _evaluateAndSynchronize();
   }
 
-  /// Evaluates active schedule occurrences for the current instant and synchronizes
-  /// the active restriction snapshot to the native Android platform bridge.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshEnforcement();
+    }
+  }
+
+  /// Evaluates active schedule occurrences and active overrides for the current instant,
+  /// reconciling expiration timestamps, and synchronizes the active restriction snapshot
+  /// to the native Android platform bridge.
   Future<EnforcementPolicyResult> _evaluateAndSynchronize() async {
     final timeService = ref.read(timeServiceProvider);
     final now = timeService.now();
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
     final taskRepository = ref.read(taskRepositoryProvider);
     final platformService = ref.read(enforcementPlatformServiceProvider);
+    final overrideRepository = ref.read(overrideRepositoryProvider);
 
+    // 1. Fetch active schedule occurrences
     final activeOccurrences = await scheduleRepository.getActiveOccurrencesAt(
       now,
     );
+
+    // 2. Query active override before evaluating policy
+    final activeOverride = await overrideRepository.getActiveOverride(
+      currentTime: now,
+    );
+
+    OverrideSessionEntity? validActiveOverride;
+
+    if (activeOverride != null) {
+      if (!now.isBefore(activeOverride.expiresAt)) {
+        // Override elapsed: mark expired and do not apply
+        await overrideRepository.expireOverride(activeOverride.id);
+      } else {
+        // Valid by duration: check whether underlying scheduled occurrence is still active
+        final isScheduleActive =
+            activeOccurrences.isNotEmpty &&
+            (activeOverride.occurrenceId == null ||
+                activeOccurrences.any(
+                  (occ) => occ.id == activeOverride.occurrenceId,
+                ));
+
+        if (!isScheduleActive) {
+          // Schedule has ended: expire override early so it doesn't bleed into non-scheduled times
+          await overrideRepository.expireOverride(activeOverride.id);
+        } else {
+          validActiveOverride = activeOverride;
+        }
+      }
+    }
+
+    _currentActiveOverride = validActiveOverride;
 
     if (activeOccurrences.isEmpty) {
       _currentActiveTask = null;
@@ -92,6 +152,26 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
       }
     }
 
+    _currentActiveOccurrence = activeOccurrences.firstOrNull;
+    _currentActiveTask = relatedTasks
+        .where((t) => t.taskType == TaskType.application && !t.isArchived)
+        .firstOrNull;
+
+    // 3. If a valid override is active, force overridden status and suspend restrictions
+    if (validActiveOverride != null) {
+      const overriddenResult = EnforcementPolicyResult(
+        status: EnforcementStatus.overridden,
+        restrictedApps: {},
+        permittedApps: {},
+      );
+
+      await platformService.updateRestrictedPackages(const []);
+      await platformService.setEnforcementActive(false);
+
+      return overriddenResult;
+    }
+
+    // 4. Otherwise evaluate normal enforcement policy
     final evaluated = EnforcementPolicyEngine.evaluate(
       activeOccurrences: activeOccurrences,
       relatedTasks: relatedTasks,
@@ -117,11 +197,6 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
       restrictedApps: safeRestricted,
       permittedApps: safePermitted,
     );
-
-    _currentActiveOccurrence = activeOccurrences.firstOrNull;
-    _currentActiveTask = relatedTasks
-        .where((t) => t.taskType == TaskType.application && !t.isArchived)
-        .firstOrNull;
 
     final shouldBeActive =
         safeResult.status == EnforcementStatus.active &&
