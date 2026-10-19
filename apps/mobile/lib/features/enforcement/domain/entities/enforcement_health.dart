@@ -31,6 +31,11 @@ enum EnforcementHealth {
       this == EnforcementHealth.disconnected ||
       this == EnforcementHealth.permissionUnavailable;
 
+  /// Returns `true` if operating system permissions are disabled or unavailable.
+  bool get isPermissionRequired =>
+      this == EnforcementHealth.disabled ||
+      this == EnforcementHealth.permissionUnavailable;
+
   /// Human-readable display label for the health status.
   String get displayLabel => switch (this) {
     EnforcementHealth.enabled => 'Protection Active',

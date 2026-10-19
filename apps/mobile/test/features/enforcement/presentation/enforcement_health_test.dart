@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/platform/capability_status.dart';
 import 'package:mobile/core/platform/platform_capability_service.dart';
 import 'package:mobile/core/providers/platform_providers.dart';
+import 'package:mobile/features/enforcement/data/enforcement_audit_service.dart';
 import 'package:mobile/features/enforcement/data/enforcement_platform_service.dart';
+import 'package:mobile/features/enforcement/domain/entities/enforcement_audit_event.dart';
 import 'package:mobile/features/enforcement/domain/entities/enforcement_health.dart';
 import 'package:mobile/features/enforcement/presentation/controllers/enforcement_health_controller.dart';
 import 'package:mobile/features/enforcement/presentation/widgets/enforcement_health_banner.dart';
@@ -16,15 +18,28 @@ class MockPlatformCapabilityService extends Mock
 class MockEnforcementPlatformService extends Mock
     implements EnforcementPlatformService {}
 
+class FakeEnforcementAuditService implements EnforcementAuditService {
+  @override
+  Future<void> recordEvent(EnforcementAuditEvent event) async {}
+
+  @override
+  Future<List<EnforcementAuditEvent>> getRecentEvents() async => [];
+
+  @override
+  Future<void> clearLogs() async {}
+}
+
 void main() {
   group('EnforcementHealthController Unit Tests', () {
     late MockPlatformCapabilityService mockCapabilityService;
     late MockEnforcementPlatformService mockPlatformService;
+    late FakeEnforcementAuditService fakeAuditService;
     late ProviderContainer container;
 
     setUp(() {
       mockCapabilityService = MockPlatformCapabilityService();
       mockPlatformService = MockEnforcementPlatformService();
+      fakeAuditService = FakeEnforcementAuditService();
 
       when(() => mockPlatformService.requestAccessibilitySettings())
           .thenAnswer((_) async {});
@@ -43,6 +58,7 @@ void main() {
           enforcementPlatformServiceProvider.overrideWithValue(
             mockPlatformService,
           ),
+          enforcementAuditServiceProvider.overrideWithValue(fakeAuditService),
         ],
       );
     }
@@ -230,6 +246,9 @@ void main() {
               enforcementPlatformServiceProvider.overrideWithValue(
                 mockPlatformService,
               ),
+              enforcementAuditServiceProvider.overrideWithValue(
+                FakeEnforcementAuditService(),
+              ),
             ],
             child: const MaterialApp(
               home: Scaffold(body: EnforcementHealthBanner()),
@@ -293,6 +312,9 @@ void main() {
               enforcementPlatformServiceProvider.overrideWithValue(
                 mockPlatformService,
               ),
+              enforcementAuditServiceProvider.overrideWithValue(
+                FakeEnforcementAuditService(),
+              ),
             ],
             child: const MaterialApp(
               home: Scaffold(body: EnforcementHealthBanner()),
@@ -335,6 +357,9 @@ void main() {
             enforcementPlatformServiceProvider.overrideWithValue(
               mockPlatformService,
             ),
+            enforcementAuditServiceProvider.overrideWithValue(
+              FakeEnforcementAuditService(),
+            ),
           ],
           child: const MaterialApp(
             home: Scaffold(
@@ -369,6 +394,9 @@ void main() {
               ),
               enforcementPlatformServiceProvider.overrideWithValue(
                 mockPlatformService,
+              ),
+              enforcementAuditServiceProvider.overrideWithValue(
+                FakeEnforcementAuditService(),
               ),
             ],
             child: const MaterialApp(

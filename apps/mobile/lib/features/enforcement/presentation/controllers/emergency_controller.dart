@@ -85,14 +85,11 @@ class EmergencyController extends AsyncNotifier<OverrideSessionEntity?> {
       await ref
           .read(enforcementAuditServiceProvider)
           .recordEvent(
-            EnforcementAuditEvent(
-              id: 'audit_emergency_${now.millisecondsSinceEpoch}',
-              eventCategory: 'emergency_activated',
+            EnforcementAuditEvent.emergencyActivated(
+              id: 'audit_emergency_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
               timestamp: now.toUtc(),
-              packageIdentifier: null,
               taskId: activeTask?.id,
               occurrenceId: activeOccurrence?.id,
-              outcome: 'granted',
               serviceOperational: health.isOperational,
             ),
           );
@@ -118,7 +115,26 @@ class EmergencyController extends AsyncNotifier<OverrideSessionEntity?> {
     state = const AsyncValue.loading();
     try {
       final overrideRepository = ref.read(overrideRepositoryProvider);
+      final timeService = ref.read(timeServiceProvider);
+      final now = timeService.now();
+      final health =
+          ref.read(enforcementHealthControllerProvider).value ??
+          EnforcementHealth.statusUnconfirmed;
+
       await overrideRepository.expireOverride(current.id);
+
+      await ref
+          .read(enforcementAuditServiceProvider)
+          .recordEvent(
+            EnforcementAuditEvent.emergencyEnded(
+              id: 'audit_emergency_ended_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
+              timestamp: now.toUtc(),
+              taskId: current.taskId,
+              occurrenceId: current.occurrenceId,
+              serviceOperational: health.isOperational,
+            ),
+          );
+
       await ref
           .read(enforcementControllerProvider.notifier)
           .refreshEnforcement();

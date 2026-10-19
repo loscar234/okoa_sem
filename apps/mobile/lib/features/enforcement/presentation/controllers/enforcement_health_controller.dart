@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/platform/capability_status.dart';
 import '../../../../core/providers/platform_providers.dart';
+import '../../../../core/providers/time_providers.dart';
+import '../../data/enforcement_audit_service.dart';
+import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
 
 /// Riverpod state controller coordinating real-time capability health inspection
@@ -24,37 +27,65 @@ class EnforcementHealthController extends AsyncNotifier<EnforcementHealth> {
       final capabilityStatus = await capabilityService
           .checkCapabilityAvailability('ACCESSIBILITY_SERVICE');
 
+      final EnforcementHealth result;
       if (capabilityStatus == CapabilityStatus.permissionDenied ||
           capabilityStatus == CapabilityStatus.unsupported ||
           capabilityStatus == CapabilityStatus.failed) {
-        return EnforcementHealth.permissionUnavailable;
+        result = EnforcementHealth.permissionUnavailable;
+      } else if (capabilityStatus == CapabilityStatus.permissionRequired) {
+        result = EnforcementHealth.disabled;
+      } else {
+        // Check Settings permission state vs actual running service connection
+        final isEnabledInSettings = await platformService
+            .isAccessibilityServiceEnabled();
+        if (!isEnabledInSettings &&
+            capabilityStatus != CapabilityStatus.supported) {
+          result = EnforcementHealth.disabled;
+        } else {
+          final isRunning = await platformService
+              .isAccessibilityServiceActive();
+          if (isRunning) {
+            result = EnforcementHealth.enabled;
+          } else if (isEnabledInSettings ||
+              capabilityStatus == CapabilityStatus.supported) {
+            result = EnforcementHealth.disconnected;
+          } else {
+            result = EnforcementHealth.disabled;
+          }
+        }
       }
 
-      if (capabilityStatus == CapabilityStatus.permissionRequired) {
-        return EnforcementHealth.disabled;
-      }
+      try {
+        final timeService = ref.read(timeServiceProvider);
+        final now = timeService.now();
+        if (result.isPermissionRequired) {
+          await ref
+              .read(enforcementAuditServiceProvider)
+              .recordEvent(
+                EnforcementAuditEvent.permissionRecoveryRequired(
+                  id: 'audit_perm_rec_${now.millisecondsSinceEpoch}',
+                  timestamp: now.toUtc(),
+                  serviceOperational: false,
+                ),
+              );
+        }
+      } catch (_) {}
 
-      // Check Settings permission state vs actual running service connection
-      final isEnabledInSettings = await platformService
-          .isAccessibilityServiceEnabled();
-      if (!isEnabledInSettings &&
-          capabilityStatus != CapabilityStatus.supported) {
-        return EnforcementHealth.disabled;
-      }
-
-      final isRunning = await platformService.isAccessibilityServiceActive();
-      if (isRunning) {
-        return EnforcementHealth.enabled;
-      }
-
-      // If enabled in settings but service is not bound/running, it is disconnected
-      if (isEnabledInSettings ||
-          capabilityStatus == CapabilityStatus.supported) {
-        return EnforcementHealth.disconnected;
-      }
-
-      return EnforcementHealth.disabled;
+      return result;
     } catch (_) {
+      try {
+        final timeService = ref.read(timeServiceProvider);
+        final now = timeService.now();
+        await ref
+            .read(enforcementAuditServiceProvider)
+            .recordEvent(
+              EnforcementAuditEvent.statusUncertain(
+                id: 'audit_uncertain_${now.millisecondsSinceEpoch}',
+                timestamp: now.toUtc(),
+                serviceOperational: false,
+              ),
+            );
+      } catch (_) {}
       return EnforcementHealth.statusUnconfirmed;
     }
   }

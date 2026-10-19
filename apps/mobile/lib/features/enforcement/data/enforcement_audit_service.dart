@@ -11,7 +11,8 @@ abstract class EnforcementAuditService {
   /// Records a diagnostic audit event to bounded local storage.
   ///
   /// Guarantees privacy: No user typed text, sensitive personal data,
-  /// or raw accessibility window contents are ever logged.
+  /// keystrokes, location coordinates, or raw accessibility window contents are ever logged.
+  /// Enforces idempotency and deduplication to prevent duplicate lifecycle corruption.
   Future<void> recordEvent(EnforcementAuditEvent event);
 
   /// Retrieves the list of recorded diagnostic audit events (most recent first).
@@ -23,7 +24,8 @@ abstract class EnforcementAuditService {
 
 /// Concrete implementation of [EnforcementAuditService] backed by [PreferencesRepository].
 ///
-/// Implements a bounded FIFO ring buffer (maximum 50 events) to prevent table bloat.
+/// Implements a bounded FIFO ring buffer (maximum 50 events) to prevent table bloat,
+/// with duplicate lifecycle event rejection.
 class LocalEnforcementAuditServiceImpl implements EnforcementAuditService {
   static const String preferencesKey = 'enforcement_diagnostic_audit_logs';
   static const int maxEvents = 50;
@@ -36,9 +38,34 @@ class LocalEnforcementAuditServiceImpl implements EnforcementAuditService {
   Future<void> recordEvent(EnforcementAuditEvent event) async {
     try {
       final currentList = await getRecentEvents();
+
+      // Deduplication:
+      // 1. If an event with the exact same ID already exists, ignore.
+      if (currentList.any((e) => e.id == event.id)) {
+        return;
+      }
+
+      // 2. If the most recent event is identical in category, task, occurrence, package, and outcome,
+      // and occurred within the same second, ignore duplicate lifecycle triggers.
+      if (currentList.isNotEmpty) {
+        final last = currentList.first;
+        final isSameContext =
+            last.eventCategory == event.eventCategory &&
+            last.taskId == event.taskId &&
+            last.occurrenceId == event.occurrenceId &&
+            last.packageIdentifier == event.packageIdentifier &&
+            last.outcome == event.outcome;
+        final isWithinOneSecond =
+            event.timestamp.difference(last.timestamp).abs() <=
+            const Duration(seconds: 1);
+        if (isSameContext && isWithinOneSecond) {
+          return;
+        }
+      }
+
       final updatedList = <EnforcementAuditEvent>[event, ...currentList];
 
-      // Enforce ring buffer ceiling of 50 items
+      // Enforce ring buffer ceiling of 50 items (FIFO)
       if (updatedList.length > maxEvents) {
         updatedList.removeRange(maxEvents, updatedList.length);
       }

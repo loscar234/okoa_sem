@@ -8,6 +8,8 @@ import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
+import '../../data/enforcement_audit_service.dart';
+import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
 import '../../domain/entities/enforcement_policy_result.dart';
 import '../../domain/entities/enforcement_status.dart';
@@ -100,6 +102,7 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     );
 
     // 2. Query active override before evaluating policy
+    final previouslyActive = _currentActiveOverride;
     final activeOverride = await overrideRepository.getActiveOverride(
       currentTime: now,
     );
@@ -110,22 +113,72 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       if (!now.isBefore(activeOverride.expiresAt)) {
         // Override elapsed: mark expired and do not apply
         await overrideRepository.expireOverride(activeOverride.id);
+        try {
+          final health =
+              ref.read(enforcementHealthControllerProvider).value ??
+              EnforcementHealth.statusUnconfirmed;
+          await ref
+              .read(enforcementAuditServiceProvider)
+              .recordEvent(
+                EnforcementAuditEvent.overrideExpired(
+                  id: 'audit_expired_${now.millisecondsSinceEpoch}_${activeOverride.id}',
+                  timestamp: now.toUtc(),
+                  taskId: activeOverride.taskId,
+                  occurrenceId: activeOverride.occurrenceId,
+                  serviceOperational: health.isOperational,
+                ),
+              );
+        } catch (_) {}
       } else {
         // Valid by duration: check whether underlying scheduled occurrence is still active
-        final isScheduleActive =
-            activeOccurrences.isNotEmpty &&
-            (activeOverride.occurrenceId == null ||
-                activeOccurrences.any(
-                  (occ) => occ.id == activeOverride.occurrenceId,
-                ));
+        final isOccurrenceExpired =
+            !activeOverride.isEmergency &&
+            activeOverride.occurrenceId != null &&
+            !activeOccurrences.any(
+              (occ) => occ.id == activeOverride.occurrenceId,
+            );
 
-        if (!isScheduleActive) {
+        if (isOccurrenceExpired) {
           // Schedule has ended: expire override early so it doesn't bleed into non-scheduled times
           await overrideRepository.expireOverride(activeOverride.id);
+          try {
+            final health =
+                ref.read(enforcementHealthControllerProvider).value ??
+                EnforcementHealth.statusUnconfirmed;
+            await ref
+                .read(enforcementAuditServiceProvider)
+                .recordEvent(
+                  EnforcementAuditEvent.overrideExpired(
+                    id: 'audit_expired_sched_${now.millisecondsSinceEpoch}_${activeOverride.id}',
+                    timestamp: now.toUtc(),
+                    taskId: activeOverride.taskId,
+                    occurrenceId: activeOverride.occurrenceId,
+                    serviceOperational: health.isOperational,
+                  ),
+                );
+          } catch (_) {}
         } else {
           validActiveOverride = activeOverride;
         }
       }
+    } else if (previouslyActive != null) {
+      // Previously active override elapsed and was cleaned up
+      try {
+        final health =
+            ref.read(enforcementHealthControllerProvider).value ??
+            EnforcementHealth.statusUnconfirmed;
+        await ref
+            .read(enforcementAuditServiceProvider)
+            .recordEvent(
+              EnforcementAuditEvent.overrideExpired(
+                id: 'audit_expired_${now.millisecondsSinceEpoch}_${previouslyActive.id}',
+                timestamp: now.toUtc(),
+                taskId: previouslyActive.taskId,
+                occurrenceId: previouslyActive.occurrenceId,
+                serviceOperational: health.isOperational,
+              ),
+            );
+      } catch (_) {}
     }
 
     _currentActiveOverride = validActiveOverride;
@@ -205,7 +258,6 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     // Push snapshot down to native Android layer
     await platformService.updateRestrictedPackages(safeRestricted.toList());
     await platformService.setEnforcementActive(shouldBeActive);
-
     return safeResult;
   }
 

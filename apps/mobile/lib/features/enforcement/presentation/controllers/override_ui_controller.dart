@@ -118,26 +118,67 @@ class OverrideUiController extends AsyncNotifier<OverrideUiState> {
       minutes: OverridePolicyEngine.maxOverrideDurationMinutes,
     ),
   }) async {
-    final currentState = state.value;
-    if (currentState != null && currentState.remainingDailyAllowance <= 0) {
-      throw const ValidationFailure(
-        'Daily override allowance exhausted (max 2 per day).',
-      );
-    }
-    if (currentState != null && currentState.hasActiveOverride) {
+    final overrideRepository = ref.read(overrideRepositoryProvider);
+    final timeService = ref.read(timeServiceProvider);
+    final now = timeService.now();
+    final dayKey = OverridePolicyEngine.formatCalendarDayKey(now);
+
+    final health =
+        ref.read(enforcementHealthControllerProvider).value ??
+        EnforcementHealth.statusUnconfirmed;
+
+    final activeOverride =
+        state.value?.activeOverride ??
+        await overrideRepository.getActiveOverride(currentTime: now);
+
+    if (activeOverride != null) {
+      await ref
+          .read(enforcementAuditServiceProvider)
+          .recordEvent(
+            EnforcementAuditEvent.overrideDenied(
+              id: 'audit_denied_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
+              timestamp: now.toUtc(),
+              reason: 'already_active',
+              serviceOperational: health.isOperational,
+            ),
+          );
+
       throw const ValidationFailure(
         'An active override session is already in progress.',
+      );
+    }
+
+    int remainingAllowance;
+    if (state.value != null) {
+      remainingAllowance = state.value!.remainingDailyAllowance;
+    } else {
+      final records = await overrideRepository.getOverridesForDay(dayKey);
+      final ordinaryUsed = records.where((r) => !r.isEmergency).length;
+      remainingAllowance = OverridePolicyEngine.calculateRemainingAllowance(
+        ordinaryUsed,
+      );
+    }
+
+    if (remainingAllowance <= 0) {
+      await ref
+          .read(enforcementAuditServiceProvider)
+          .recordEvent(
+            EnforcementAuditEvent.overrideDenied(
+              id: 'audit_denied_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
+              timestamp: now.toUtc(),
+              reason: 'allowance_exhausted',
+              serviceOperational: health.isOperational,
+            ),
+          );
+
+      throw const ValidationFailure(
+        'Daily override allowance exhausted (max 2 per day).',
       );
     }
 
     state = const AsyncValue.loading();
 
     try {
-      final overrideRepository = ref.read(overrideRepositoryProvider);
-      final timeService = ref.read(timeServiceProvider);
-      final now = timeService.now();
-      final dayKey = OverridePolicyEngine.formatCalendarDayKey(now);
-
       final enforcementNotifier = ref.read(
         enforcementControllerProvider.notifier,
       );
@@ -152,6 +193,23 @@ class OverrideUiController extends AsyncNotifier<OverrideUiState> {
         } catch (_) {}
       }
 
+      final health =
+          ref.read(enforcementHealthControllerProvider).value ??
+          EnforcementHealth.statusUnconfirmed;
+
+      // 1. Record override_requested audit event
+      await ref
+          .read(enforcementAuditServiceProvider)
+          .recordEvent(
+            EnforcementAuditEvent.overrideRequested(
+              id: 'audit_requested_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
+              timestamp: now.toUtc(),
+              taskId: activeTask?.id,
+              occurrenceId: activeOccurrence?.id,
+              serviceOperational: health.isOperational,
+            ),
+          );
+
       final session = await overrideRepository.createOverride(
         id: 'override_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
         localDayKey: dayKey,
@@ -165,21 +223,15 @@ class OverrideUiController extends AsyncNotifier<OverrideUiState> {
         currentTime: now,
       );
 
-      final health =
-          ref.read(enforcementHealthControllerProvider).value ??
-          EnforcementHealth.statusUnconfirmed;
-
+      // 2. Record override_accepted audit event
       await ref
           .read(enforcementAuditServiceProvider)
           .recordEvent(
-            EnforcementAuditEvent(
-              id: 'audit_override_${now.millisecondsSinceEpoch}',
-              eventCategory: 'override_granted',
+            EnforcementAuditEvent.overrideAccepted(
+              id: 'audit_accepted_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
               timestamp: now.toUtc(),
-              packageIdentifier: null,
               taskId: activeTask?.id,
               occurrenceId: activeOccurrence?.id,
-              outcome: 'granted',
               serviceOperational: health.isOperational,
             ),
           );
@@ -223,14 +275,11 @@ class OverrideUiController extends AsyncNotifier<OverrideUiState> {
       await ref
           .read(enforcementAuditServiceProvider)
           .recordEvent(
-            EnforcementAuditEvent(
-              id: 'audit_cancel_${now.millisecondsSinceEpoch}',
-              eventCategory: 'override_cancelled',
+            EnforcementAuditEvent.overrideEndedEarly(
+              id: 'audit_ended_early_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
               timestamp: now.toUtc(),
-              packageIdentifier: null,
               taskId: activeOverride.taskId,
               occurrenceId: activeOverride.occurrenceId,
-              outcome: 'cancelled',
               serviceOperational: health.isOperational,
             ),
           );

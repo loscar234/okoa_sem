@@ -5,7 +5,9 @@ import 'package:mobile/core/providers/platform_providers.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/core/providers/time_providers.dart';
 import 'package:mobile/core/utilities/time_service.dart';
+import 'package:mobile/features/enforcement/data/enforcement_audit_service.dart';
 import 'package:mobile/features/enforcement/data/enforcement_platform_service.dart';
+import 'package:mobile/features/enforcement/domain/entities/enforcement_audit_event.dart';
 import 'package:mobile/features/enforcement/domain/entities/enforcement_status.dart';
 import 'package:mobile/features/enforcement/domain/entities/override_session_entity.dart';
 import 'package:mobile/features/enforcement/domain/repositories/override_repository.dart';
@@ -28,6 +30,17 @@ class MockEnforcementPlatformService extends Mock
 
 class MockOverrideRepository extends Mock implements OverrideRepository {}
 
+class FakeEnforcementAuditService implements EnforcementAuditService {
+  @override
+  Future<void> recordEvent(EnforcementAuditEvent event) async {}
+
+  @override
+  Future<List<EnforcementAuditEvent>> getRecentEvents() async => [];
+
+  @override
+  Future<void> clearLogs() async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -39,6 +52,7 @@ void main() {
       late MockTimeService mockTimeService;
       late MockEnforcementPlatformService mockPlatformService;
       late MockOverrideRepository mockOverrideRepo;
+      late FakeEnforcementAuditService fakeAuditService;
       late ProviderContainer container;
 
       final fixedNow = DateTime.utc(2026, 10, 20, 14, 0);
@@ -132,6 +146,8 @@ void main() {
             .thenAnswer((_) async {});
         when(() => mockOverrideRepo.cancelOverride(any()))
             .thenAnswer((_) async {});
+
+        fakeAuditService = FakeEnforcementAuditService();
       });
 
       tearDown(() {
@@ -148,6 +164,7 @@ void main() {
               mockPlatformService,
             ),
             overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
+            enforcementAuditServiceProvider.overrideWithValue(fakeAuditService),
           ],
         );
       }
