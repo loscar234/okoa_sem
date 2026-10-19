@@ -7,29 +7,99 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/status_indicator.dart';
+import '../../data/enforcement_audit_service.dart';
+import '../../domain/entities/enforcement_audit_event.dart';
+import '../../domain/entities/enforcement_health.dart';
+import '../../domain/entities/user_enforcement_status.dart';
 import '../controllers/enforcement_controller.dart';
+import '../controllers/enforcement_health_controller.dart';
 
-/// Fullscreen interception screen displayed when an application is blocked
-/// during an active study session.
-class RestrictionScreen extends ConsumerWidget {
+/// Fullscreen interception and diagnostic resolution screen displayed when an application
+/// is restricted during an active focus or study session.
+class RestrictionScreen extends ConsumerStatefulWidget {
   final String blockedPackage;
   final String? activeTaskTitle;
+  final DateTime? scheduledEndTime;
 
   const RestrictionScreen({
     super.key,
     required this.blockedPackage,
     this.activeTaskTitle,
+    this.scheduledEndTime,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RestrictionScreen> createState() => _RestrictionScreenState();
+}
+
+class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _logDiagnosticBlockEvent();
+    });
+  }
+
+  void _logDiagnosticBlockEvent() {
+    try {
+      final controller = ref.read(enforcementControllerProvider.notifier);
+      final health =
+          ref.read(enforcementHealthControllerProvider).value ??
+          EnforcementHealth.statusUnconfirmed;
+      final activeTask = controller.currentActiveTask;
+      final activeOccurrence = controller.currentActiveOccurrence;
+
+      ref
+          .read(enforcementAuditServiceProvider)
+          .recordEvent(
+            EnforcementAuditEvent(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              eventCategory: 'app_blocked',
+              timestamp: DateTime.now().toUtc(),
+              packageIdentifier: widget.blockedPackage,
+              taskId: activeTask?.id,
+              occurrenceId: activeOccurrence?.id,
+              outcome: 'blocked',
+              serviceOperational: health.isOperational,
+            ),
+          );
+    } catch (_) {
+      // Diagnostic telemetry failure should never crash the UI
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ref.watch(enforcementControllerProvider.notifier);
+    final userStatus = ref.watch(userEnforcementStatusProvider);
+
+    final activeTask = controller.currentActiveTask;
+    final activeOccurrence = controller.currentActiveOccurrence;
+
     final taskContext =
-        activeTaskTitle ??
-        ref
-            .watch(enforcementControllerProvider.notifier)
-            .currentActiveTask
-            ?.title ??
+        widget.activeTaskTitle ??
+        activeTask?.title ??
         'Scheduled Focus Session';
+
+    final effectiveEndTime =
+        widget.scheduledEndTime ?? activeOccurrence?.actualEndTime;
+    final formattedEndTime = effectiveEndTime != null
+        ? '${effectiveEndTime.hour.toString().padLeft(2, '0')}:${effectiveEndTime.minute.toString().padLeft(2, '0')}'
+        : null;
+
+    final statusIndicatorType = switch (userStatus) {
+      UserEnforcementStatus.protectionActive => StatusType.active,
+      UserEnforcementStatus.noRestrictionScheduled => StatusType.pending,
+      UserEnforcementStatus.permissionRequired => StatusType.warning,
+      UserEnforcementStatus.recoveryNeeded => StatusType.error,
+      UserEnforcementStatus.protectionStatusUnknown => StatusType.unknown,
+    };
+
+    final isDegraded =
+        userStatus == UserEnforcementStatus.permissionRequired ||
+        userStatus == UserEnforcementStatus.recoveryNeeded;
 
     return PopScope(
       canPop: false,
@@ -78,7 +148,7 @@ class RestrictionScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          blockedPackage,
+                          widget.blockedPackage,
                           key: const Key('restricted_package_name_text'),
                           style: const TextStyle(
                             fontSize: 14,
@@ -88,6 +158,36 @@ class RestrictionScreen extends ConsumerWidget {
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: AppSpacing.md),
+
+                        // Protection Status Pill
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.border.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              StatusIndicator(
+                                key: const Key(
+                                  'restricted_protection_status_indicator',
+                                ),
+                                label: userStatus.label.toUpperCase(),
+                                status: statusIndicatorType,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Task Context & Scheduled End Time
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.md,
@@ -98,32 +198,64 @@ class RestrictionScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: AppColors.border),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.school_outlined,
-                                size: 18,
-                                color: AppColors.accent,
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.school_outlined,
+                                    size: 18,
+                                    color: AppColors.accent,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      'Restricted during active session: $taskContext',
+                                      key: const Key(
+                                        'restricted_task_context_text',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  'Restricted during active session: $taskContext',
-                                  key: const Key(
-                                    'restricted_task_context_text',
-                                  ),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textPrimary,
-                                  ),
+                              if (formattedEndTime != null) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.access_time_outlined,
+                                      size: 16,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Text(
+                                      'Scheduled until $formattedEndTime',
+                                      key: const Key(
+                                        'restricted_scheduled_end_time_text',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
+
+                        // Short explanation of the restriction
                         const Text(
                           'This app has been restricted to protect your study focus according to your active schedule.',
+                          key: Key('restricted_explanation_text'),
                           style: TextStyle(
                             fontSize: 13,
                             color: AppColors.textSecondary,
@@ -131,7 +263,71 @@ class RestrictionScreen extends ConsumerWidget {
                           ),
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: AppSpacing.xl),
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Permission-recovery guidance if degraded or disabled
+                        if (isDegraded) ...[
+                          Container(
+                            key: const Key('restricted_recovery_guidance_card'),
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            decoration: BoxDecoration(
+                              color: AppColors.warning.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: AppColors.warning.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.warning_amber_rounded,
+                                      color: AppColors.warning,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text(
+                                      userStatus.label,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.warning,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                const Text(
+                                  'Operating system enforcement capability requires attention. In-app planning locks remain active, but strict blocking is paused.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                    height: 1.3,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                AppButton.primary(
+                                  key: const Key(
+                                    'restriction_recovery_settings_button',
+                                  ),
+                                  label: 'Open Accessibility Settings',
+                                  icon: const Icon(Icons.settings, size: 16),
+                                  onPressed: () => ref
+                                      .read(
+                                        enforcementHealthControllerProvider
+                                            .notifier,
+                                      )
+                                      .requestAccessibilitySettings(),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+
+                        const SizedBox(height: AppSpacing.sm),
                         AppButton.primary(
                           key: const Key('restriction_return_home_button'),
                           label: 'Return to Focus Dashboard',

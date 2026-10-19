@@ -5,10 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
+import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
+import '../../domain/entities/enforcement_health.dart';
 import '../../domain/entities/enforcement_policy_result.dart';
 import '../../domain/entities/enforcement_status.dart';
+import '../../domain/entities/user_enforcement_status.dart';
 import '../../domain/services/enforcement_policy_engine.dart';
+import 'enforcement_health_controller.dart';
 
 /// Immutable whitelist of system components, launcher shells, and OKOA SEM
 /// itself to guarantee absolute loop-prevention and prevent accidental lockouts.
@@ -31,9 +35,14 @@ const Set<String> systemWhitelistedPackages = {
 class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
   Timer? _pollingTimer;
   TaskEntity? _currentActiveTask;
+  ScheduleOccurrenceEntity? _currentActiveOccurrence;
 
   /// The currently active task driving the enforcement policy, if any.
   TaskEntity? get currentActiveTask => _currentActiveTask;
+
+  /// The currently active schedule occurrence instance, if any.
+  ScheduleOccurrenceEntity? get currentActiveOccurrence =>
+      _currentActiveOccurrence;
 
   @override
   Future<EnforcementPolicyResult> build() async {
@@ -63,6 +72,7 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
 
     if (activeOccurrences.isEmpty) {
       _currentActiveTask = null;
+      _currentActiveOccurrence = null;
       const idleResult = EnforcementPolicyResult.idle();
       await platformService.updateRestrictedPackages(const []);
       await platformService.setEnforcementActive(false);
@@ -108,6 +118,7 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult> {
       permittedApps: safePermitted,
     );
 
+    _currentActiveOccurrence = activeOccurrences.firstOrNull;
     _currentActiveTask = relatedTasks
         .where((t) => t.taskType == TaskType.application && !t.isArchived)
         .firstOrNull;
@@ -135,3 +146,15 @@ final enforcementControllerProvider =
     AsyncNotifierProvider<EnforcementController, EnforcementPolicyResult>(
       EnforcementController.new,
     );
+
+/// Provider exposing the unified user-facing service status.
+final userEnforcementStatusProvider = Provider<UserEnforcementStatus>((ref) {
+  final health =
+      ref.watch(enforcementHealthControllerProvider).value ??
+      EnforcementHealth.statusUnconfirmed;
+  final policyResult = ref.watch(enforcementControllerProvider).value;
+  return UserEnforcementStatus.resolve(
+    health: health,
+    policyResult: policyResult,
+  );
+});
