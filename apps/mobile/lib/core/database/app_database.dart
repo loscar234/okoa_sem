@@ -88,6 +88,24 @@ class LocalCompletionRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Tracks active, expired, and historical temporary enforcement overrides and emergency break-glass sessions.
+class LocalOverrideRecords extends Table {
+  TextColumn get id => text()();
+  TextColumn get occurrenceId => text().nullable()();
+  TextColumn get taskId => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get expiresAt => dateTime()();
+  TextColumn get localDayKey => text()(); // e.g. '2026-10-20'
+  TextColumn get status => text().withDefault(
+    const Constant('active'),
+  )(); // 'active', 'expired', 'cancelled'
+  BoolColumn get isEmergency => boolean().withDefault(const Constant(false))();
+  TextColumn get reason => text().withDefault(const Constant(''))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
@@ -104,13 +122,14 @@ LazyDatabase _openConnection() {
     LocalScheduleTemplates,
     LocalScheduleOccurrences,
     LocalCompletionRecords,
+    LocalOverrideRecords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -133,6 +152,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.addColumn(localTasks, localTasks.movementConfig);
+      }
+      if (from < 6) {
+        await m.createTable(localOverrideRecords);
       }
     },
     beforeOpen: (OpeningDetails details) async {

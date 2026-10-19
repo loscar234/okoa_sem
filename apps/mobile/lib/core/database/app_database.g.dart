@@ -2455,6 +2455,576 @@ class LocalCompletionRecordsCompanion
   }
 }
 
+class $LocalOverrideRecordsTable extends LocalOverrideRecords
+    with TableInfo<$LocalOverrideRecordsTable, LocalOverrideRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalOverrideRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurrenceIdMeta = const VerificationMeta(
+    'occurrenceId',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceId = GeneratedColumn<String>(
+    'occurrence_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _localDayKeyMeta = const VerificationMeta(
+    'localDayKey',
+  );
+  @override
+  late final GeneratedColumn<String> localDayKey = GeneratedColumn<String>(
+    'local_day_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('active'),
+  );
+  static const VerificationMeta _isEmergencyMeta = const VerificationMeta(
+    'isEmergency',
+  );
+  @override
+  late final GeneratedColumn<bool> isEmergency = GeneratedColumn<bool>(
+    'is_emergency',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_emergency" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    occurrenceId,
+    taskId,
+    createdAt,
+    expiresAt,
+    localDayKey,
+    status,
+    isEmergency,
+    reason,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_override_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalOverrideRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('occurrence_id')) {
+      context.handle(
+        _occurrenceIdMeta,
+        occurrenceId.isAcceptableOrUnknown(
+          data['occurrence_id']!,
+          _occurrenceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    if (data.containsKey('local_day_key')) {
+      context.handle(
+        _localDayKeyMeta,
+        localDayKey.isAcceptableOrUnknown(
+          data['local_day_key']!,
+          _localDayKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_localDayKeyMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('is_emergency')) {
+      context.handle(
+        _isEmergencyMeta,
+        isEmergency.isAcceptableOrUnknown(
+          data['is_emergency']!,
+          _isEmergencyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalOverrideRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalOverrideRecord(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      occurrenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_id'],
+      ),
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      )!,
+      localDayKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_day_key'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      isEmergency: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_emergency'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalOverrideRecordsTable createAlias(String alias) {
+    return $LocalOverrideRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalOverrideRecord extends DataClass
+    implements Insertable<LocalOverrideRecord> {
+  final String id;
+  final String? occurrenceId;
+  final String? taskId;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final String localDayKey;
+  final String status;
+  final bool isEmergency;
+  final String reason;
+  const LocalOverrideRecord({
+    required this.id,
+    this.occurrenceId,
+    this.taskId,
+    required this.createdAt,
+    required this.expiresAt,
+    required this.localDayKey,
+    required this.status,
+    required this.isEmergency,
+    required this.reason,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || occurrenceId != null) {
+      map['occurrence_id'] = Variable<String>(occurrenceId);
+    }
+    if (!nullToAbsent || taskId != null) {
+      map['task_id'] = Variable<String>(taskId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    map['local_day_key'] = Variable<String>(localDayKey);
+    map['status'] = Variable<String>(status);
+    map['is_emergency'] = Variable<bool>(isEmergency);
+    map['reason'] = Variable<String>(reason);
+    return map;
+  }
+
+  LocalOverrideRecordsCompanion toCompanion(bool nullToAbsent) {
+    return LocalOverrideRecordsCompanion(
+      id: Value(id),
+      occurrenceId: occurrenceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(occurrenceId),
+      taskId: taskId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taskId),
+      createdAt: Value(createdAt),
+      expiresAt: Value(expiresAt),
+      localDayKey: Value(localDayKey),
+      status: Value(status),
+      isEmergency: Value(isEmergency),
+      reason: Value(reason),
+    );
+  }
+
+  factory LocalOverrideRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalOverrideRecord(
+      id: serializer.fromJson<String>(json['id']),
+      occurrenceId: serializer.fromJson<String?>(json['occurrenceId']),
+      taskId: serializer.fromJson<String?>(json['taskId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      localDayKey: serializer.fromJson<String>(json['localDayKey']),
+      status: serializer.fromJson<String>(json['status']),
+      isEmergency: serializer.fromJson<bool>(json['isEmergency']),
+      reason: serializer.fromJson<String>(json['reason']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'occurrenceId': serializer.toJson<String?>(occurrenceId),
+      'taskId': serializer.toJson<String?>(taskId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'localDayKey': serializer.toJson<String>(localDayKey),
+      'status': serializer.toJson<String>(status),
+      'isEmergency': serializer.toJson<bool>(isEmergency),
+      'reason': serializer.toJson<String>(reason),
+    };
+  }
+
+  LocalOverrideRecord copyWith({
+    String? id,
+    Value<String?> occurrenceId = const Value.absent(),
+    Value<String?> taskId = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? expiresAt,
+    String? localDayKey,
+    String? status,
+    bool? isEmergency,
+    String? reason,
+  }) => LocalOverrideRecord(
+    id: id ?? this.id,
+    occurrenceId: occurrenceId.present ? occurrenceId.value : this.occurrenceId,
+    taskId: taskId.present ? taskId.value : this.taskId,
+    createdAt: createdAt ?? this.createdAt,
+    expiresAt: expiresAt ?? this.expiresAt,
+    localDayKey: localDayKey ?? this.localDayKey,
+    status: status ?? this.status,
+    isEmergency: isEmergency ?? this.isEmergency,
+    reason: reason ?? this.reason,
+  );
+  LocalOverrideRecord copyWithCompanion(LocalOverrideRecordsCompanion data) {
+    return LocalOverrideRecord(
+      id: data.id.present ? data.id.value : this.id,
+      occurrenceId: data.occurrenceId.present
+          ? data.occurrenceId.value
+          : this.occurrenceId,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      localDayKey: data.localDayKey.present
+          ? data.localDayKey.value
+          : this.localDayKey,
+      status: data.status.present ? data.status.value : this.status,
+      isEmergency: data.isEmergency.present
+          ? data.isEmergency.value
+          : this.isEmergency,
+      reason: data.reason.present ? data.reason.value : this.reason,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalOverrideRecord(')
+          ..write('id: $id, ')
+          ..write('occurrenceId: $occurrenceId, ')
+          ..write('taskId: $taskId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('localDayKey: $localDayKey, ')
+          ..write('status: $status, ')
+          ..write('isEmergency: $isEmergency, ')
+          ..write('reason: $reason')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    occurrenceId,
+    taskId,
+    createdAt,
+    expiresAt,
+    localDayKey,
+    status,
+    isEmergency,
+    reason,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalOverrideRecord &&
+          other.id == this.id &&
+          other.occurrenceId == this.occurrenceId &&
+          other.taskId == this.taskId &&
+          other.createdAt == this.createdAt &&
+          other.expiresAt == this.expiresAt &&
+          other.localDayKey == this.localDayKey &&
+          other.status == this.status &&
+          other.isEmergency == this.isEmergency &&
+          other.reason == this.reason);
+}
+
+class LocalOverrideRecordsCompanion
+    extends UpdateCompanion<LocalOverrideRecord> {
+  final Value<String> id;
+  final Value<String?> occurrenceId;
+  final Value<String?> taskId;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> expiresAt;
+  final Value<String> localDayKey;
+  final Value<String> status;
+  final Value<bool> isEmergency;
+  final Value<String> reason;
+  final Value<int> rowid;
+  const LocalOverrideRecordsCompanion({
+    this.id = const Value.absent(),
+    this.occurrenceId = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.localDayKey = const Value.absent(),
+    this.status = const Value.absent(),
+    this.isEmergency = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalOverrideRecordsCompanion.insert({
+    required String id,
+    this.occurrenceId = const Value.absent(),
+    this.taskId = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime expiresAt,
+    required String localDayKey,
+    this.status = const Value.absent(),
+    this.isEmergency = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       createdAt = Value(createdAt),
+       expiresAt = Value(expiresAt),
+       localDayKey = Value(localDayKey);
+  static Insertable<LocalOverrideRecord> custom({
+    Expression<String>? id,
+    Expression<String>? occurrenceId,
+    Expression<String>? taskId,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? expiresAt,
+    Expression<String>? localDayKey,
+    Expression<String>? status,
+    Expression<bool>? isEmergency,
+    Expression<String>? reason,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (occurrenceId != null) 'occurrence_id': occurrenceId,
+      if (taskId != null) 'task_id': taskId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (localDayKey != null) 'local_day_key': localDayKey,
+      if (status != null) 'status': status,
+      if (isEmergency != null) 'is_emergency': isEmergency,
+      if (reason != null) 'reason': reason,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalOverrideRecordsCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? occurrenceId,
+    Value<String?>? taskId,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? expiresAt,
+    Value<String>? localDayKey,
+    Value<String>? status,
+    Value<bool>? isEmergency,
+    Value<String>? reason,
+    Value<int>? rowid,
+  }) {
+    return LocalOverrideRecordsCompanion(
+      id: id ?? this.id,
+      occurrenceId: occurrenceId ?? this.occurrenceId,
+      taskId: taskId ?? this.taskId,
+      createdAt: createdAt ?? this.createdAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      localDayKey: localDayKey ?? this.localDayKey,
+      status: status ?? this.status,
+      isEmergency: isEmergency ?? this.isEmergency,
+      reason: reason ?? this.reason,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (occurrenceId.present) {
+      map['occurrence_id'] = Variable<String>(occurrenceId.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (localDayKey.present) {
+      map['local_day_key'] = Variable<String>(localDayKey.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (isEmergency.present) {
+      map['is_emergency'] = Variable<bool>(isEmergency.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalOverrideRecordsCompanion(')
+          ..write('id: $id, ')
+          ..write('occurrenceId: $occurrenceId, ')
+          ..write('taskId: $taskId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('localDayKey: $localDayKey, ')
+          ..write('status: $status, ')
+          ..write('isEmergency: $isEmergency, ')
+          ..write('reason: $reason, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2467,6 +3037,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LocalScheduleOccurrencesTable(this);
   late final $LocalCompletionRecordsTable localCompletionRecords =
       $LocalCompletionRecordsTable(this);
+  late final $LocalOverrideRecordsTable localOverrideRecords =
+      $LocalOverrideRecordsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2478,6 +3050,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localScheduleTemplates,
     localScheduleOccurrences,
     localCompletionRecords,
+    localOverrideRecords,
   ];
 }
 
@@ -4767,6 +5340,315 @@ typedef $$LocalCompletionRecordsTableProcessedTableManager =
       LocalCompletionRecord,
       PrefetchHooks Function({bool occurrenceId})
     >;
+typedef $$LocalOverrideRecordsTableCreateCompanionBuilder =
+    LocalOverrideRecordsCompanion Function({
+      required String id,
+      Value<String?> occurrenceId,
+      Value<String?> taskId,
+      required DateTime createdAt,
+      required DateTime expiresAt,
+      required String localDayKey,
+      Value<String> status,
+      Value<bool> isEmergency,
+      Value<String> reason,
+      Value<int> rowid,
+    });
+typedef $$LocalOverrideRecordsTableUpdateCompanionBuilder =
+    LocalOverrideRecordsCompanion Function({
+      Value<String> id,
+      Value<String?> occurrenceId,
+      Value<String?> taskId,
+      Value<DateTime> createdAt,
+      Value<DateTime> expiresAt,
+      Value<String> localDayKey,
+      Value<String> status,
+      Value<bool> isEmergency,
+      Value<String> reason,
+      Value<int> rowid,
+    });
+
+class $$LocalOverrideRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalOverrideRecordsTable> {
+  $$LocalOverrideRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceId => $composableBuilder(
+    column: $table.occurrenceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localDayKey => $composableBuilder(
+    column: $table.localDayKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isEmergency => $composableBuilder(
+    column: $table.isEmergency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalOverrideRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalOverrideRecordsTable> {
+  $$LocalOverrideRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceId => $composableBuilder(
+    column: $table.occurrenceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localDayKey => $composableBuilder(
+    column: $table.localDayKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isEmergency => $composableBuilder(
+    column: $table.isEmergency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalOverrideRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalOverrideRecordsTable> {
+  $$LocalOverrideRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get occurrenceId => $composableBuilder(
+    column: $table.occurrenceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<String> get localDayKey => $composableBuilder(
+    column: $table.localDayKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<bool> get isEmergency => $composableBuilder(
+    column: $table.isEmergency,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+}
+
+class $$LocalOverrideRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalOverrideRecordsTable,
+          LocalOverrideRecord,
+          $$LocalOverrideRecordsTableFilterComposer,
+          $$LocalOverrideRecordsTableOrderingComposer,
+          $$LocalOverrideRecordsTableAnnotationComposer,
+          $$LocalOverrideRecordsTableCreateCompanionBuilder,
+          $$LocalOverrideRecordsTableUpdateCompanionBuilder,
+          (
+            LocalOverrideRecord,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalOverrideRecordsTable,
+              LocalOverrideRecord
+            >,
+          ),
+          LocalOverrideRecord,
+          PrefetchHooks Function()
+        > {
+  $$LocalOverrideRecordsTableTableManager(
+    _$AppDatabase db,
+    $LocalOverrideRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalOverrideRecordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalOverrideRecordsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalOverrideRecordsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> occurrenceId = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> expiresAt = const Value.absent(),
+                Value<String> localDayKey = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> isEmergency = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalOverrideRecordsCompanion(
+                id: id,
+                occurrenceId: occurrenceId,
+                taskId: taskId,
+                createdAt: createdAt,
+                expiresAt: expiresAt,
+                localDayKey: localDayKey,
+                status: status,
+                isEmergency: isEmergency,
+                reason: reason,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> occurrenceId = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime expiresAt,
+                required String localDayKey,
+                Value<String> status = const Value.absent(),
+                Value<bool> isEmergency = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalOverrideRecordsCompanion.insert(
+                id: id,
+                occurrenceId: occurrenceId,
+                taskId: taskId,
+                createdAt: createdAt,
+                expiresAt: expiresAt,
+                localDayKey: localDayKey,
+                status: status,
+                isEmergency: isEmergency,
+                reason: reason,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalOverrideRecordsTable, LocalOverrideRecord>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocalOverrideRecordsTable,
+                    LocalOverrideRecord
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalOverrideRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalOverrideRecordsTable,
+      LocalOverrideRecord,
+      $$LocalOverrideRecordsTableFilterComposer,
+      $$LocalOverrideRecordsTableOrderingComposer,
+      $$LocalOverrideRecordsTableAnnotationComposer,
+      $$LocalOverrideRecordsTableCreateCompanionBuilder,
+      $$LocalOverrideRecordsTableUpdateCompanionBuilder,
+      (
+        LocalOverrideRecord,
+        BaseReferences<
+          _$AppDatabase,
+          $LocalOverrideRecordsTable,
+          LocalOverrideRecord
+        >,
+      ),
+      LocalOverrideRecord,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4792,4 +5674,6 @@ class $AppDatabaseManager {
         _db,
         _db.localCompletionRecords,
       );
+  $$LocalOverrideRecordsTableTableManager get localOverrideRecords =>
+      $$LocalOverrideRecordsTableTableManager(_db, _db.localOverrideRecords);
 }

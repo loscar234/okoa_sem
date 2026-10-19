@@ -3,7 +3,7 @@
 /// Failures represent modeled failure states handled by business logic and UI,
 /// containing a user-facing [message] and an optional internal [error] or cause
 /// for diagnostics.
-sealed class Failure {
+sealed class Failure implements Exception {
   final String message;
   final dynamic error;
 

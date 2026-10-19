@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/database/app_database.dart';
@@ -5,8 +6,8 @@ import 'package:mobile/core/database/app_database.dart';
 import '../../fixtures/task_fixtures.dart';
 
 void main() {
-  group('Database Schema Migration Tests (v1 -> v5, v2 -> v5, v3 -> v5, v4 -> v5)', () {
-    test('Database upgrades from v1 to v5 adding all intermediate columns and tables without data loss', () async {
+  group('Database Schema Migration Tests (v1 -> v6, v2 -> v6, v3 -> v6, v4 -> v6, v5 -> v6)', () {
+    test('Database upgrades from v1 to v6 adding all intermediate columns and tables without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -135,16 +136,16 @@ void main() {
       expect(completions.length, equals(1));
       expect(completions.first.status, equals('completed'));
 
-      // Step 4: Verify PRAGMA user_version is now updated to 5
+      // Step 4: Verify PRAGMA user_version is now updated to 6
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(5));
+      expect(userVersionRow.read<int>('user_version'), equals(6));
 
       await db.close();
     });
 
-    test('Database upgrades from v2 to v5 adding schedule tables and task columns without data loss', () async {
+    test('Database upgrades from v2 to v6 adding schedule tables and task columns without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -221,16 +222,16 @@ void main() {
       expect(templates.length, equals(1));
       expect(templates.first.startTime, equals('09:00'));
 
-      // Verify PRAGMA user_version is 5
+      // Verify PRAGMA user_version is 6
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(5));
+      expect(userVersionRow.read<int>('user_version'), equals(6));
 
       await db.close();
     });
 
-    test('Database upgrades from v3 to v5 adding app columns and movementConfig without data loss', () async {
+    test('Database upgrades from v3 to v6 adding app columns and movementConfig without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -270,12 +271,12 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(5));
+      expect(userVersionRow.read<int>('user_version'), equals(6));
 
       await db.close();
     });
 
-    test('Database upgrades from v4 to v5 adding movementConfig column without data loss', () async {
+    test('Database upgrades from v4 to v6 adding movementConfig column without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -317,7 +318,77 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(5));
+      expect(userVersionRow.read<int>('user_version'), equals(6));
+
+      await db.close();
+    });
+
+    test('Database upgrades from v5 to v6 adding local_override_records table without data loss', () async {
+      final epochSeconds =
+          TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
+
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDb) {
+            rawDb.execute(
+              'CREATE TABLE app_preferences ("key" TEXT NOT NULL PRIMARY KEY, "value" TEXT NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_tasks ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"title" TEXT NOT NULL, '
+              '"description" TEXT NOT NULL DEFAULT \'\', '
+              '"task_type" TEXT NOT NULL DEFAULT \'time\', '
+              '"restricted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"permitted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"movement_config" TEXT, '
+              '"is_archived" INTEGER NOT NULL DEFAULT 0, '
+              '"synced" INTEGER NOT NULL DEFAULT 0, '
+              '"created_at" INTEGER NOT NULL, '
+              '"updated_at" INTEGER NOT NULL);',
+            );
+            rawDb.execute('PRAGMA user_version = 5;');
+            rawDb.execute(
+              'INSERT INTO local_tasks (id, title, description, task_type, restricted_apps, permitted_apps, movement_config, is_archived, synced, created_at, updated_at) '
+              "VALUES ('v5-task-1', 'Existing V5 Movement Task', 'Upgrading to v6', 'movement', '[]', '[]', '{\"targetSteps\":2000}', 0, 1, $epochSeconds, $epochSeconds);",
+            );
+          },
+        ),
+      );
+
+      // Verify v5 task data preserved
+      final tasks = await db.select(db.localTasks).get();
+      expect(tasks.length, equals(1));
+      final task = tasks.first;
+      expect(task.id, equals('v5-task-1'));
+      expect(task.movementConfig, equals('{"targetSteps":2000}'));
+
+      // Verify new v6 table 'local_override_records' exists and accepts rows
+      await db
+          .into(db.localOverrideRecords)
+          .insert(
+            LocalOverrideRecordsCompanion.insert(
+              id: 'override-v6-from-v5',
+              createdAt: DateTime.now().toUtc(),
+              expiresAt: DateTime.now().toUtc().add(
+                const Duration(minutes: 30),
+              ),
+              localDayKey: '2026-10-20',
+              status: const Value('active'),
+              isEmergency: const Value(false),
+              reason: const Value('Study break'),
+            ),
+          );
+
+      final overrides = await db.select(db.localOverrideRecords).get();
+      expect(overrides.length, equals(1));
+      expect(overrides.first.id, equals('override-v6-from-v5'));
+      expect(overrides.first.localDayKey, equals('2026-10-20'));
+
+      final userVersionRow = await db
+          .customSelect('PRAGMA user_version;')
+          .getSingle();
+      expect(userVersionRow.read<int>('user_version'), equals(6));
 
       await db.close();
     });

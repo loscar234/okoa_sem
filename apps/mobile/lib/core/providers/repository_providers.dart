@@ -7,6 +7,8 @@ import '../../features/schedules/domain/repositories/schedule_repository.dart';
 import '../../features/schedules/domain/services/conflict_detector_service.dart';
 import '../../features/schedules/domain/services/schedule_edit_service.dart';
 import '../../features/schedules/domain/services/schedule_generator_service.dart';
+import '../../features/enforcement/data/repositories/local_override_repository_impl.dart';
+import '../../features/enforcement/domain/repositories/override_repository.dart';
 import '../../features/tasks/data/repositories/local_task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
 import '../database/app_database.dart';
@@ -73,4 +75,10 @@ final scheduleEditServiceProvider = Provider<ScheduleEditService>((ref) {
     scheduleRepository: scheduleRepository,
     generatorService: generatorService,
   );
+});
+
+/// Provider for the abstract [OverrideRepository] contract.
+final overrideRepositoryProvider = Provider<OverrideRepository>((ref) {
+  final database = ref.watch(appDatabaseProvider);
+  return LocalOverrideRepositoryImpl(database);
 });
