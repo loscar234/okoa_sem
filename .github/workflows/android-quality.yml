@@ -41,10 +41,10 @@ jobs:
         run: chmod +x gradlew
         
       - name: Assemble Debug
-        run: ./gradlew assembleDebug
+        run: ./gradlew :app:assembleDebug
         
       - name: Run Android Lint
-        run: ./gradlew lintDebug
+        run: ./gradlew :app:lintDebug
         
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
