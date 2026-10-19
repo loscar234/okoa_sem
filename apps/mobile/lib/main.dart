@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +12,7 @@ import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
+import 'features/enforcement/presentation/controllers/enforcement_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
@@ -86,15 +89,27 @@ class _Phase3IntegrationScreenState
     with WidgetsBindingObserver {
   String _platformStatusMessage = 'Capability status not checked yet';
   CapabilityStatus? _lastCapabilityStatus;
+  StreamSubscription<String>? _blockedAppSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _blockedAppSub = ref
+          .read(enforcementPlatformServiceProvider)
+          .appBlockedStream
+          .listen((pkg) {
+            if (mounted) {
+              context.push('/restricted?package=$pkg');
+            }
+          });
+    });
   }
 
   @override
   void dispose() {
+    _blockedAppSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -103,9 +118,10 @@ class _Phase3IntegrationScreenState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       AppLogger.instance.info(
-        'App resumed: reconciling daily planning deadlines...',
+        'App resumed: reconciling daily planning deadlines and enforcement...',
       );
       ref.invalidate(dailyPlanControllerProvider);
+      ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
     }
   }
 
@@ -255,6 +271,7 @@ class _Phase3IntegrationScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(enforcementControllerProvider);
     final taskListAsync = ref.watch(taskListControllerProvider);
 
     return Scaffold(

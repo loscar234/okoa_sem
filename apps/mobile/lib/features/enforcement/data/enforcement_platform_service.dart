@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 /// Abstract contract for interacting with native Android enforcement services.
@@ -22,6 +24,9 @@ abstract class EnforcementPlatformService {
 
   /// Retrieves the currently cached restricted packages from the native layer.
   Future<List<String>> getRestrictedPackages();
+
+  /// Stream of blocked package events emitted by the native enforcement layer.
+  Stream<String> get appBlockedStream;
 }
 
 /// Concrete implementation of [EnforcementPlatformService] backed by Flutter's [MethodChannel].
@@ -30,9 +35,32 @@ class MethodChannelEnforcementPlatformService
   static const String defaultChannelName = 'com.okoasem/enforcement_channel';
 
   final MethodChannel _channel;
+  final StreamController<String> _appBlockedController =
+      StreamController<String>.broadcast();
 
   MethodChannelEnforcementPlatformService([MethodChannel? channel])
-    : _channel = channel ?? const MethodChannel(defaultChannelName);
+    : _channel = channel ?? const MethodChannel(defaultChannelName) {
+    _channel.setMethodCallHandler(_handleNativeMethodCall);
+  }
+
+  Future<dynamic> _handleNativeMethodCall(MethodCall call) async {
+    if (call.method == 'onAppBlocked') {
+      final args = call.arguments;
+      String? pkg;
+      if (args is Map) {
+        pkg = args['packageName']?.toString();
+      } else if (args is String) {
+        pkg = args;
+      }
+      if (pkg != null && pkg.isNotEmpty) {
+        _appBlockedController.add(pkg);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Stream<String> get appBlockedStream => _appBlockedController.stream;
 
   @override
   Future<void> updateRestrictedPackages(List<String> packageNames) async {

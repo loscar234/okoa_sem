@@ -18,6 +18,30 @@ class MainActivity : FlutterActivity() {
     private val ENFORCEMENT_CHANNEL = "com.okoasem/enforcement_channel"
     private val CAPABILITY_CHANNEL = "com.okoasem/platform_capabilities"
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleBlockedPackageIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        handleBlockedPackageIntent(intent)
+    }
+
+    private fun handleBlockedPackageIntent(intent: Intent?) {
+        val blockedPackage = intent?.getStringExtra("blocked_package")
+        if (!blockedPackage.isNullOrEmpty()) {
+            intent.removeExtra("blocked_package")
+            flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
+                MethodChannel(messenger, ENFORCEMENT_CHANNEL).invokeMethod(
+                    "onAppBlocked",
+                    mapOf("packageName" to blockedPackage)
+                )
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 

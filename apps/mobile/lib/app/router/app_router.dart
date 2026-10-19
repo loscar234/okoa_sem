@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
+import '../../features/enforcement/presentation/screens/restriction_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
@@ -92,6 +93,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/schedule/:id',
         builder: (context, state) =>
             ScheduleDetailScreen(occurrenceId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/restricted',
+        builder: (context, state) {
+          final packageName =
+              state.uri.queryParameters['package'] ?? 'Application';
+          final taskTitle = state.uri.queryParameters['task'];
+          return RestrictionScreen(
+            blockedPackage: packageName,
+            activeTaskTitle: taskTitle,
+          );
+        },
       ),
     ],
     redirect: (BuildContext context, GoRouterState state) {

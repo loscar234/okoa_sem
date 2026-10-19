@@ -322,4 +322,35 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       );
     }
   }
+
+  @override
+  Future<List<ScheduleOccurrenceEntity>> getActiveOccurrencesAt(
+    DateTime timestamp,
+  ) async {
+    try {
+      final occurrences = await getOccurrencesForDate(timestamp);
+      final timestampUtc = timestamp.toUtc();
+      return occurrences.where((occ) {
+        if (occ.status.toLowerCase() == 'cancelled') return false;
+        final start = occ.actualStartTime?.toUtc();
+        final end = occ.actualEndTime?.toUtc();
+        if (start == null || end == null) return false;
+        return !timestampUtc.isBefore(start) && !timestampUtc.isAfter(end);
+      }).toList();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to retrieve active occurrences at $timestamp',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<ScheduleOccurrenceEntity?> getActiveOccurrenceAt(
+    DateTime timestamp,
+  ) async {
+    final active = await getActiveOccurrencesAt(timestamp);
+    return active.firstOrNull;
+  }
 }

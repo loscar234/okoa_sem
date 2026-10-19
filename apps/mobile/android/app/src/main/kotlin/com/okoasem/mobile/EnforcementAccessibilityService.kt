@@ -15,6 +15,20 @@ class EnforcementAccessibilityService : AccessibilityService() {
         private const val PREFS_NAME = "okoa_enforcement_prefs"
         private const val KEY_RESTRICTED_PACKAGES = "restricted_packages"
 
+        val SYSTEM_WHITELIST = setOf(
+            "com.okoasem.mobile",
+            "com.android.settings",
+            "com.google.android.apps.nexuslauncher",
+            "com.android.launcher",
+            "com.android.launcher3",
+            "com.google.android.googlequicksearchbox",
+            "com.sec.android.app.launcher",
+            "com.miui.home",
+            "com.huawei.android.launcher",
+            "com.oppo.launcher",
+            "com.oneplus.launcher"
+        )
+
         @Volatile
         var isServiceRunning: Boolean = false
 
@@ -79,8 +93,8 @@ class EnforcementAccessibilityService : AccessibilityService() {
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             val packageName = event.packageName?.toString() ?: return
 
-            // Never block OKOA SEM itself
-            if (packageName == applicationContext.packageName) return
+            // Never block OKOA SEM itself, system settings, or launchers (loop prevention)
+            if (packageName == applicationContext.packageName || SYSTEM_WHITELIST.contains(packageName)) return
 
             // Fast lock-free check against active snapshot
             if (restrictedPackages.contains(packageName)) {

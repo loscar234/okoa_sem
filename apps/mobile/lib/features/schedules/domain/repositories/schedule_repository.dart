@@ -71,4 +71,14 @@ abstract class ScheduleRepository {
 
   /// Updates an existing recurring schedule template.
   Future<void> updateRecurringSchedule(ScheduleTemplateEntity updatedTemplate);
+
+  /// Retrieves the active schedule occurrence at [timestamp], or null if no session is active.
+  /// Filters out cancelled occurrences and occurrences for archived tasks.
+  Future<ScheduleOccurrenceEntity?> getActiveOccurrenceAt(DateTime timestamp);
+
+  /// Retrieves all active schedule occurrences at [timestamp].
+  /// Filters out cancelled occurrences and occurrences for archived tasks.
+  Future<List<ScheduleOccurrenceEntity>> getActiveOccurrencesAt(
+    DateTime timestamp,
+  );
 }
