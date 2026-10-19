@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -73,6 +74,34 @@ class MainActivity : FlutterActivity() {
                             result.error("INVALID_CAPABILITY", "Unknown capability: $capabilityName", null)
                         }
                     }
+                }
+                "getInstalledApplications" -> {
+                    val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                        addCategory(Intent.CATEGORY_LAUNCHER)
+                    }
+                    val pm = packageManager
+                    val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.queryIntentActivities(
+                            intent,
+                            PackageManager.ResolveInfoFlags.of(0L)
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.queryIntentActivities(intent, 0)
+                    }
+
+                    val appsList = resolveInfos
+                        .mapNotNull { resolveInfo ->
+                            val pkg = resolveInfo.activityInfo?.packageName
+                            if (pkg != null && pkg != packageName) {
+                                val label = resolveInfo.loadLabel(pm).toString()
+                                mapOf("packageName" to pkg, "appName" to label)
+                            } else null
+                        }
+                        .distinctBy { it["packageName"] }
+                        .sortedBy { it["appName"]?.lowercase() ?: "" }
+
+                    result.success(appsList)
                 }
                 else -> result.notImplemented()
             }

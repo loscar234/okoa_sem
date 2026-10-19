@@ -150,7 +150,8 @@ void main() {
         await tester.tap(find.text('App'));
         await tester.pumpAndSettle();
 
-        // Tap save
+        // Tap save (ensure visible in SingleChildScrollView)
+        await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
         await tester.pumpAndSettle();
 

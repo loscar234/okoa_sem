@@ -12,4 +12,11 @@ abstract class PlatformCapabilityService {
   /// Launches the native operating system environment (e.g. Android Settings)
   /// required for the user to view or configure permissions for [capabilityName].
   Future<void> requestCapabilityEnvironment(String capabilityName);
+
+  /// Retrieves a list of installed launcher applications from the host platform.
+  ///
+  /// Each item in the returned list contains at least:
+  /// - `packageName`: the unique, immutable application package identifier (e.g. "com.example.app")
+  /// - `appName`: the user-facing display label for the application
+  Future<List<Map<String, String>>> getInstalledApplications();
 }

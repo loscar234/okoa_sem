@@ -26,7 +26,13 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
 
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
   /// Throws [ValidationFailure] if the title is empty.
-  Future<void> addTask(String title, String description, TaskType type) async {
+  Future<void> addTask(
+    String title,
+    String description,
+    TaskType type, {
+    List<String> restrictedApps = const [],
+    List<String> permittedApps = const [],
+  }) async {
     if (title.trim().isEmpty) {
       throw const ValidationFailure('Task title cannot be empty.');
     }
@@ -38,6 +44,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       title: title.trim(),
       description: description.trim(),
       taskType: type,
+      restrictedApps: restrictedApps,
+      permittedApps: permittedApps,
       isArchived: false,
       createdAt: now,
       updatedAt: now,

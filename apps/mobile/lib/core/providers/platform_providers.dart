@@ -9,3 +9,11 @@ final platformCapabilityServiceProvider = Provider<PlatformCapabilityService>((
 ) {
   return MethodChannelCapabilityService();
 });
+
+/// Provider exposing the list of installed applications queried via [PlatformCapabilityService].
+final installedApplicationsProvider = FutureProvider<List<Map<String, String>>>(
+  (ref) async {
+    final service = ref.watch(platformCapabilityServiceProvider);
+    return service.getInstalledApplications();
+  },
+);

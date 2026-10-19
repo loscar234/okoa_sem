@@ -41,4 +41,28 @@ class MethodChannelCapabilityService implements PlatformCapabilityService {
       // Platform exception handled gracefully
     } catch (_) {}
   }
+
+  @override
+  Future<List<Map<String, String>>> getInstalledApplications() async {
+    try {
+      final result = await _channel.invokeListMethod<dynamic>(
+        'getInstalledApplications',
+      );
+      if (result == null) return [];
+      return result
+          .whereType<Map<dynamic, dynamic>>()
+          .map((item) {
+            return {
+              'packageName': item['packageName']?.toString() ?? '',
+              'appName': item['appName']?.toString() ?? '',
+            };
+          })
+          .where((element) => element['packageName']!.isNotEmpty)
+          .toList();
+    } on PlatformException {
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
 }
