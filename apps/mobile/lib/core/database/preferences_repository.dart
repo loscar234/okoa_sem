@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../../features/planning/domain/entities/planning_deadline_config.dart';
 import '../errors/exceptions.dart';
 import 'app_database.dart';
 
@@ -18,12 +21,21 @@ abstract class PreferencesRepository {
   /// Key used to store onboarding completion status in preferences.
   static const String onboardingCompletedKey = 'onboarding_completed';
 
+  /// Key used to store daily planning deadline configuration in preferences.
+  static const String dailyPlanningDeadlineKey = 'daily_planning_deadline';
+
   /// Retrieves whether the user has completed the initial onboarding flow.
   /// Defaults to `false` if not set or invalid.
   Future<bool> hasCompletedOnboarding();
 
   /// Persists the onboarding completion status.
   Future<void> setOnboardingCompleted(bool isCompleted);
+
+  /// Retrieves the daily planning deadline configuration, or null if not configured/invalid.
+  Future<PlanningDeadlineConfig?> getDailyPlanningDeadline();
+
+  /// Persists the daily planning deadline configuration as a JSON string.
+  Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config);
 }
 
 /// Concrete implementation of [PreferencesRepository] backed by Drift's [AppPreferences] table.
@@ -93,5 +105,25 @@ class PreferencesRepositoryImpl implements PreferencesRepository {
       PreferencesRepository.onboardingCompletedKey,
       isCompleted.toString(),
     );
+  }
+
+  @override
+  Future<PlanningDeadlineConfig?> getDailyPlanningDeadline() async {
+    try {
+      final value = await getString(
+        PreferencesRepository.dailyPlanningDeadlineKey,
+      );
+      if (value == null || value.trim().isEmpty) return null;
+      final map = jsonDecode(value) as Map<String, dynamic>;
+      return PlanningDeadlineConfig.fromMap(map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config) async {
+    final jsonStr = jsonEncode(config.toMap());
+    await setString(PreferencesRepository.dailyPlanningDeadlineKey, jsonStr);
   }
 }

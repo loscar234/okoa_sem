@@ -12,6 +12,7 @@ import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
+import 'features/settings/presentation/deadline_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
 import 'shared/layout/keyboard_dismiss_wrapper.dart';
@@ -271,83 +272,88 @@ class _Phase3IntegrationScreenState
       body: KeyboardDismissWrapper(
         child: ResponsiveLayout(
           padding: AppSpacing.paddingLg,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Controls Card using AppCard
-              AppCard(
-                padding: AppSpacing.paddingMd,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SectionHeading(
-                      title: 'Integration Controls',
-                      trailing: _lastCapabilityStatus != null
-                          ? StatusIndicator(
-                              label: _lastCapabilityStatus!.name,
-                              status: _mapStatusToType(_lastCapabilityStatus),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      _platformStatusMessage,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Controls Card using AppCard
+                AppCard(
+                  padding: AppSpacing.paddingMd,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeading(
+                        title: 'Integration Controls',
+                        trailing: _lastCapabilityStatus != null
+                            ? StatusIndicator(
+                                label: _lastCapabilityStatus!.name,
+                                status: _mapStatusToType(_lastCapabilityStatus),
+                              )
+                            : null,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppButton.primary(
-                            key: const Key('check_platform_button'),
-                            onPressed: _checkPlatformCapability,
-                            icon: const Icon(Icons.security, size: 18),
-                            label: 'Check Platform',
-                          ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        _platformStatusMessage,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: AppButton.secondary(
-                            key: const Key('trigger_failure_button'),
-                            onPressed: _triggerSimulatedFailure,
-                            icon: const Icon(
-                              Icons.bug_report,
-                              size: 18,
-                              color: AppColors.error,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: AppButton.primary(
+                              key: const Key('check_platform_button'),
+                              onPressed: _checkPlatformCapability,
+                              icon: const Icon(Icons.security, size: 18),
+                              label: 'Check Platform',
                             ),
-                            label: 'Simulate Error',
                           ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: AppButton.secondary(
+                              key: const Key('trigger_failure_button'),
+                              onPressed: _triggerSimulatedFailure,
+                              icon: const Icon(
+                                Icons.bug_report,
+                                size: 18,
+                                color: AppColors.error,
+                              ),
+                              label: 'Simulate Error',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppButton.secondary(
+                        key: const Key('manage_tasks_button'),
+                        onPressed: () => context.push('/tasks'),
+                        icon: const Icon(Icons.format_list_bulleted, size: 18),
+                        label: 'Manage Tasks Screen',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppButton.secondary(
+                        key: const Key('open_agenda_button'),
+                        onPressed: () => context.push('/agenda'),
+                        icon: const Icon(
+                          Icons.calendar_month_outlined,
+                          size: 18,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppButton.secondary(
-                      key: const Key('manage_tasks_button'),
-                      onPressed: () => context.push('/tasks'),
-                      icon: const Icon(Icons.format_list_bulleted, size: 18),
-                      label: 'Manage Tasks Screen',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppButton.secondary(
-                      key: const Key('open_agenda_button'),
-                      onPressed: () => context.push('/agenda'),
-                      icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                      label: 'Upcoming Agenda Screen',
-                    ),
-                  ],
+                        label: 'Upcoming Agenda Screen',
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const AppearanceSettingsSection(),
-              const SizedBox(height: AppSpacing.lg),
-              const SectionHeading(title: 'Persisted SQLite Tasks'),
-              const SizedBox(height: AppSpacing.sm),
-              // Tasks list from Drift via Riverpod
-              Expanded(
-                child: taskListAsync.when(
+                const SizedBox(height: AppSpacing.md),
+                const AppearanceSettingsSection(),
+                const SizedBox(height: AppSpacing.md),
+                const DeadlineSettingsSection(),
+                const SizedBox(height: AppSpacing.lg),
+                const SectionHeading(title: 'Persisted SQLite Tasks'),
+                const SizedBox(height: AppSpacing.sm),
+                // Tasks list from Drift via Riverpod
+                taskListAsync.when(
                   loading: () =>
                       const AppLoadingState(message: 'Loading tasks...'),
                   error: (error, _) => AppErrorState(
@@ -368,6 +374,8 @@ class _Phase3IntegrationScreenState
                       );
                     }
                     return ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
                       padding: EdgeInsets.only(
                         bottom: MediaQuery.of(context).viewInsets.bottom,
                       ),
@@ -432,8 +440,8 @@ class _Phase3IntegrationScreenState
                     );
                   },
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

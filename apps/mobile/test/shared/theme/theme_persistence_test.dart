@@ -12,6 +12,7 @@ import 'package:mobile/core/utilities/result.dart';
 import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/features/planning/domain/entities/planning_deadline_config.dart';
 import 'package:mobile/shared/theme/app_colors.dart';
 import 'package:mobile/shared/theme/theme_controller.dart';
 import 'package:mocktail/mocktail.dart';
@@ -49,6 +50,16 @@ class FailingPreferencesRepository implements PreferencesRepository {
   Future<void> setOnboardingCompleted(bool isCompleted) async {
     throw const DatabaseException('Simulated SQLite disk I/O failure');
   }
+
+  @override
+  Future<PlanningDeadlineConfig?> getDailyPlanningDeadline() async {
+    throw const DatabaseException('Simulated SQLite disk I/O failure');
+  }
+
+  @override
+  Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config) async {
+    throw const DatabaseException('Simulated SQLite disk I/O failure');
+  }
 }
 
 /// Allows controlled delay of the initial preference resolution to verify anti-flash behavior.
@@ -74,6 +85,12 @@ class DelayedPreferencesRepository implements PreferencesRepository {
 
   @override
   Future<void> setOnboardingCompleted(bool isCompleted) async {}
+
+  @override
+  Future<PlanningDeadlineConfig?> getDailyPlanningDeadline() async => null;
+
+  @override
+  Future<void> setDailyPlanningDeadline(PlanningDeadlineConfig config) async {}
 }
 
 void main() {
