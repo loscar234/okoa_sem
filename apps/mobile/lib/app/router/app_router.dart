@@ -8,6 +8,7 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
+import '../../features/planning/presentation/screens/daily_planning_screen.dart';
 import '../../features/schedules/presentation/screens/agenda_screen.dart';
 import '../../features/schedules/presentation/screens/one_time_schedule_screen.dart';
 import '../../features/schedules/presentation/screens/recurring_schedule_screen.dart';
@@ -82,6 +83,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/agenda',
         builder: (context, state) => const AgendaScreen(),
+      ),
+      GoRoute(
+        path: '/planning',
+        builder: (context, state) => const DailyPlanningScreen(),
       ),
       GoRoute(
         path: '/schedule/:id',

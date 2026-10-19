@@ -274,6 +274,12 @@ class _Phase3IntegrationScreenState
             onPressed: () => context.push('/agenda'),
           ),
           IconButton(
+            key: const Key('open_planning_screen_button'),
+            icon: const Icon(Icons.today_outlined),
+            tooltip: "Tomorrow's Plan",
+            onPressed: () => context.push('/planning'),
+          ),
+          IconButton(
             key: const Key('open_permissions_screen_button'),
             icon: const Icon(Icons.shield_outlined),
             tooltip: 'Enforcement Permissions',
@@ -365,6 +371,16 @@ class _Phase3IntegrationScreenState
                           size: 18,
                         ),
                         label: 'Upcoming Agenda Screen',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppButton.primary(
+                        key: const Key('prepare_tomorrow_plan_button'),
+                        onPressed: () => context.push('/planning'),
+                        icon: const Icon(
+                          Icons.assignment_turned_in_outlined,
+                          size: 18,
+                        ),
+                        label: "Prepare Tomorrow's Plan",
                       ),
                     ],
                   ),
