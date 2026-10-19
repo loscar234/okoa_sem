@@ -98,6 +98,31 @@ void main() {
       },
     );
 
+    test('4b. isAccessibilityServiceEnabled correctly parses true, false, and handles PlatformException', () async {
+      bool mockReturn = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            log.add(call);
+            return mockReturn;
+          });
+
+      var enabled = await service.isAccessibilityServiceEnabled();
+      expect(enabled, isTrue);
+      expect(log.last.method, equals('isAccessibilityServiceEnabled'));
+
+      mockReturn = false;
+      enabled = await service.isAccessibilityServiceEnabled();
+      expect(enabled, isFalse);
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            throw PlatformException(code: 'ERROR');
+          });
+
+      enabled = await service.isAccessibilityServiceEnabled();
+      expect(enabled, isFalse);
+    });
+
     test(
       '5. requestAccessibilitySettings invokes channel without arguments',
       () async {

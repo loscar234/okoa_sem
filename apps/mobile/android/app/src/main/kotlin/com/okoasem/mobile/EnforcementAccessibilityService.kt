@@ -75,6 +75,21 @@ class EnforcementAccessibilityService : AccessibilityService() {
                 emptySet()
             }
         }
+
+        /**
+         * Clears in-memory restricted packages and persistent SharedPreferences on device boot or update.
+         */
+        fun resetEnforcement(context: Context) {
+            isEnforcementActive = false
+            restrictedPackages = emptySet()
+            try {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                prefs.edit().clear().apply()
+                Log.d(TAG, "Enforcement preferences and cache reset successfully.")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to clear enforcement preferences: ${e.message}")
+            }
+        }
     }
 
     override fun onServiceConnected() {
@@ -84,6 +99,12 @@ class EnforcementAccessibilityService : AccessibilityService() {
             loadRestrictedPackages(applicationContext)
         }
         Log.d(TAG, "EnforcementAccessibilityService connected")
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        isServiceRunning = false
+        Log.d(TAG, "EnforcementAccessibilityService unbound")
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

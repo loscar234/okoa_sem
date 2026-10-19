@@ -13,6 +13,9 @@ abstract class EnforcementPlatformService {
   /// Checks whether the native accessibility enforcement service is currently active and running.
   Future<bool> isAccessibilityServiceActive();
 
+  /// Checks whether accessibility service permission is enabled in Android System Settings.
+  Future<bool> isAccessibilityServiceEnabled();
+
   /// Launches the native Android Accessibility Settings screen.
   Future<void> requestAccessibilitySettings();
 
@@ -79,6 +82,20 @@ class MethodChannelEnforcementPlatformService
     try {
       final result = await _channel.invokeMethod<bool>(
         'isAccessibilityServiceActive',
+      );
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> isAccessibilityServiceEnabled() async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'isAccessibilityServiceEnabled',
       );
       return result ?? false;
     } on PlatformException {

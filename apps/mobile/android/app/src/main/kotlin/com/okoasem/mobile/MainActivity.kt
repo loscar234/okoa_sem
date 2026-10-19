@@ -52,8 +52,11 @@ class MainActivity : FlutterActivity() {
 
         enforcementChannel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "isAccessibilityServiceEnabled", "isAccessibilityServiceActive" -> {
-                    result.success(EnforcementAccessibilityService.isServiceRunning || isAccessibilityServiceEnabled())
+                "isAccessibilityServiceActive" -> {
+                    result.success(EnforcementAccessibilityService.isServiceRunning)
+                }
+                "isAccessibilityServiceEnabled" -> {
+                    result.success(isAccessibilityServiceEnabled())
                 }
                 "isEnforcementActive" -> {
                     result.success(EnforcementAccessibilityService.isEnforcementActive)

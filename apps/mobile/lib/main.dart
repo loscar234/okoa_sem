@@ -13,6 +13,8 @@ import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/enforcement/presentation/controllers/enforcement_controller.dart';
+import 'features/enforcement/presentation/controllers/enforcement_health_controller.dart';
+import 'features/enforcement/presentation/widgets/enforcement_health_banner.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
@@ -122,6 +124,7 @@ class _Phase3IntegrationScreenState
       );
       ref.invalidate(dailyPlanControllerProvider);
       ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
+      ref.read(enforcementHealthControllerProvider.notifier).checkHealth();
     }
   }
 
@@ -272,6 +275,7 @@ class _Phase3IntegrationScreenState
   @override
   Widget build(BuildContext context) {
     ref.watch(enforcementControllerProvider);
+    ref.watch(enforcementHealthControllerProvider);
     final taskListAsync = ref.watch(taskListControllerProvider);
 
     return Scaffold(
@@ -406,6 +410,8 @@ class _Phase3IntegrationScreenState
                 const AppearanceSettingsSection(),
                 const SizedBox(height: AppSpacing.md),
                 const DeadlineSettingsSection(),
+                const SizedBox(height: AppSpacing.md),
+                const EnforcementHealthBanner(),
                 const SizedBox(height: AppSpacing.lg),
                 const SectionHeading(title: 'Persisted SQLite Tasks'),
                 const SizedBox(height: AppSpacing.sm),
