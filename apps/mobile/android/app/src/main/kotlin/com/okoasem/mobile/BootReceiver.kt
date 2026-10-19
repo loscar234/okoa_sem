@@ -16,6 +16,7 @@ class BootReceiver : BroadcastReceiver() {
             // Reset stale in-memory and persistent enforcement snapshots so stale blocks
             // are never applied across reboots or app upgrades before Flutter reconciles active schedules.
             EnforcementAccessibilityService.resetEnforcement(context)
+            Log.d("OkoaBackground", "BootReceiver: Device rebooted. Stale enforcement preferences cleared; movement sensors will detect counter reset and reconcile on resume.")
         }
     }
 }

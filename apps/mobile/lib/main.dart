@@ -15,6 +15,7 @@ import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/enforcement/presentation/controllers/enforcement_controller.dart';
 import 'features/enforcement/presentation/controllers/enforcement_health_controller.dart';
 import 'features/enforcement/presentation/widgets/enforcement_health_banner.dart';
+import 'features/movement/presentation/controllers/movement_tracking_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
@@ -120,11 +121,12 @@ class _Phase3IntegrationScreenState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       AppLogger.instance.info(
-        'App resumed: reconciling daily planning deadlines and enforcement...',
+        'App resumed: reconciling daily planning deadlines, enforcement, and movement tracking...',
       );
       ref.invalidate(dailyPlanControllerProvider);
       ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
       ref.read(enforcementHealthControllerProvider.notifier).checkHealth();
+      ref.read(movementTrackingControllerProvider.notifier).reconcileOnResume();
     }
   }
 

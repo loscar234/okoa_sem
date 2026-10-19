@@ -111,6 +111,9 @@ class StepSensorAdapter(
                 result.success(true)
             }
             "getCurrentStepCount" -> {
+                if (lastKnownStepCount == null) {
+                    startListening()
+                }
                 result.success(lastKnownStepCount)
             }
             else -> result.notImplemented()

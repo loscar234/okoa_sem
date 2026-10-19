@@ -229,4 +229,14 @@ class StepTrackerEngine {
   bool isTargetReached(int targetSteps) {
     return currentSnapshot.accumulatedSessionSteps >= targetSteps;
   }
+
+  /// Checks whether a raw step count represents a counter drop or reboot discontinuity.
+  bool isCounterReset(int currentRawSteps) {
+    if (currentRawSteps < 0) return true;
+    final baseline = currentSnapshot.baselineRawSteps;
+    final last = currentSnapshot.lastRawSteps;
+    if (baseline != null && currentRawSteps < baseline) return true;
+    if (last != null && currentRawSteps < last) return true;
+    return false;
+  }
 }
