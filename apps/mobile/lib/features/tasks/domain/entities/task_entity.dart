@@ -18,6 +18,8 @@ class TaskEntity {
   final String title;
   final String description;
   final TaskType taskType;
+  final List<String> restrictedApps;
+  final List<String> permittedApps;
   final bool isArchived;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -27,6 +29,8 @@ class TaskEntity {
     required this.title,
     required this.description,
     required this.taskType,
+    this.restrictedApps = const [],
+    this.permittedApps = const [],
     this.isArchived = false,
     required this.createdAt,
     required this.updatedAt,
@@ -38,6 +42,8 @@ class TaskEntity {
       'title': title,
       'description': description,
       'taskType': taskType.name,
+      'restrictedApps': restrictedApps,
+      'permittedApps': permittedApps,
       'isArchived': isArchived,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
@@ -50,6 +56,16 @@ class TaskEntity {
       title: map['title'] as String,
       description: map['description'] as String? ?? '',
       taskType: TaskType.fromString(map['taskType'] as String),
+      restrictedApps:
+          (map['restrictedApps'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      permittedApps:
+          (map['permittedApps'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
       isArchived: map['isArchived'] as bool? ?? false,
       createdAt: DateTime.parse(map['createdAt'] as String).toUtc(),
       updatedAt: DateTime.parse(map['updatedAt'] as String).toUtc(),
@@ -61,6 +77,8 @@ class TaskEntity {
     String? title,
     String? description,
     TaskType? taskType,
+    List<String>? restrictedApps,
+    List<String>? permittedApps,
     bool? isArchived,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -70,6 +88,8 @@ class TaskEntity {
       title: title ?? this.title,
       description: description ?? this.description,
       taskType: taskType ?? this.taskType,
+      restrictedApps: restrictedApps ?? this.restrictedApps,
+      permittedApps: permittedApps ?? this.permittedApps,
       isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -87,7 +107,9 @@ class TaskEntity {
           taskType == other.taskType &&
           isArchived == other.isArchived &&
           createdAt == other.createdAt &&
-          updatedAt == other.updatedAt;
+          updatedAt == other.updatedAt &&
+          _listEquals(restrictedApps, other.restrictedApps) &&
+          _listEquals(permittedApps, other.permittedApps);
 
   @override
   int get hashCode =>
@@ -97,10 +119,26 @@ class TaskEntity {
       taskType.hashCode ^
       isArchived.hashCode ^
       createdAt.hashCode ^
-      updatedAt.hashCode;
+      updatedAt.hashCode ^
+      _listHashCode(restrictedApps) ^
+      _listHashCode(permittedApps);
+
+  static bool _listEquals<T>(List<T>? a, List<T>? b) {
+    if (a == null) return b == null;
+    if (b == null || a.length != b.length) return false;
+    for (int index = 0; index < a.length; index += 1) {
+      if (a[index] != b[index]) return false;
+    }
+    return true;
+  }
+
+  static int _listHashCode<T>(List<T> list) {
+    return list.fold(0, (prev, element) => prev ^ element.hashCode);
+  }
 
   @override
   String toString() {
-    return 'TaskEntity(id: $id, title: $title, taskType: ${taskType.name}, isArchived: $isArchived)';
+    return 'TaskEntity(id: $id, title: $title, taskType: ${taskType.name}, '
+        'restricted: ${restrictedApps.length}, permitted: ${permittedApps.length}, isArchived: $isArchived)';
   }
 }

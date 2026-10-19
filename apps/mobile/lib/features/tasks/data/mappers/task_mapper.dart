@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
@@ -13,6 +15,8 @@ extension TaskEntityMapper on TaskEntity {
       title: title.trim(),
       description: Value(description.trim()),
       taskType: Value(taskType.name),
+      restrictedApps: Value(jsonEncode(restrictedApps)),
+      permittedApps: Value(jsonEncode(permittedApps)),
       isArchived: Value(isArchived),
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),
@@ -23,11 +27,23 @@ extension TaskEntityMapper on TaskEntity {
 extension LocalTaskMapper on LocalTask {
   /// Converts a Drift SQLite database row [LocalTask] into a pure domain [TaskEntity].
   TaskEntity toDomain() {
+    List<String> decodeApps(String raw) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          return decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+      return const [];
+    }
+
     return TaskEntity(
       id: id,
       title: title,
       description: description,
       taskType: TaskType.fromString(taskType),
+      restrictedApps: decodeApps(restrictedApps),
+      permittedApps: decodeApps(permittedApps),
       isArchived: isArchived,
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),

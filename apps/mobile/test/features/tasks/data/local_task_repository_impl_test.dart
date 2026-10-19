@@ -51,6 +51,8 @@ void main() {
         title: 'Complete Lab Report',
         description: 'Network forensics report',
         taskType: 'movement',
+        restrictedApps: '["com.test.restricted"]',
+        permittedApps: '["com.test.permitted"]',
         isArchived: true,
         synced: false,
         createdAt: testDate1,
@@ -62,6 +64,8 @@ void main() {
       expect(entity.title, equals('Complete Lab Report'));
       expect(entity.description, equals('Network forensics report'));
       expect(entity.taskType, equals(TaskType.movement));
+      expect(entity.restrictedApps, equals(['com.test.restricted']));
+      expect(entity.permittedApps, equals(['com.test.permitted']));
       expect(entity.isArchived, isTrue);
       expect(entity.createdAt, equals(testDate1));
       expect(entity.updatedAt, equals(testDate2));

@@ -263,6 +263,30 @@ class $LocalTasksTable extends LocalTasks
     requiredDuringInsert: false,
     defaultValue: const Constant('time'),
   );
+  static const VerificationMeta _restrictedAppsMeta = const VerificationMeta(
+    'restrictedApps',
+  );
+  @override
+  late final GeneratedColumn<String> restrictedApps = GeneratedColumn<String>(
+    'restricted_apps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _permittedAppsMeta = const VerificationMeta(
+    'permittedApps',
+  );
+  @override
+  late final GeneratedColumn<String> permittedApps = GeneratedColumn<String>(
+    'permitted_apps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   static const VerificationMeta _isArchivedMeta = const VerificationMeta(
     'isArchived',
   );
@@ -319,6 +343,8 @@ class $LocalTasksTable extends LocalTasks
     title,
     description,
     taskType,
+    restrictedApps,
+    permittedApps,
     isArchived,
     synced,
     createdAt,
@@ -362,6 +388,24 @@ class $LocalTasksTable extends LocalTasks
       context.handle(
         _taskTypeMeta,
         taskType.isAcceptableOrUnknown(data['task_type']!, _taskTypeMeta),
+      );
+    }
+    if (data.containsKey('restricted_apps')) {
+      context.handle(
+        _restrictedAppsMeta,
+        restrictedApps.isAcceptableOrUnknown(
+          data['restricted_apps']!,
+          _restrictedAppsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('permitted_apps')) {
+      context.handle(
+        _permittedAppsMeta,
+        permittedApps.isAcceptableOrUnknown(
+          data['permitted_apps']!,
+          _permittedAppsMeta,
+        ),
       );
     }
     if (data.containsKey('is_archived')) {
@@ -417,6 +461,14 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}task_type'],
       )!,
+      restrictedApps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}restricted_apps'],
+      )!,
+      permittedApps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}permitted_apps'],
+      )!,
       isArchived: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_archived'],
@@ -447,6 +499,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String title;
   final String description;
   final String taskType;
+  final String restrictedApps;
+  final String permittedApps;
   final bool isArchived;
   final bool synced;
   final DateTime createdAt;
@@ -456,6 +510,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     required this.title,
     required this.description,
     required this.taskType,
+    required this.restrictedApps,
+    required this.permittedApps,
     required this.isArchived,
     required this.synced,
     required this.createdAt,
@@ -468,6 +524,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     map['title'] = Variable<String>(title);
     map['description'] = Variable<String>(description);
     map['task_type'] = Variable<String>(taskType);
+    map['restricted_apps'] = Variable<String>(restrictedApps);
+    map['permitted_apps'] = Variable<String>(permittedApps);
     map['is_archived'] = Variable<bool>(isArchived);
     map['synced'] = Variable<bool>(synced);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -481,6 +539,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       title: Value(title),
       description: Value(description),
       taskType: Value(taskType),
+      restrictedApps: Value(restrictedApps),
+      permittedApps: Value(permittedApps),
       isArchived: Value(isArchived),
       synced: Value(synced),
       createdAt: Value(createdAt),
@@ -498,6 +558,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       title: serializer.fromJson<String>(json['title']),
       description: serializer.fromJson<String>(json['description']),
       taskType: serializer.fromJson<String>(json['taskType']),
+      restrictedApps: serializer.fromJson<String>(json['restrictedApps']),
+      permittedApps: serializer.fromJson<String>(json['permittedApps']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       synced: serializer.fromJson<bool>(json['synced']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -512,6 +574,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       'title': serializer.toJson<String>(title),
       'description': serializer.toJson<String>(description),
       'taskType': serializer.toJson<String>(taskType),
+      'restrictedApps': serializer.toJson<String>(restrictedApps),
+      'permittedApps': serializer.toJson<String>(permittedApps),
       'isArchived': serializer.toJson<bool>(isArchived),
       'synced': serializer.toJson<bool>(synced),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -524,6 +588,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     String? title,
     String? description,
     String? taskType,
+    String? restrictedApps,
+    String? permittedApps,
     bool? isArchived,
     bool? synced,
     DateTime? createdAt,
@@ -533,6 +599,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     title: title ?? this.title,
     description: description ?? this.description,
     taskType: taskType ?? this.taskType,
+    restrictedApps: restrictedApps ?? this.restrictedApps,
+    permittedApps: permittedApps ?? this.permittedApps,
     isArchived: isArchived ?? this.isArchived,
     synced: synced ?? this.synced,
     createdAt: createdAt ?? this.createdAt,
@@ -546,6 +614,12 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ? data.description.value
           : this.description,
       taskType: data.taskType.present ? data.taskType.value : this.taskType,
+      restrictedApps: data.restrictedApps.present
+          ? data.restrictedApps.value
+          : this.restrictedApps,
+      permittedApps: data.permittedApps.present
+          ? data.permittedApps.value
+          : this.permittedApps,
       isArchived: data.isArchived.present
           ? data.isArchived.value
           : this.isArchived,
@@ -562,6 +636,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ..write('title: $title, ')
           ..write('description: $description, ')
           ..write('taskType: $taskType, ')
+          ..write('restrictedApps: $restrictedApps, ')
+          ..write('permittedApps: $permittedApps, ')
           ..write('isArchived: $isArchived, ')
           ..write('synced: $synced, ')
           ..write('createdAt: $createdAt, ')
@@ -576,6 +652,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     title,
     description,
     taskType,
+    restrictedApps,
+    permittedApps,
     isArchived,
     synced,
     createdAt,
@@ -589,6 +667,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           other.title == this.title &&
           other.description == this.description &&
           other.taskType == this.taskType &&
+          other.restrictedApps == this.restrictedApps &&
+          other.permittedApps == this.permittedApps &&
           other.isArchived == this.isArchived &&
           other.synced == this.synced &&
           other.createdAt == this.createdAt &&
@@ -600,6 +680,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> title;
   final Value<String> description;
   final Value<String> taskType;
+  final Value<String> restrictedApps;
+  final Value<String> permittedApps;
   final Value<bool> isArchived;
   final Value<bool> synced;
   final Value<DateTime> createdAt;
@@ -610,6 +692,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.title = const Value.absent(),
     this.description = const Value.absent(),
     this.taskType = const Value.absent(),
+    this.restrictedApps = const Value.absent(),
+    this.permittedApps = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.synced = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -621,6 +705,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     required String title,
     this.description = const Value.absent(),
     this.taskType = const Value.absent(),
+    this.restrictedApps = const Value.absent(),
+    this.permittedApps = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.synced = const Value.absent(),
     required DateTime createdAt,
@@ -635,6 +721,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Expression<String>? title,
     Expression<String>? description,
     Expression<String>? taskType,
+    Expression<String>? restrictedApps,
+    Expression<String>? permittedApps,
     Expression<bool>? isArchived,
     Expression<bool>? synced,
     Expression<DateTime>? createdAt,
@@ -646,6 +734,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       if (title != null) 'title': title,
       if (description != null) 'description': description,
       if (taskType != null) 'task_type': taskType,
+      if (restrictedApps != null) 'restricted_apps': restrictedApps,
+      if (permittedApps != null) 'permitted_apps': permittedApps,
       if (isArchived != null) 'is_archived': isArchived,
       if (synced != null) 'synced': synced,
       if (createdAt != null) 'created_at': createdAt,
@@ -659,6 +749,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Value<String>? title,
     Value<String>? description,
     Value<String>? taskType,
+    Value<String>? restrictedApps,
+    Value<String>? permittedApps,
     Value<bool>? isArchived,
     Value<bool>? synced,
     Value<DateTime>? createdAt,
@@ -670,6 +762,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       title: title ?? this.title,
       description: description ?? this.description,
       taskType: taskType ?? this.taskType,
+      restrictedApps: restrictedApps ?? this.restrictedApps,
+      permittedApps: permittedApps ?? this.permittedApps,
       isArchived: isArchived ?? this.isArchived,
       synced: synced ?? this.synced,
       createdAt: createdAt ?? this.createdAt,
@@ -692,6 +786,12 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     }
     if (taskType.present) {
       map['task_type'] = Variable<String>(taskType.value);
+    }
+    if (restrictedApps.present) {
+      map['restricted_apps'] = Variable<String>(restrictedApps.value);
+    }
+    if (permittedApps.present) {
+      map['permitted_apps'] = Variable<String>(permittedApps.value);
     }
     if (isArchived.present) {
       map['is_archived'] = Variable<bool>(isArchived.value);
@@ -718,6 +818,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
           ..write('title: $title, ')
           ..write('description: $description, ')
           ..write('taskType: $taskType, ')
+          ..write('restrictedApps: $restrictedApps, ')
+          ..write('permittedApps: $permittedApps, ')
           ..write('isArchived: $isArchived, ')
           ..write('synced: $synced, ')
           ..write('createdAt: $createdAt, ')
@@ -2477,6 +2579,8 @@ typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
   required String title,
   Value<String> description,
   Value<String> taskType,
+  Value<String> restrictedApps,
+  Value<String> permittedApps,
   Value<bool> isArchived,
   Value<bool> synced,
   required DateTime createdAt,
@@ -2488,6 +2592,8 @@ typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> title,
   Value<String> description,
   Value<String> taskType,
+  Value<String> restrictedApps,
+  Value<String> permittedApps,
   Value<bool> isArchived,
   Value<bool> synced,
   Value<DateTime> createdAt,
@@ -2569,6 +2675,16 @@ class $$LocalTasksTableFilterComposer
 
   ColumnFilters<String> get taskType => $composableBuilder(
     column: $table.taskType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get restrictedApps => $composableBuilder(
+    column: $table.restrictedApps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get permittedApps => $composableBuilder(
+    column: $table.permittedApps,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2673,6 +2789,16 @@ class $$LocalTasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get restrictedApps => $composableBuilder(
+    column: $table.restrictedApps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get permittedApps => $composableBuilder(
+    column: $table.permittedApps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isArchived => $composableBuilder(
     column: $table.isArchived,
     builder: (column) => ColumnOrderings(column),
@@ -2716,6 +2842,16 @@ class $$LocalTasksTableAnnotationComposer
 
   GeneratedColumn<String> get taskType =>
       $composableBuilder(column: $table.taskType, builder: (column) => column);
+
+  GeneratedColumn<String> get restrictedApps => $composableBuilder(
+    column: $table.restrictedApps,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get permittedApps => $composableBuilder(
+    column: $table.permittedApps,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<bool> get isArchived => $composableBuilder(
     column: $table.isArchived,
@@ -2818,6 +2954,8 @@ class $$LocalTasksTableTableManager
                 Value<String> title = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
+                Value<String> restrictedApps = const Value.absent(),
+                Value<String> permittedApps = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> synced = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -2828,6 +2966,8 @@ class $$LocalTasksTableTableManager
                 title: title,
                 description: description,
                 taskType: taskType,
+                restrictedApps: restrictedApps,
+                permittedApps: permittedApps,
                 isArchived: isArchived,
                 synced: synced,
                 createdAt: createdAt,
@@ -2840,6 +2980,8 @@ class $$LocalTasksTableTableManager
                 required String title,
                 Value<String> description = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
+                Value<String> restrictedApps = const Value.absent(),
+                Value<String> permittedApps = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> synced = const Value.absent(),
                 required DateTime createdAt,
@@ -2850,6 +2992,8 @@ class $$LocalTasksTableTableManager
                 title: title,
                 description: description,
                 taskType: taskType,
+                restrictedApps: restrictedApps,
+                permittedApps: permittedApps,
                 isArchived: isArchived,
                 synced: synced,
                 createdAt: createdAt,

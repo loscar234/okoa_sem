@@ -22,6 +22,8 @@ class LocalTasks extends Table {
   TextColumn get title => text().withLength(min: 1, max: 255)();
   TextColumn get description => text().withDefault(const Constant(''))();
   TextColumn get taskType => text().withDefault(const Constant('time'))();
+  TextColumn get restrictedApps => text().withDefault(const Constant('[]'))();
+  TextColumn get permittedApps => text().withDefault(const Constant('[]'))();
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   BoolColumn get synced => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
@@ -107,7 +109,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -123,6 +125,10 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(localScheduleTemplates);
         await m.createTable(localScheduleOccurrences);
         await m.createTable(localCompletionRecords);
+      }
+      if (from < 4) {
+        await m.addColumn(localTasks, localTasks.restrictedApps);
+        await m.addColumn(localTasks, localTasks.permittedApps);
       }
     },
     beforeOpen: (OpeningDetails details) async {
