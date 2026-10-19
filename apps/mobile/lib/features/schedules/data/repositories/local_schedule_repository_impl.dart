@@ -145,6 +145,22 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   }
 
   @override
+  Future<ScheduleOccurrenceEntity> getOccurrenceById(String id) async {
+    try {
+      final row = await (database.select(
+        database.localScheduleOccurrences,
+      )..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
+      if (row == null) {
+        throw DatabaseException('Schedule occurrence with id $id not found.');
+      }
+      return row.toDomain();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException('Failed to retrieve occurrence $id', e);
+    }
+  }
+
+  @override
   Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDateRange(
     DateTime start,
     DateTime end,
@@ -153,11 +169,23 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       final startDate = DateTime.utc(start.year, start.month, start.day);
       final endDate = DateTime.utc(end.year, end.month, end.day, 23, 59, 59);
       final rows =
-          await (database.select(database.localScheduleOccurrences)..where(
-                (tbl) =>
-                    tbl.scheduledDate.isBiggerOrEqualValue(startDate) &
-                    tbl.scheduledDate.isSmallerOrEqualValue(endDate),
-              ))
+          await (database.select(database.localScheduleOccurrences)
+                ..where(
+                  (tbl) =>
+                      tbl.scheduledDate.isBiggerOrEqualValue(startDate) &
+                      tbl.scheduledDate.isSmallerOrEqualValue(endDate) &
+                      tbl.status.isNotValue('cancelled'),
+                )
+                ..orderBy([
+                  (tbl) => OrderingTerm(
+                    expression: tbl.scheduledDate,
+                    mode: OrderingMode.asc,
+                  ),
+                  (tbl) => OrderingTerm(
+                    expression: tbl.actualStartTime,
+                    mode: OrderingMode.asc,
+                  ),
+                ]))
               .get();
       return rows.map((r) => r.toDomain()).toList();
     } catch (e) {

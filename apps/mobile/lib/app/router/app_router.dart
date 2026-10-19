@@ -8,8 +8,10 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
+import '../../features/schedules/presentation/screens/agenda_screen.dart';
 import '../../features/schedules/presentation/screens/one_time_schedule_screen.dart';
 import '../../features/schedules/presentation/screens/recurring_schedule_screen.dart';
+import '../../features/schedules/presentation/screens/schedule_detail_screen.dart';
 import '../../features/tasks/presentation/screens/task_form_screen.dart';
 import '../../features/tasks/presentation/screens/task_list_screen.dart';
 import '../../main.dart';
@@ -76,6 +78,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => RecurringScheduleScreen(
           preselectedTaskId: state.uri.queryParameters['taskId'],
         ),
+      ),
+      GoRoute(
+        path: '/agenda',
+        builder: (context, state) => const AgendaScreen(),
+      ),
+      GoRoute(
+        path: '/schedule/:id',
+        builder: (context, state) =>
+            ScheduleDetailScreen(occurrenceId: state.pathParameters['id']!),
       ),
     ],
     redirect: (BuildContext context, GoRouterState state) {

@@ -243,6 +243,12 @@ class _Phase3IntegrationScreenState
             onPressed: () => context.push('/tasks'),
           ),
           IconButton(
+            key: const Key('open_agenda_screen_button'),
+            icon: const Icon(Icons.calendar_month_outlined),
+            tooltip: 'Upcoming Agenda',
+            onPressed: () => context.push('/agenda'),
+          ),
+          IconButton(
             key: const Key('open_permissions_screen_button'),
             icon: const Icon(Icons.shield_outlined),
             tooltip: 'Enforcement Permissions',
@@ -323,6 +329,13 @@ class _Phase3IntegrationScreenState
                       onPressed: () => context.push('/tasks'),
                       icon: const Icon(Icons.format_list_bulleted, size: 18),
                       label: 'Manage Tasks Screen',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AppButton.secondary(
+                      key: const Key('open_agenda_button'),
+                      onPressed: () => context.push('/agenda'),
+                      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                      label: 'Upcoming Agenda Screen',
                     ),
                   ],
                 ),

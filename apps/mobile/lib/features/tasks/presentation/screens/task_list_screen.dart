@@ -44,6 +44,12 @@ class TaskListScreen extends ConsumerWidget {
             onPressed: () => context.push('/schedules/new/recurring'),
           ),
           IconButton(
+            key: const Key('open_agenda_button'),
+            icon: const Icon(Icons.view_agenda_outlined),
+            tooltip: 'View Agenda',
+            onPressed: () => context.push('/agenda'),
+          ),
+          IconButton(
             key: const Key('refresh_tasks_button'),
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh Tasks',

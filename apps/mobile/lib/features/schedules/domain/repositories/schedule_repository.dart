@@ -31,6 +31,9 @@ abstract class ScheduleRepository {
   /// Retrieves all schedule templates associated with a specific [taskId].
   Future<List<ScheduleTemplateEntity>> getTemplatesForTask(String taskId);
 
+  /// Retrieves a schedule occurrence by its unique [id].
+  Future<ScheduleOccurrenceEntity> getOccurrenceById(String id);
+
   /// Retrieves all schedule occurrences for a specific calendar date (UTC midnight).
   Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDate(DateTime date);
 
