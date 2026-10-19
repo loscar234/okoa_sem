@@ -34,8 +34,15 @@ abstract class ScheduleRepository {
   /// Retrieves a schedule occurrence by its unique [id].
   Future<ScheduleOccurrenceEntity> getOccurrenceById(String id);
 
-  /// Retrieves all schedule occurrences for a specific calendar date (UTC midnight).
+  /// Retrieves all valid, active schedule occurrences for a specific calendar date (UTC midnight).
+  ///
+  /// Filters out cancelled occurrences and occurrences whose parent tasks are archived.
+  /// Results are ordered chronologically by start time.
   Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDate(DateTime date);
+
+  /// Retrieves the validated daily plan occurrences for [date], excluding cancelled
+  /// occurrences and archived tasks, ordered chronologically by start time.
+  Future<List<ScheduleOccurrenceEntity>> getValidDailyPlan(DateTime date);
 
   /// Retrieves all schedule occurrences within a date range [start] to [end].
   Future<List<ScheduleOccurrenceEntity>> getOccurrencesForDateRange(

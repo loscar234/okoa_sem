@@ -131,10 +131,41 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   ) async {
     try {
       final targetDate = DateTime.utc(date.year, date.month, date.day);
-      final rows = await (database.select(
-        database.localScheduleOccurrences,
-      )..where((tbl) => tbl.scheduledDate.equals(targetDate))).get();
-      return rows.map((r) => r.toDomain()).toList();
+      final query =
+          database.select(database.localScheduleOccurrences).join([
+              innerJoin(
+                database.localScheduleTemplates,
+                database.localScheduleTemplates.id.equalsExp(
+                  database.localScheduleOccurrences.templateId,
+                ),
+              ),
+              innerJoin(
+                database.localTasks,
+                database.localTasks.id.equalsExp(
+                  database.localScheduleTemplates.taskId,
+                ),
+              ),
+            ])
+            ..where(
+              database.localScheduleOccurrences.scheduledDate.equals(
+                    targetDate,
+                  ) &
+                  database.localScheduleOccurrences.status.isNotValue(
+                    'cancelled',
+                  ) &
+                  database.localTasks.isArchived.equals(false),
+            )
+            ..orderBy([
+              OrderingTerm(
+                expression: database.localScheduleOccurrences.actualStartTime,
+                mode: OrderingMode.asc,
+              ),
+            ]);
+
+      final rows = await query.get();
+      return rows
+          .map((r) => r.readTable(database.localScheduleOccurrences).toDomain())
+          .toList();
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException(
@@ -142,6 +173,13 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         e,
       );
     }
+  }
+
+  @override
+  Future<List<ScheduleOccurrenceEntity>> getValidDailyPlan(
+    DateTime date,
+  ) async {
+    return getOccurrencesForDate(date);
   }
 
   @override
