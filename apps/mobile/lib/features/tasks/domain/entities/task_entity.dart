@@ -1,3 +1,5 @@
+import '../../../movement/domain/entities/movement_task_configuration.dart';
+
 /// Supported task types defining the tracking and enforcement mechanism.
 enum TaskType {
   time,
@@ -20,6 +22,7 @@ class TaskEntity {
   final TaskType taskType;
   final List<String> restrictedApps;
   final List<String> permittedApps;
+  final MovementTaskConfiguration? movementConfig;
   final bool isArchived;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -31,6 +34,7 @@ class TaskEntity {
     required this.taskType,
     this.restrictedApps = const [],
     this.permittedApps = const [],
+    this.movementConfig,
     this.isArchived = false,
     required this.createdAt,
     required this.updatedAt,
@@ -44,6 +48,7 @@ class TaskEntity {
       'taskType': taskType.name,
       'restrictedApps': restrictedApps,
       'permittedApps': permittedApps,
+      'movementConfig': movementConfig?.toMap(),
       'isArchived': isArchived,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
@@ -66,6 +71,11 @@ class TaskEntity {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      movementConfig: map['movementConfig'] != null
+          ? MovementTaskConfiguration.fromMap(
+              map['movementConfig'] as Map<String, dynamic>,
+            )
+          : null,
       isArchived: map['isArchived'] as bool? ?? false,
       createdAt: DateTime.parse(map['createdAt'] as String).toUtc(),
       updatedAt: DateTime.parse(map['updatedAt'] as String).toUtc(),
@@ -79,6 +89,7 @@ class TaskEntity {
     TaskType? taskType,
     List<String>? restrictedApps,
     List<String>? permittedApps,
+    MovementTaskConfiguration? movementConfig,
     bool? isArchived,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -90,6 +101,7 @@ class TaskEntity {
       taskType: taskType ?? this.taskType,
       restrictedApps: restrictedApps ?? this.restrictedApps,
       permittedApps: permittedApps ?? this.permittedApps,
+      movementConfig: movementConfig ?? this.movementConfig,
       isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -105,6 +117,7 @@ class TaskEntity {
           title == other.title &&
           description == other.description &&
           taskType == other.taskType &&
+          movementConfig == other.movementConfig &&
           isArchived == other.isArchived &&
           createdAt == other.createdAt &&
           updatedAt == other.updatedAt &&
@@ -117,6 +130,7 @@ class TaskEntity {
       title.hashCode ^
       description.hashCode ^
       taskType.hashCode ^
+      movementConfig.hashCode ^
       isArchived.hashCode ^
       createdAt.hashCode ^
       updatedAt.hashCode ^
@@ -139,6 +153,7 @@ class TaskEntity {
   @override
   String toString() {
     return 'TaskEntity(id: $id, title: $title, taskType: ${taskType.name}, '
-        'restricted: ${restrictedApps.length}, permitted: ${permittedApps.length}, isArchived: $isArchived)';
+        'restricted: ${restrictedApps.length}, permitted: ${permittedApps.length}, '
+        'movementConfig: $movementConfig, isArchived: $isArchived)';
   }
 }

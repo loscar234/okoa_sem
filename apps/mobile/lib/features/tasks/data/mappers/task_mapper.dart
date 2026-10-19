@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Extension methods for mapping between pure domain [TaskEntity]
@@ -17,6 +18,7 @@ extension TaskEntityMapper on TaskEntity {
       taskType: Value(taskType.name),
       restrictedApps: Value(jsonEncode(restrictedApps)),
       permittedApps: Value(jsonEncode(permittedApps)),
+      movementConfig: Value(movementConfig?.toJson()),
       isArchived: Value(isArchived),
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),
@@ -37,6 +39,17 @@ extension LocalTaskMapper on LocalTask {
       return const [];
     }
 
+    MovementTaskConfiguration? decodeMovementConfig(String? raw) {
+      if (raw == null || raw.trim().isEmpty) return null;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          return MovementTaskConfiguration.fromMap(decoded);
+        }
+      } catch (_) {}
+      return null;
+    }
+
     return TaskEntity(
       id: id,
       title: title,
@@ -44,6 +57,7 @@ extension LocalTaskMapper on LocalTask {
       taskType: TaskType.fromString(taskType),
       restrictedApps: decodeApps(restrictedApps),
       permittedApps: decodeApps(permittedApps),
+      movementConfig: decodeMovementConfig(movementConfig),
       isArchived: isArchived,
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),

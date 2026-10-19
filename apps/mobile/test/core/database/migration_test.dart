@@ -5,8 +5,8 @@ import 'package:mobile/core/database/app_database.dart';
 import '../../fixtures/task_fixtures.dart';
 
 void main() {
-  group('Database Schema Migration Tests (v1 -> v4, v2 -> v4, v3 -> v4)', () {
-    test('Database upgrades from v1 to v4 adding all intermediate columns and tables without data loss', () async {
+  group('Database Schema Migration Tests (v1 -> v5, v2 -> v5, v3 -> v5, v4 -> v5)', () {
+    test('Database upgrades from v1 to v5 adding all intermediate columns and tables without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -45,7 +45,7 @@ void main() {
         ),
       );
 
-      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 4).
+      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 5).
 
       // Step 1: Verify pre-existing data was preserved
       final tasks = await db.select(db.localTasks).get();
@@ -62,6 +62,9 @@ void main() {
       // Verify columns added in v4 exist and have default value ('[]')
       expect(task.restrictedApps, equals('[]'));
       expect(task.permittedApps, equals('[]'));
+
+      // Verify column added in v5 exists and is null by default
+      expect(task.movementConfig, isNull);
 
       // Verify preferences table retained data
       final pref = await (db.select(
@@ -132,16 +135,16 @@ void main() {
       expect(completions.length, equals(1));
       expect(completions.first.status, equals('completed'));
 
-      // Step 4: Verify PRAGMA user_version is now updated to 4
+      // Step 4: Verify PRAGMA user_version is now updated to 5
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(4));
+      expect(userVersionRow.read<int>('user_version'), equals(5));
 
       await db.close();
     });
 
-    test('Database upgrades from v2 to v4 adding schedule tables and task app columns without data loss', () async {
+    test('Database upgrades from v2 to v5 adding schedule tables and task columns without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -177,7 +180,7 @@ void main() {
             // Insert pre-existing records under v2
             rawDb.execute(
               'INSERT INTO local_tasks (id, title, description, task_type, is_archived, synced, created_at, updated_at) '
-              "VALUES ('v2-task-1', 'Existing V2 Task', 'Preserved across v4', 'time', 0, 1, $epochSeconds, $epochSeconds);",
+              "VALUES ('v2-task-1', 'Existing V2 Task', 'Preserved across v5', 'time', 0, 1, $epochSeconds, $epochSeconds);",
             );
             rawDb.execute(
               "INSERT INTO local_overrides (id, task_id, reason, created_at) "
@@ -187,13 +190,14 @@ void main() {
         ),
       );
 
-      // On open, detects user_version == 2 and runs onUpgrade(m, 2, 4)
+      // On open, detects user_version == 2 and runs onUpgrade(m, 2, 5)
       final tasks = await db.select(db.localTasks).get();
       expect(tasks.length, equals(1));
       expect(tasks.first.id, equals('v2-task-1'));
       expect(tasks.first.synced, isTrue);
       expect(tasks.first.restrictedApps, equals('[]'));
       expect(tasks.first.permittedApps, equals('[]'));
+      expect(tasks.first.movementConfig, isNull);
 
       final overrides = await db.select(db.localOverrides).get();
       expect(overrides.length, equals(1));
@@ -217,16 +221,16 @@ void main() {
       expect(templates.length, equals(1));
       expect(templates.first.startTime, equals('09:00'));
 
-      // Verify PRAGMA user_version is 4
+      // Verify PRAGMA user_version is 5
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(4));
+      expect(userVersionRow.read<int>('user_version'), equals(5));
 
       await db.close();
     });
 
-    test('Database upgrades from v3 to v4 adding restrictedApps and permittedApps columns', () async {
+    test('Database upgrades from v3 to v5 adding app columns and movementConfig without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -250,7 +254,7 @@ void main() {
             rawDb.execute('PRAGMA user_version = 3;');
             rawDb.execute(
               'INSERT INTO local_tasks (id, title, description, task_type, is_archived, synced, created_at, updated_at) '
-              "VALUES ('v3-task-1', 'Existing V3 Task', 'Upgrading to v4', 'application', 0, 1, $epochSeconds, $epochSeconds);",
+              "VALUES ('v3-task-1', 'Existing V3 Task', 'Upgrading to v5', 'application', 0, 1, $epochSeconds, $epochSeconds);",
             );
           },
         ),
@@ -261,11 +265,59 @@ void main() {
       expect(tasks.first.id, equals('v3-task-1'));
       expect(tasks.first.restrictedApps, equals('[]'));
       expect(tasks.first.permittedApps, equals('[]'));
+      expect(tasks.first.movementConfig, isNull);
 
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(4));
+      expect(userVersionRow.read<int>('user_version'), equals(5));
+
+      await db.close();
+    });
+
+    test('Database upgrades from v4 to v5 adding movementConfig column without data loss', () async {
+      final epochSeconds =
+          TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
+
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDb) {
+            rawDb.execute(
+              'CREATE TABLE app_preferences ("key" TEXT NOT NULL PRIMARY KEY, "value" TEXT NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_tasks ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"title" TEXT NOT NULL, '
+              '"description" TEXT NOT NULL DEFAULT \'\', '
+              '"task_type" TEXT NOT NULL DEFAULT \'time\', '
+              '"restricted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"permitted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"is_archived" INTEGER NOT NULL DEFAULT 0, '
+              '"synced" INTEGER NOT NULL DEFAULT 0, '
+              '"created_at" INTEGER NOT NULL, '
+              '"updated_at" INTEGER NOT NULL);',
+            );
+            rawDb.execute('PRAGMA user_version = 4;');
+            rawDb.execute(
+              'INSERT INTO local_tasks (id, title, description, task_type, restricted_apps, permitted_apps, is_archived, synced, created_at, updated_at) '
+              "VALUES ('v4-task-1', 'Existing V4 Task', 'Upgrading to v5', 'movement', '[\"com.pkg\"]', '[]', 0, 1, $epochSeconds, $epochSeconds);",
+            );
+          },
+        ),
+      );
+
+      final tasks = await db.select(db.localTasks).get();
+      expect(tasks.length, equals(1));
+      final task = tasks.first;
+      expect(task.id, equals('v4-task-1'));
+      expect(task.restrictedApps, equals('["com.pkg"]'));
+      expect(task.movementConfig, isNull);
+
+      final userVersionRow = await db
+          .customSelect('PRAGMA user_version;')
+          .getSingle();
+      expect(userVersionRow.read<int>('user_version'), equals(5));
 
       await db.close();
     });

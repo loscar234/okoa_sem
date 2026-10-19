@@ -287,6 +287,17 @@ class $LocalTasksTable extends LocalTasks
     requiredDuringInsert: false,
     defaultValue: const Constant('[]'),
   );
+  static const VerificationMeta _movementConfigMeta = const VerificationMeta(
+    'movementConfig',
+  );
+  @override
+  late final GeneratedColumn<String> movementConfig = GeneratedColumn<String>(
+    'movement_config',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isArchivedMeta = const VerificationMeta(
     'isArchived',
   );
@@ -345,6 +356,7 @@ class $LocalTasksTable extends LocalTasks
     taskType,
     restrictedApps,
     permittedApps,
+    movementConfig,
     isArchived,
     synced,
     createdAt,
@@ -405,6 +417,15 @@ class $LocalTasksTable extends LocalTasks
         permittedApps.isAcceptableOrUnknown(
           data['permitted_apps']!,
           _permittedAppsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('movement_config')) {
+      context.handle(
+        _movementConfigMeta,
+        movementConfig.isAcceptableOrUnknown(
+          data['movement_config']!,
+          _movementConfigMeta,
         ),
       );
     }
@@ -469,6 +490,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}permitted_apps'],
       )!,
+      movementConfig: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}movement_config'],
+      ),
       isArchived: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_archived'],
@@ -501,6 +526,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String taskType;
   final String restrictedApps;
   final String permittedApps;
+  final String? movementConfig;
   final bool isArchived;
   final bool synced;
   final DateTime createdAt;
@@ -512,6 +538,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     required this.taskType,
     required this.restrictedApps,
     required this.permittedApps,
+    this.movementConfig,
     required this.isArchived,
     required this.synced,
     required this.createdAt,
@@ -526,6 +553,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     map['task_type'] = Variable<String>(taskType);
     map['restricted_apps'] = Variable<String>(restrictedApps);
     map['permitted_apps'] = Variable<String>(permittedApps);
+    if (!nullToAbsent || movementConfig != null) {
+      map['movement_config'] = Variable<String>(movementConfig);
+    }
     map['is_archived'] = Variable<bool>(isArchived);
     map['synced'] = Variable<bool>(synced);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -541,6 +571,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       taskType: Value(taskType),
       restrictedApps: Value(restrictedApps),
       permittedApps: Value(permittedApps),
+      movementConfig: movementConfig == null && nullToAbsent
+          ? const Value.absent()
+          : Value(movementConfig),
       isArchived: Value(isArchived),
       synced: Value(synced),
       createdAt: Value(createdAt),
@@ -560,6 +593,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       taskType: serializer.fromJson<String>(json['taskType']),
       restrictedApps: serializer.fromJson<String>(json['restrictedApps']),
       permittedApps: serializer.fromJson<String>(json['permittedApps']),
+      movementConfig: serializer.fromJson<String?>(json['movementConfig']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       synced: serializer.fromJson<bool>(json['synced']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -576,6 +610,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       'taskType': serializer.toJson<String>(taskType),
       'restrictedApps': serializer.toJson<String>(restrictedApps),
       'permittedApps': serializer.toJson<String>(permittedApps),
+      'movementConfig': serializer.toJson<String?>(movementConfig),
       'isArchived': serializer.toJson<bool>(isArchived),
       'synced': serializer.toJson<bool>(synced),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -590,6 +625,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     String? taskType,
     String? restrictedApps,
     String? permittedApps,
+    Value<String?> movementConfig = const Value.absent(),
     bool? isArchived,
     bool? synced,
     DateTime? createdAt,
@@ -601,6 +637,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     taskType: taskType ?? this.taskType,
     restrictedApps: restrictedApps ?? this.restrictedApps,
     permittedApps: permittedApps ?? this.permittedApps,
+    movementConfig: movementConfig.present
+        ? movementConfig.value
+        : this.movementConfig,
     isArchived: isArchived ?? this.isArchived,
     synced: synced ?? this.synced,
     createdAt: createdAt ?? this.createdAt,
@@ -620,6 +659,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       permittedApps: data.permittedApps.present
           ? data.permittedApps.value
           : this.permittedApps,
+      movementConfig: data.movementConfig.present
+          ? data.movementConfig.value
+          : this.movementConfig,
       isArchived: data.isArchived.present
           ? data.isArchived.value
           : this.isArchived,
@@ -638,6 +680,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ..write('taskType: $taskType, ')
           ..write('restrictedApps: $restrictedApps, ')
           ..write('permittedApps: $permittedApps, ')
+          ..write('movementConfig: $movementConfig, ')
           ..write('isArchived: $isArchived, ')
           ..write('synced: $synced, ')
           ..write('createdAt: $createdAt, ')
@@ -654,6 +697,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     taskType,
     restrictedApps,
     permittedApps,
+    movementConfig,
     isArchived,
     synced,
     createdAt,
@@ -669,6 +713,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           other.taskType == this.taskType &&
           other.restrictedApps == this.restrictedApps &&
           other.permittedApps == this.permittedApps &&
+          other.movementConfig == this.movementConfig &&
           other.isArchived == this.isArchived &&
           other.synced == this.synced &&
           other.createdAt == this.createdAt &&
@@ -682,6 +727,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> taskType;
   final Value<String> restrictedApps;
   final Value<String> permittedApps;
+  final Value<String?> movementConfig;
   final Value<bool> isArchived;
   final Value<bool> synced;
   final Value<DateTime> createdAt;
@@ -694,6 +740,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.taskType = const Value.absent(),
     this.restrictedApps = const Value.absent(),
     this.permittedApps = const Value.absent(),
+    this.movementConfig = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.synced = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -707,6 +754,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.taskType = const Value.absent(),
     this.restrictedApps = const Value.absent(),
     this.permittedApps = const Value.absent(),
+    this.movementConfig = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.synced = const Value.absent(),
     required DateTime createdAt,
@@ -723,6 +771,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Expression<String>? taskType,
     Expression<String>? restrictedApps,
     Expression<String>? permittedApps,
+    Expression<String>? movementConfig,
     Expression<bool>? isArchived,
     Expression<bool>? synced,
     Expression<DateTime>? createdAt,
@@ -736,6 +785,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       if (taskType != null) 'task_type': taskType,
       if (restrictedApps != null) 'restricted_apps': restrictedApps,
       if (permittedApps != null) 'permitted_apps': permittedApps,
+      if (movementConfig != null) 'movement_config': movementConfig,
       if (isArchived != null) 'is_archived': isArchived,
       if (synced != null) 'synced': synced,
       if (createdAt != null) 'created_at': createdAt,
@@ -751,6 +801,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Value<String>? taskType,
     Value<String>? restrictedApps,
     Value<String>? permittedApps,
+    Value<String?>? movementConfig,
     Value<bool>? isArchived,
     Value<bool>? synced,
     Value<DateTime>? createdAt,
@@ -764,6 +815,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       taskType: taskType ?? this.taskType,
       restrictedApps: restrictedApps ?? this.restrictedApps,
       permittedApps: permittedApps ?? this.permittedApps,
+      movementConfig: movementConfig ?? this.movementConfig,
       isArchived: isArchived ?? this.isArchived,
       synced: synced ?? this.synced,
       createdAt: createdAt ?? this.createdAt,
@@ -793,6 +845,9 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     if (permittedApps.present) {
       map['permitted_apps'] = Variable<String>(permittedApps.value);
     }
+    if (movementConfig.present) {
+      map['movement_config'] = Variable<String>(movementConfig.value);
+    }
     if (isArchived.present) {
       map['is_archived'] = Variable<bool>(isArchived.value);
     }
@@ -820,6 +875,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
           ..write('taskType: $taskType, ')
           ..write('restrictedApps: $restrictedApps, ')
           ..write('permittedApps: $permittedApps, ')
+          ..write('movementConfig: $movementConfig, ')
           ..write('isArchived: $isArchived, ')
           ..write('synced: $synced, ')
           ..write('createdAt: $createdAt, ')
@@ -2581,6 +2637,7 @@ typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> taskType,
   Value<String> restrictedApps,
   Value<String> permittedApps,
+  Value<String?> movementConfig,
   Value<bool> isArchived,
   Value<bool> synced,
   required DateTime createdAt,
@@ -2594,6 +2651,7 @@ typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> taskType,
   Value<String> restrictedApps,
   Value<String> permittedApps,
+  Value<String?> movementConfig,
   Value<bool> isArchived,
   Value<bool> synced,
   Value<DateTime> createdAt,
@@ -2685,6 +2743,11 @@ class $$LocalTasksTableFilterComposer
 
   ColumnFilters<String> get permittedApps => $composableBuilder(
     column: $table.permittedApps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get movementConfig => $composableBuilder(
+    column: $table.movementConfig,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2799,6 +2862,11 @@ class $$LocalTasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get movementConfig => $composableBuilder(
+    column: $table.movementConfig,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isArchived => $composableBuilder(
     column: $table.isArchived,
     builder: (column) => ColumnOrderings(column),
@@ -2850,6 +2918,11 @@ class $$LocalTasksTableAnnotationComposer
 
   GeneratedColumn<String> get permittedApps => $composableBuilder(
     column: $table.permittedApps,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get movementConfig => $composableBuilder(
+    column: $table.movementConfig,
     builder: (column) => column,
   );
 
@@ -2956,6 +3029,7 @@ class $$LocalTasksTableTableManager
                 Value<String> taskType = const Value.absent(),
                 Value<String> restrictedApps = const Value.absent(),
                 Value<String> permittedApps = const Value.absent(),
+                Value<String?> movementConfig = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> synced = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -2968,6 +3042,7 @@ class $$LocalTasksTableTableManager
                 taskType: taskType,
                 restrictedApps: restrictedApps,
                 permittedApps: permittedApps,
+                movementConfig: movementConfig,
                 isArchived: isArchived,
                 synced: synced,
                 createdAt: createdAt,
@@ -2982,6 +3057,7 @@ class $$LocalTasksTableTableManager
                 Value<String> taskType = const Value.absent(),
                 Value<String> restrictedApps = const Value.absent(),
                 Value<String> permittedApps = const Value.absent(),
+                Value<String?> movementConfig = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> synced = const Value.absent(),
                 required DateTime createdAt,
@@ -2994,6 +3070,7 @@ class $$LocalTasksTableTableManager
                 taskType: taskType,
                 restrictedApps: restrictedApps,
                 permittedApps: permittedApps,
+                movementConfig: movementConfig,
                 isArchived: isArchived,
                 synced: synced,
                 createdAt: createdAt,
