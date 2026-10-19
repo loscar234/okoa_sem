@@ -11,6 +11,7 @@ import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
+import 'features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/settings/presentation/deadline_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
@@ -81,9 +82,32 @@ class Phase3IntegrationScreen extends ConsumerStatefulWidget {
 }
 
 class _Phase3IntegrationScreenState
-    extends ConsumerState<Phase3IntegrationScreen> {
+    extends ConsumerState<Phase3IntegrationScreen>
+    with WidgetsBindingObserver {
   String _platformStatusMessage = 'Capability status not checked yet';
   CapabilityStatus? _lastCapabilityStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppLogger.instance.info(
+        'App resumed: reconciling daily planning deadlines...',
+      );
+      ref.invalidate(dailyPlanControllerProvider);
+    }
+  }
 
   Future<void> _checkPlatformCapability() async {
     try {

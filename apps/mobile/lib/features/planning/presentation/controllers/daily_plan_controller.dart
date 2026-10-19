@@ -5,8 +5,10 @@ import '../../../../core/providers/repository_providers.dart';
 import '../../domain/entities/daily_plan_entity.dart';
 import '../../domain/entities/planning_status.dart';
 import '../../domain/services/daily_plan_validator.dart';
+import '../../domain/services/deadline_evaluator.dart';
 
-/// Riverpod family controller managing the daily planning state machine and completeness verification.
+/// Riverpod family controller managing the daily planning state machine,
+/// deadline evaluation, and idempotent status reconciliation.
 class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
   final DateTime targetDate;
 
@@ -25,27 +27,47 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
     final occurrences = await scheduleRepo.getValidDailyPlan(normalizedDate);
     final deadlineConfig = await prefsRepo.getDailyPlanningDeadline();
     final completedAt = await prefsRepo.getDailyPlanCompletion(normalizedDate);
+    final missedAt = await prefsRepo.getDailyPlanMissedAt(normalizedDate);
 
-    final dayBefore = normalizedDate.subtract(const Duration(days: 1));
-    final deadlineHour = deadlineConfig?.time.hour ?? 21;
-    final deadlineMinute = deadlineConfig?.time.minute ?? 0;
-    final deadlineDateTime = DateTime(
-      dayBefore.year,
-      dayBefore.month,
-      dayBefore.day,
-      deadlineHour,
-      deadlineMinute,
-    );
+    final DateTime deadlineDateTime;
+    if (deadlineConfig != null) {
+      deadlineDateTime = DeadlineEvaluator.calculateDeadline(
+        deadlineConfig: deadlineConfig,
+        targetDate: normalizedDate,
+      );
+    } else {
+      final dayBefore = normalizedDate.subtract(const Duration(days: 1));
+      deadlineDateTime = DateTime(
+        dayBefore.year,
+        dayBefore.month,
+        dayBefore.day,
+        21,
+        0,
+      );
+    }
 
     final PlanningStatus status;
-    if (completedAt != null) {
-      status = PlanningStatus.planComplete;
-    } else if (deadlineConfig == null) {
+    if (deadlineConfig == null) {
       status = PlanningStatus.notConfigured;
-    } else if (DateTime.now().isAfter(deadlineDateTime)) {
+    } else if (completedAt != null) {
+      status = PlanningStatus.planComplete;
+    } else if (missedAt != null) {
       status = PlanningStatus.locked;
     } else {
-      status = PlanningStatus.planningOpen;
+      final isPassed = DeadlineEvaluator.isDeadlinePassed(
+        deadlineConfig: deadlineConfig,
+        targetDate: normalizedDate,
+        currentLocalTime: DateTime.now(),
+      );
+      if (isPassed) {
+        await prefsRepo.setDailyPlanMissed(
+          normalizedDate,
+          DateTime.now().toUtc(),
+        );
+        status = PlanningStatus.locked;
+      } else {
+        status = PlanningStatus.planningOpen;
+      }
     }
 
     return DailyPlanEntity(
@@ -59,10 +81,30 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
 
   /// Explicitly confirms, validates, and locks the plan for this target date.
   ///
-  /// Throws [ValidationFailure] if the plan does not satisfy all 5 completeness rules
-  /// or if the cutoff deadline has already elapsed.
+  /// Throws [ValidationFailure] if the planning cutoff has already elapsed
+  /// or if the plan does not satisfy all 5 completeness rules.
   Future<void> markPlanComplete({DateTime? confirmedAt}) async {
     final current = state.value ?? await future;
+    final now = confirmedAt ?? DateTime.now();
+    final prefsRepo = ref.read(preferencesRepositoryProvider);
+    final deadlineConfig = await prefsRepo.getDailyPlanningDeadline();
+
+    // Check if the deadline has passed before running validation
+    if (deadlineConfig != null &&
+        DeadlineEvaluator.isDeadlinePassed(
+          deadlineConfig: deadlineConfig,
+          targetDate: current.targetDate,
+          currentLocalTime: now,
+        ) &&
+        current.completionRecordedAt == null) {
+      await prefsRepo.setDailyPlanMissed(current.targetDate, now.toUtc());
+      state = AsyncValue<DailyPlanEntity>.data(
+        current.copyWith(status: PlanningStatus.locked),
+      );
+      throw const ValidationFailure(
+        'The planning deadline has passed. Planning is locked.',
+      );
+    }
 
     final validation = DailyPlanValidator.validatePlan(
       occurrences: current.occurrences,
@@ -75,19 +117,6 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
       );
     }
 
-    final now = confirmedAt ?? DateTime.now();
-    if (now.isAfter(current.deadline) &&
-        current.completionRecordedAt == null &&
-        current.status != PlanningStatus.notConfigured) {
-      state = AsyncValue<DailyPlanEntity>.data(
-        current.copyWith(status: PlanningStatus.locked),
-      );
-      throw const ValidationFailure(
-        'Planning deadline has expired. Plan is locked.',
-      );
-    }
-
-    final prefsRepo = ref.read(preferencesRepositoryProvider);
     final completedAtUtc = now.toUtc();
     await prefsRepo.setDailyPlanCompletion(current.targetDate, completedAtUtc);
 
@@ -99,7 +128,8 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
     );
   }
 
-  /// Refreshes the daily plan state by re-querying the database and preferences.
+  /// Refreshes the daily plan state by re-querying the database, preferences,
+  /// and re-evaluating deadline reconciliation.
   Future<void> refresh() async {
     state = const AsyncValue<DailyPlanEntity>.loading();
     state = await AsyncValue.guard(() => _loadDailyPlan(targetDate));

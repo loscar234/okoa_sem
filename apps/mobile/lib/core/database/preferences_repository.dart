@@ -45,6 +45,14 @@ abstract class PreferencesRepository {
     return 'daily_plan_completed_$y$m$d';
   }
 
+  /// Formats the preferences storage key for a target date's missed deadline timestamp.
+  static String dailyPlanMissedKey(DateTime targetDate) {
+    final y = targetDate.year;
+    final m = targetDate.month.toString().padLeft(2, '0');
+    final d = targetDate.day.toString().padLeft(2, '0');
+    return 'daily_plan_missed_$y$m$d';
+  }
+
   /// Retrieves the timestamp when the daily plan for [targetDate] was marked complete, or null.
   Future<DateTime?> getDailyPlanCompletion(DateTime targetDate);
 
@@ -53,6 +61,12 @@ abstract class PreferencesRepository {
     DateTime targetDate,
     DateTime completedAt,
   );
+
+  /// Retrieves the timestamp when the daily plan for [targetDate] was recorded as missed, or null.
+  Future<DateTime?> getDailyPlanMissedAt(DateTime targetDate);
+
+  /// Persists the timestamp when the daily plan for [targetDate] was missed.
+  Future<void> setDailyPlanMissed(DateTime targetDate, DateTime missedAt);
 }
 
 /// Concrete implementation of [PreferencesRepository] backed by Drift's [AppPreferences] table.
@@ -159,5 +173,22 @@ class PreferencesRepositoryImpl implements PreferencesRepository {
   ) async {
     final key = PreferencesRepository.dailyPlanCompletionKey(targetDate);
     await setString(key, completedAt.toUtc().toIso8601String());
+  }
+
+  @override
+  Future<DateTime?> getDailyPlanMissedAt(DateTime targetDate) async {
+    final key = PreferencesRepository.dailyPlanMissedKey(targetDate);
+    final value = await getString(key);
+    if (value == null || value.trim().isEmpty) return null;
+    return DateTime.tryParse(value)?.toUtc();
+  }
+
+  @override
+  Future<void> setDailyPlanMissed(
+    DateTime targetDate,
+    DateTime missedAt,
+  ) async {
+    final key = PreferencesRepository.dailyPlanMissedKey(targetDate);
+    await setString(key, missedAt.toUtc().toIso8601String());
   }
 }

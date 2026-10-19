@@ -21,10 +21,18 @@ void main() {
     late MockPreferencesRepository mockPrefsRepo;
     late ProviderContainer container;
 
-    final targetDate = DateTime(2026, 10, 20);
+    // Use a targetDate in the past to test past deadline, and future for future deadline
+    final pastTargetDate = DateTime(2026, 1, 15);
+    final futureTargetDate = DateTime(2035, 1, 15);
+
+    const deadlineConfig = PlanningDeadlineConfig(
+      time: TimeOfDay(hour: 21, minute: 0),
+      timezonePolicy: 'Africa/Nairobi',
+    );
 
     ScheduleOccurrenceEntity createOccurrence({
       required String id,
+      required DateTime targetDate,
       required DateTime start,
       required DateTime end,
     }) {
@@ -43,12 +51,7 @@ void main() {
       mockPrefsRepo = MockPreferencesRepository();
 
       registerFallbackValue(DateTime.now());
-      registerFallbackValue(
-        const PlanningDeadlineConfig(
-          time: TimeOfDay(hour: 21, minute: 0),
-          timezonePolicy: 'Africa/Nairobi',
-        ),
-      );
+      registerFallbackValue(deadlineConfig);
 
       container = ProviderContainer(
         overrides: [
@@ -71,9 +74,11 @@ void main() {
             .thenAnswer((_) async => null);
         when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
             .thenAnswer((_) async => null);
+        when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+            .thenAnswer((_) async => null);
 
         final plan = await container.read(
-          dailyPlanControllerProvider(targetDate).future,
+          dailyPlanControllerProvider(futureTargetDate).future,
         );
 
         expect(plan.status, equals(PlanningStatus.notConfigured));
@@ -86,26 +91,25 @@ void main() {
     test(
       'initializes with planComplete when completion record is already present',
       () async {
-        final completionTime = DateTime.utc(2026, 10, 19, 18, 0);
+        final completionTime = DateTime.utc(2035, 1, 14, 18, 0);
         final occurrence = createOccurrence(
           id: 'occ_1',
-          start: DateTime(2026, 10, 20, 9, 0),
-          end: DateTime(2026, 10, 20, 11, 0),
+          targetDate: futureTargetDate,
+          start: DateTime(2035, 1, 15, 9, 0),
+          end: DateTime(2035, 1, 15, 11, 0),
         );
 
         when(() => mockScheduleRepo.getValidDailyPlan(any()))
             .thenAnswer((_) async => [occurrence]);
-        when(() => mockPrefsRepo.getDailyPlanningDeadline()).thenAnswer(
-          (_) async => const PlanningDeadlineConfig(
-            time: TimeOfDay(hour: 21, minute: 0),
-            timezonePolicy: 'Africa/Nairobi',
-          ),
-        );
+        when(() => mockPrefsRepo.getDailyPlanningDeadline())
+            .thenAnswer((_) async => deadlineConfig);
         when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
             .thenAnswer((_) async => completionTime);
+        when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+            .thenAnswer((_) async => null);
 
         final plan = await container.read(
-          dailyPlanControllerProvider(targetDate).future,
+          dailyPlanControllerProvider(futureTargetDate).future,
         );
 
         expect(plan.status, equals(PlanningStatus.planComplete));
@@ -115,139 +119,247 @@ void main() {
       },
     );
 
-    test(
-      'markPlanComplete throws ValidationFailure on empty schedule',
-      () async {
-        when(() => mockScheduleRepo.getValidDailyPlan(any()))
-            .thenAnswer((_) async => []);
-        when(() => mockPrefsRepo.getDailyPlanningDeadline()).thenAnswer(
-          (_) async => const PlanningDeadlineConfig(
-            time: TimeOfDay(hour: 21, minute: 0),
-            timezonePolicy: 'Africa/Nairobi',
-          ),
-        );
-        when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
-            .thenAnswer((_) async => null);
-
-        final controller = container.read(
-          dailyPlanControllerProvider(targetDate).notifier,
-        );
-        await container.read(dailyPlanControllerProvider(targetDate).future);
-
-        expect(
-          () => controller.markPlanComplete(),
-          throwsA(
-            isA<ValidationFailure>().having(
-              (f) => f.message,
-              'message',
-              contains('Plan must contain at least one scheduled task.'),
-            ),
-          ),
-        );
-
-        verifyNever(() => mockPrefsRepo.setDailyPlanCompletion(any(), any()));
-      },
-    );
-
-    test('markPlanComplete saves completion timestamp on valid plan before deadline', () async {
-      final occurrence = createOccurrence(
-        id: 'occ_1',
-        start: DateTime(2026, 10, 20, 9, 0),
-        end: DateTime(2026, 10, 20, 11, 0),
-      );
-
+    test('initializes with locked when missedAt record is already present without re-writing', () async {
+      final missedTime = DateTime.utc(2026, 1, 14, 21, 30);
       when(() => mockScheduleRepo.getValidDailyPlan(any()))
-          .thenAnswer((_) async => [occurrence]);
-      when(() => mockPrefsRepo.getDailyPlanningDeadline()).thenAnswer(
-        (_) async => const PlanningDeadlineConfig(
-          time: TimeOfDay(hour: 21, minute: 0),
-          timezonePolicy: 'Africa/Nairobi',
-        ),
-      );
+          .thenAnswer((_) async => []);
+      when(() => mockPrefsRepo.getDailyPlanningDeadline())
+          .thenAnswer((_) async => deadlineConfig);
       when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
           .thenAnswer((_) async => null);
-      when(() => mockPrefsRepo.setDailyPlanCompletion(any(), any()))
+      when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+          .thenAnswer((_) async => missedTime);
+
+      final plan = await container.read(
+        dailyPlanControllerProvider(pastTargetDate).future,
+      );
+
+      expect(plan.status, equals(PlanningStatus.locked));
+      expect(plan.isLocked, isTrue);
+      // Idempotent: should NOT call setDailyPlanMissed again
+      verifyNever(() => mockPrefsRepo.setDailyPlanMissed(any(), any()));
+    });
+
+    test('reconciles missed deadline on build() when deadline passed and neither completed nor missed yet', () async {
+      when(() => mockScheduleRepo.getValidDailyPlan(any()))
+          .thenAnswer((_) async => []);
+      when(() => mockPrefsRepo.getDailyPlanningDeadline())
+          .thenAnswer((_) async => deadlineConfig);
+      when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
+          .thenAnswer((_) async => null);
+      when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+          .thenAnswer((_) async => null);
+      when(() => mockPrefsRepo.setDailyPlanMissed(any(), any()))
           .thenAnswer((_) async {});
 
-      final controller = container.read(
-        dailyPlanControllerProvider(targetDate).notifier,
+      final plan = await container.read(
+        dailyPlanControllerProvider(pastTargetDate).future,
       );
-      await container.read(dailyPlanControllerProvider(targetDate).future);
 
-      final submissionTime = DateTime(
-        2026,
-        10,
-        19,
-        18,
-        0,
-      ); // 18:00 is before 21:00 cutoff
-      await controller.markPlanComplete(confirmedAt: submissionTime);
-
+      expect(plan.status, equals(PlanningStatus.locked));
+      expect(plan.isLocked, isTrue);
       verify(
-        () => mockPrefsRepo.setDailyPlanCompletion(
-          targetDate,
-          submissionTime.toUtc(),
+        () => mockPrefsRepo.setDailyPlanMissed(
+          DateTime(
+            pastTargetDate.year,
+            pastTargetDate.month,
+            pastTargetDate.day,
+          ),
+          any(),
         ),
       ).called(1);
-
-      final updatedPlan = container
-          .read(dailyPlanControllerProvider(targetDate))
-          .value!;
-      expect(updatedPlan.status, equals(PlanningStatus.planComplete));
-      expect(updatedPlan.completionRecordedAt, equals(submissionTime.toUtc()));
     });
 
     test(
-      'markPlanComplete transitions to locked when submitted after deadline',
+      'initializes with planningOpen when deadline has not passed yet',
+      () async {
+        when(() => mockScheduleRepo.getValidDailyPlan(any()))
+            .thenAnswer((_) async => []);
+        when(() => mockPrefsRepo.getDailyPlanningDeadline())
+            .thenAnswer((_) async => deadlineConfig);
+        when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
+            .thenAnswer((_) async => null);
+        when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+            .thenAnswer((_) async => null);
+
+        final plan = await container.read(
+          dailyPlanControllerProvider(futureTargetDate).future,
+        );
+
+        expect(plan.status, equals(PlanningStatus.planningOpen));
+        expect(plan.canEdit, isTrue);
+        expect(plan.isLocked, isFalse);
+        verifyNever(() => mockPrefsRepo.setDailyPlanMissed(any(), any()));
+      },
+    );
+
+    test(
+      'markPlanComplete blocks late submissions when deadline has elapsed',
       () async {
         final occurrence = createOccurrence(
           id: 'occ_1',
-          start: DateTime(2026, 10, 20, 9, 0),
-          end: DateTime(2026, 10, 20, 11, 0),
+          targetDate: futureTargetDate,
+          start: DateTime(
+            futureTargetDate.year,
+            futureTargetDate.month,
+            futureTargetDate.day,
+            9,
+            0,
+          ),
+          end: DateTime(
+            futureTargetDate.year,
+            futureTargetDate.month,
+            futureTargetDate.day,
+            11,
+            0,
+          ),
         );
 
         when(() => mockScheduleRepo.getValidDailyPlan(any()))
             .thenAnswer((_) async => [occurrence]);
-        when(() => mockPrefsRepo.getDailyPlanningDeadline()).thenAnswer(
-          (_) async => const PlanningDeadlineConfig(
-            time: TimeOfDay(hour: 21, minute: 0),
-            timezonePolicy: 'Africa/Nairobi',
-          ),
-        );
+        when(() => mockPrefsRepo.getDailyPlanningDeadline())
+            .thenAnswer((_) async => deadlineConfig);
         when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
             .thenAnswer((_) async => null);
+        when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+            .thenAnswer((_) async => null);
+        when(() => mockPrefsRepo.setDailyPlanMissed(any(), any()))
+            .thenAnswer((_) async {});
 
         final controller = container.read(
-          dailyPlanControllerProvider(targetDate).notifier,
+          dailyPlanControllerProvider(futureTargetDate).notifier,
         );
-        await container.read(dailyPlanControllerProvider(targetDate).future);
+        await container.read(
+          dailyPlanControllerProvider(futureTargetDate).future,
+        );
 
-        final lateSubmission = DateTime(
-          2026,
-          10,
-          19,
-          21,
-          30,
-        ); // 21:30 is past 21:00 cutoff
+        // 2035-01-14 21:30 is after deadline 2035-01-14 21:00
+        final lateSubmission = DateTime(2035, 1, 14, 21, 30);
 
-        expect(
+        await expectLater(
           () => controller.markPlanComplete(confirmedAt: lateSubmission),
           throwsA(
             isA<ValidationFailure>().having(
               (f) => f.message,
               'message',
-              contains('Planning deadline has expired. Plan is locked.'),
+              equals('The planning deadline has passed. Planning is locked.'),
             ),
           ),
         );
 
+        verify(
+          () => mockPrefsRepo.setDailyPlanMissed(
+            DateTime(
+              futureTargetDate.year,
+              futureTargetDate.month,
+              futureTargetDate.day,
+            ),
+            lateSubmission.toUtc(),
+          ),
+        ).called(1);
+
         final updatedPlan = container
-            .read(dailyPlanControllerProvider(targetDate))
+            .read(dailyPlanControllerProvider(futureTargetDate))
             .value!;
         expect(updatedPlan.status, equals(PlanningStatus.locked));
         expect(updatedPlan.isLocked, isTrue);
         verifyNever(() => mockPrefsRepo.setDailyPlanCompletion(any(), any()));
       },
     );
+
+    test('markPlanComplete throws ValidationFailure on empty schedule before deadline', () async {
+      when(() => mockScheduleRepo.getValidDailyPlan(any()))
+          .thenAnswer((_) async => []);
+      when(() => mockPrefsRepo.getDailyPlanningDeadline())
+          .thenAnswer((_) async => deadlineConfig);
+      when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
+          .thenAnswer((_) async => null);
+      when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+          .thenAnswer((_) async => null);
+
+      final controller = container.read(
+        dailyPlanControllerProvider(futureTargetDate).notifier,
+      );
+      await container.read(
+        dailyPlanControllerProvider(futureTargetDate).future,
+      );
+
+      final beforeDeadlineTime = DateTime(2035, 1, 14, 18, 0);
+
+      await expectLater(
+        () => controller.markPlanComplete(confirmedAt: beforeDeadlineTime),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            contains('Plan must contain at least one scheduled task.'),
+          ),
+        ),
+      );
+
+      verifyNever(() => mockPrefsRepo.setDailyPlanCompletion(any(), any()));
+      verifyNever(() => mockPrefsRepo.setDailyPlanMissed(any(), any()));
+    });
+
+    test('markPlanComplete saves completion timestamp on valid plan before deadline', () async {
+      final occurrence = createOccurrence(
+        id: 'occ_1',
+        targetDate: futureTargetDate,
+        start: DateTime(
+          futureTargetDate.year,
+          futureTargetDate.month,
+          futureTargetDate.day,
+          9,
+          0,
+        ),
+        end: DateTime(
+          futureTargetDate.year,
+          futureTargetDate.month,
+          futureTargetDate.day,
+          11,
+          0,
+        ),
+      );
+
+      final normalizedFutureDate = DateTime(
+        futureTargetDate.year,
+        futureTargetDate.month,
+        futureTargetDate.day,
+      );
+
+      when(() => mockScheduleRepo.getValidDailyPlan(any()))
+          .thenAnswer((_) async => [occurrence]);
+      when(() => mockPrefsRepo.getDailyPlanningDeadline())
+          .thenAnswer((_) async => deadlineConfig);
+      when(() => mockPrefsRepo.getDailyPlanCompletion(any()))
+          .thenAnswer((_) async => null);
+      when(() => mockPrefsRepo.getDailyPlanMissedAt(any()))
+          .thenAnswer((_) async => null);
+      when(() => mockPrefsRepo.setDailyPlanCompletion(any(), any()))
+          .thenAnswer((_) async {});
+
+      final controller = container.read(
+        dailyPlanControllerProvider(futureTargetDate).notifier,
+      );
+      await container.read(
+        dailyPlanControllerProvider(futureTargetDate).future,
+      );
+
+      final submissionTime = DateTime(2035, 1, 14, 18, 0);
+      await controller.markPlanComplete(confirmedAt: submissionTime);
+
+      verify(
+        () => mockPrefsRepo.setDailyPlanCompletion(
+          normalizedFutureDate,
+          submissionTime.toUtc(),
+        ),
+      ).called(1);
+
+      final updatedPlan = container
+          .read(dailyPlanControllerProvider(futureTargetDate))
+          .value!;
+      expect(updatedPlan.status, equals(PlanningStatus.planComplete));
+      expect(updatedPlan.completionRecordedAt, equals(submissionTime.toUtc()));
+    });
   });
 }
