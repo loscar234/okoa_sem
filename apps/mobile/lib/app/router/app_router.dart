@@ -6,6 +6,7 @@ import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/enforcement/presentation/screens/restriction_screen.dart';
+import '../../features/movement/presentation/screens/movement_progress_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
@@ -103,6 +104,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return RestrictionScreen(
             blockedPackage: packageName,
             activeTaskTitle: taskTitle,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/movement',
+        builder: (context, state) {
+          final occurrenceId = state.uri.queryParameters['occurrenceId'];
+          final taskTitle = state.uri.queryParameters['taskTitle'];
+          final scheduleWindow = state.uri.queryParameters['scheduleWindow'];
+          return MovementProgressScreen(
+            occurrenceId: occurrenceId,
+            taskTitle: taskTitle,
+            scheduleWindow: scheduleWindow,
           );
         },
       ),

@@ -405,6 +405,16 @@ class _Phase3IntegrationScreenState
                         ),
                         label: "Prepare Tomorrow's Plan",
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppButton.secondary(
+                        key: const Key('open_movement_screen_button'),
+                        onPressed: () => context.push('/movement'),
+                        icon: const Icon(
+                          Icons.directions_walk_outlined,
+                          size: 18,
+                        ),
+                        label: 'Movement Tracking Screen',
+                      ),
                     ],
                   ),
                 ),
