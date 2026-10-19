@@ -1,7 +1,7 @@
 # OKOA SEM — Phase 8: Enforcement Readiness Audit
 
 **Audit Date**: October 19, 2026  
-**Auditor**: Antigravity  
+**Auditor**: Carlos Nduva  
 **Branch**: `main` (Clean working tree)  
 
 ---

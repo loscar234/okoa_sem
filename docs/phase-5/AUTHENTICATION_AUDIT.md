@@ -1,7 +1,7 @@
 # OKOA SEM — Phase 5: Authentication & Onboarding Readiness Audit
 
 **Audit Date:** October 18, 2026  
-**Auditor:** Antigravity  
+**Auditor:** Carlos Nduva  
 **Target Scope:** Backend API (`apps/api/`), Mobile Application (`apps/mobile/`), and Monorepo Architecture  
 **Status:** Approved & Baselined  
 

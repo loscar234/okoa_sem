@@ -1,7 +1,7 @@
 # OKOA SEM — Phase 3: Architecture Baseline Audit
 
 **Date:** October 18, 2026  
-**Auditor:** Antigravity  
+**Auditor:** Carlos Nduva  
 **Target Platform:** Android 15 (API 35, Native Kotlin + Flutter 3.47.4 / Dart 3.13.3)  
 **Backend:** NestJS + PostgreSQL (Docker)  
 **Document Status:** Approved Baseline Audit  
