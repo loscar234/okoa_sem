@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/errors/exceptions.dart';
 import 'package:mobile/features/planning/domain/entities/planning_deadline_config.dart';
 import 'package:mobile/features/planning/domain/services/deadline_evaluator.dart';
 
@@ -52,21 +53,19 @@ void main() {
       expect(deadline.minute, equals(0));
     });
 
-    test(
-      'isDeadlinePassed returns false when currentLocalTime is before deadline',
-      () {
-        final targetDate = DateTime(2026, 10, 21); // Deadline: 2026-10-20 21:00
-        final currentTime = DateTime(2026, 10, 20, 20, 59);
+    test('isDeadlinePassed returns false when currentLocalTime is before deadline and timezone matches', () {
+      final targetDate = DateTime(2026, 10, 21); // Deadline: 2026-10-20 21:00
+      final currentTime = DateTime(2026, 10, 20, 20, 59);
 
-        final isPassed = DeadlineEvaluator.isDeadlinePassed(
-          deadlineConfig: config,
-          targetDate: targetDate,
-          currentLocalTime: currentTime,
-        );
+      final isPassed = DeadlineEvaluator.isDeadlinePassed(
+        deadlineConfig: config,
+        targetDate: targetDate,
+        currentLocalTime: currentTime,
+        currentTimeZone: 'Africa/Nairobi',
+      );
 
-        expect(isPassed, isFalse);
-      },
-    );
+      expect(isPassed, isFalse);
+    });
 
     test('isDeadlinePassed returns false when currentLocalTime equals deadline exactly', () {
       final targetDate = DateTime(2026, 10, 21); // Deadline: 2026-10-20 21:00
@@ -76,6 +75,7 @@ void main() {
         deadlineConfig: config,
         targetDate: targetDate,
         currentLocalTime: currentTime,
+        currentTimeZone: 'Africa/Nairobi',
       );
 
       expect(isPassed, isFalse);
@@ -91,6 +91,7 @@ void main() {
           deadlineConfig: config,
           targetDate: targetDate,
           currentLocalTime: currentTime,
+          currentTimeZone: 'Africa/Nairobi',
         );
 
         expect(isPassed, isTrue);
@@ -105,9 +106,31 @@ void main() {
         deadlineConfig: config,
         targetDate: targetDate,
         currentLocalTime: currentTime,
+        currentTimeZone: 'Africa/Nairobi',
       );
 
       expect(isPassed, isTrue);
+    });
+
+    test('isDeadlinePassed throws TimezoneAnomalyException when currentTimeZone does not match config', () {
+      final targetDate = DateTime(2026, 10, 21);
+      final currentTime = DateTime(2026, 10, 20, 20, 0);
+
+      expect(
+        () => DeadlineEvaluator.isDeadlinePassed(
+          deadlineConfig: config,
+          targetDate: targetDate,
+          currentLocalTime: currentTime,
+          currentTimeZone: 'America/New_York', // Mismatched timezone
+        ),
+        throwsA(
+          isA<TimezoneAnomalyException>().having(
+            (e) => e.message,
+            'message',
+            contains('Timezone anomaly detected'),
+          ),
+        ),
+      );
     });
   });
 }

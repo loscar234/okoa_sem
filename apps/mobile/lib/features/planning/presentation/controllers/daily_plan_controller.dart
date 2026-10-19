@@ -1,14 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/providers/time_providers.dart';
 import '../../domain/entities/daily_plan_entity.dart';
 import '../../domain/entities/planning_status.dart';
 import '../../domain/services/daily_plan_validator.dart';
 import '../../domain/services/deadline_evaluator.dart';
 
 /// Riverpod family controller managing the daily planning state machine,
-/// deadline evaluation, and idempotent status reconciliation.
+/// deadline evaluation, timezone anomaly detection, and idempotent status reconciliation.
 class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
   final DateTime targetDate;
 
@@ -23,6 +25,7 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
     final normalizedDate = DateTime(date.year, date.month, date.day);
     final scheduleRepo = ref.read(scheduleRepositoryProvider);
     final prefsRepo = ref.read(preferencesRepositoryProvider);
+    final timeService = ref.read(timeServiceProvider);
 
     final occurrences = await scheduleRepo.getValidDailyPlan(normalizedDate);
     final deadlineConfig = await prefsRepo.getDailyPlanningDeadline();
@@ -46,7 +49,7 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
       );
     }
 
-    final PlanningStatus status;
+    PlanningStatus status;
     if (deadlineConfig == null) {
       status = PlanningStatus.notConfigured;
     } else if (completedAt != null) {
@@ -54,19 +57,24 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
     } else if (missedAt != null) {
       status = PlanningStatus.locked;
     } else {
-      final isPassed = DeadlineEvaluator.isDeadlinePassed(
-        deadlineConfig: deadlineConfig,
-        targetDate: normalizedDate,
-        currentLocalTime: DateTime.now(),
-      );
-      if (isPassed) {
-        await prefsRepo.setDailyPlanMissed(
-          normalizedDate,
-          DateTime.now().toUtc(),
+      try {
+        final isPassed = DeadlineEvaluator.isDeadlinePassed(
+          deadlineConfig: deadlineConfig,
+          targetDate: normalizedDate,
+          currentLocalTime: timeService.now(),
+          currentTimeZone: timeService.currentTimeZone(),
         );
-        status = PlanningStatus.locked;
-      } else {
-        status = PlanningStatus.planningOpen;
+        if (isPassed) {
+          await prefsRepo.setDailyPlanMissed(
+            normalizedDate,
+            timeService.now().toUtc(),
+          );
+          status = PlanningStatus.locked;
+        } else {
+          status = PlanningStatus.planningOpen;
+        }
+      } on TimezoneAnomalyException {
+        status = PlanningStatus.recoveryRequired;
       }
     }
 
@@ -81,29 +89,39 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
 
   /// Explicitly confirms, validates, and locks the plan for this target date.
   ///
-  /// Throws [ValidationFailure] if the planning cutoff has already elapsed
-  /// or if the plan does not satisfy all 5 completeness rules.
+  /// Throws [ValidationFailure] if the planning cutoff has already elapsed,
+  /// if a timezone anomaly is active, or if the plan does not satisfy all 5 completeness rules.
   Future<void> markPlanComplete({DateTime? confirmedAt}) async {
     final current = state.value ?? await future;
-    final now = confirmedAt ?? DateTime.now();
+    final timeService = ref.read(timeServiceProvider);
+    final now = confirmedAt ?? timeService.now();
     final prefsRepo = ref.read(preferencesRepositoryProvider);
     final deadlineConfig = await prefsRepo.getDailyPlanningDeadline();
 
-    // Check if the deadline has passed before running validation
-    if (deadlineConfig != null &&
-        DeadlineEvaluator.isDeadlinePassed(
+    // Check if the deadline has passed or timezone mismatch exists before running validation
+    if (deadlineConfig != null && current.completionRecordedAt == null) {
+      try {
+        final isPassed = DeadlineEvaluator.isDeadlinePassed(
           deadlineConfig: deadlineConfig,
           targetDate: current.targetDate,
           currentLocalTime: now,
-        ) &&
-        current.completionRecordedAt == null) {
-      await prefsRepo.setDailyPlanMissed(current.targetDate, now.toUtc());
-      state = AsyncValue<DailyPlanEntity>.data(
-        current.copyWith(status: PlanningStatus.locked),
-      );
-      throw const ValidationFailure(
-        'The planning deadline has passed. Planning is locked.',
-      );
+          currentTimeZone: timeService.currentTimeZone(),
+        );
+        if (isPassed) {
+          await prefsRepo.setDailyPlanMissed(current.targetDate, now.toUtc());
+          state = AsyncValue<DailyPlanEntity>.data(
+            current.copyWith(status: PlanningStatus.locked),
+          );
+          throw const ValidationFailure(
+            'The planning deadline has passed. Planning is locked.',
+          );
+        }
+      } on TimezoneAnomalyException catch (e) {
+        state = AsyncValue<DailyPlanEntity>.data(
+          current.copyWith(status: PlanningStatus.recoveryRequired),
+        );
+        throw ValidationFailure(e.message);
+      }
     }
 
     final validation = DailyPlanValidator.validatePlan(
@@ -128,12 +146,17 @@ class DailyPlanController extends AsyncNotifier<DailyPlanEntity> {
     );
   }
 
-  /// Refreshes the daily plan state by re-querying the database, preferences,
-  /// and re-evaluating deadline reconciliation.
-  Future<void> refresh() async {
+  /// Manually re-runs the reconciliation logic and reloads daily plan state.
+  ///
+  /// Allows the UI to trigger a manual refresh (e.g. after the user fixes their timezone).
+  Future<void> reconcileState() async {
     state = const AsyncValue<DailyPlanEntity>.loading();
     state = await AsyncValue.guard(() => _loadDailyPlan(targetDate));
   }
+
+  /// Refreshes the daily plan state by re-querying the database, preferences,
+  /// and re-evaluating deadline reconciliation.
+  Future<void> refresh() => reconcileState();
 }
 
 /// Family provider exposing the [DailyPlanController] for a given target calendar [DateTime].

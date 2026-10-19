@@ -15,3 +15,15 @@ class TaskNotFoundException extends DatabaseException {
   const TaskNotFoundException(Object id)
     : super('Task with ID $id was not found');
 }
+
+/// Thrown when device clock or timezone changes violate deadline enforcement rules.
+class TimezoneAnomalyException implements Exception {
+  final String message;
+
+  const TimezoneAnomalyException([
+    this.message = 'Timezone anomaly detected. Planning requires recovery.',
+  ]);
+
+  @override
+  String toString() => 'TimezoneAnomalyException: $message';
+}
