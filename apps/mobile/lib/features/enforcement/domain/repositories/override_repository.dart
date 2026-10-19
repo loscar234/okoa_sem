@@ -3,7 +3,10 @@ import '../entities/override_session_entity.dart';
 /// Abstract contract for managing persisted enforcement override records and daily allowances.
 abstract class OverrideRepository {
   /// Retrieves all override sessions recorded for [localDayKey] (formatted 'YYYY-MM-DD').
-  Future<List<OverrideSessionEntity>> getOverridesForDay(String localDayKey);
+  Future<List<OverrideSessionEntity>> getOverridesForDay(
+    String localDayKey, {
+    DateTime? currentTime,
+  });
 
   /// Retrieves the currently active unexpired override session, or null if none is active.
   Future<OverrideSessionEntity?> getActiveOverride({DateTime? currentTime});

@@ -183,15 +183,6 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
 
     _currentActiveOverride = validActiveOverride;
 
-    if (activeOccurrences.isEmpty) {
-      _currentActiveTask = null;
-      _currentActiveOccurrence = null;
-      const idleResult = EnforcementPolicyResult.idle();
-      await platformService.updateRestrictedPackages(const []);
-      await platformService.setEnforcementActive(false);
-      return idleResult;
-    }
-
     final List<TaskEntity> relatedTasks = [];
     for (final occ in activeOccurrences) {
       try {
@@ -222,6 +213,15 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       await platformService.setEnforcementActive(false);
 
       return overriddenResult;
+    }
+
+    if (activeOccurrences.isEmpty) {
+      _currentActiveTask = null;
+      _currentActiveOccurrence = null;
+      const idleResult = EnforcementPolicyResult.idle();
+      await platformService.updateRestrictedPackages(const []);
+      await platformService.setEnforcementActive(false);
+      return idleResult;
     }
 
     // 4. Otherwise evaluate normal enforcement policy

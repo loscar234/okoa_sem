@@ -17,8 +17,12 @@ class LocalOverrideRepositoryImpl implements OverrideRepository {
 
   @override
   Future<List<OverrideSessionEntity>> getOverridesForDay(
-    String localDayKey,
-  ) async {
+    String localDayKey, {
+    DateTime? currentTime,
+  }) async {
+    final nowUtc = (currentTime ?? DateTime.now()).toUtc();
+    await expireActiveOverrides(nowUtc);
+
     final rows =
         await (database.select(database.localOverrideRecords)
               ..where((t) => t.localDayKey.equals(localDayKey))
@@ -45,6 +49,7 @@ class LocalOverrideRepositoryImpl implements OverrideRepository {
               ..where(
                 (t) =>
                     t.status.equals('active') &
+                    t.createdAt.isSmallerOrEqualValue(nowUtc) &
                     t.expiresAt.isBiggerThanValue(nowUtc),
               )
               ..orderBy([
@@ -106,9 +111,18 @@ class LocalOverrideRepositoryImpl implements OverrideRepository {
               .getSingleOrNull();
 
       if (activeRow != null) {
-        throw const ValidationFailure(
-          'An active override session is already in progress.',
-        );
+        if (isEmergency && !activeRow.isEmergency) {
+          // Emergency access supersedes an ordinary override session
+          await (database.update(
+            database.localOverrideRecords,
+          )..where((t) => t.id.equals(activeRow.id))).write(
+            const LocalOverrideRecordsCompanion(status: Value('expired')),
+          );
+        } else {
+          throw const ValidationFailure(
+            'An active override session is already in progress.',
+          );
+        }
       }
 
       // 3. Daily quota check (max 2 per calendar day for ordinary overrides)
