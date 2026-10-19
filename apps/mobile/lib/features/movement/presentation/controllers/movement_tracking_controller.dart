@@ -1,0 +1,368 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/movement_sensor_service.dart';
+import '../../data/movement_session_repository_impl.dart';
+import '../../domain/entities/movement_checkpoint.dart';
+import '../../domain/entities/movement_session_status.dart';
+import '../../domain/entities/movement_task_configuration.dart';
+import '../../domain/repositories/movement_session_repository.dart';
+import '../../domain/services/step_tracker_engine.dart';
+import 'movement_tracking_state.dart';
+
+/// Riverpod state controller orchestrating movement session lifecycles,
+/// sensor stream subscriptions, checkpoint persistence, and automatic completion verification.
+class MovementTrackingController extends AsyncNotifier<MovementTrackingState> {
+  StreamSubscription<int>? _stepSubscription;
+  StepTrackerEngine _engine = const StepTrackerEngine();
+
+  @override
+  Future<MovementTrackingState> build() async {
+    ref.onDispose(() {
+      _stepSubscription?.cancel();
+    });
+
+    return const MovementTrackingState();
+  }
+
+  MovementSensorService get _sensorService =>
+      ref.read(movementSensorServiceProvider);
+
+  MovementSessionRepository get _sessionRepository =>
+      ref.read(movementSessionRepositoryProvider);
+
+  /// Starts a new movement tracking session for a scheduled occurrence.
+  Future<void> startSession({
+    required String occurrenceId,
+    required MovementTaskConfiguration config,
+  }) async {
+    // 1. Verify hardware sensor capability
+    final isAvailable = await _sensorService.isStepCounterAvailable();
+    if (!isAvailable) {
+      state = AsyncData(
+        MovementTrackingState(
+          occurrenceId: occurrenceId,
+          config: config,
+          status: MovementSessionStatus.sensorUnavailable,
+          targetSteps: config.targetSteps,
+          isSensorAvailable: false,
+          errorMessage:
+              'Hardware step counter sensor is unavailable on this device.',
+        ),
+      );
+      return;
+    }
+
+    // 2. Verify activity recognition permission
+    final hasPermission = await _sensorService.hasPermission();
+    if (!hasPermission) {
+      state = AsyncData(
+        MovementTrackingState(
+          occurrenceId: occurrenceId,
+          config: config,
+          status: MovementSessionStatus.sensorUnavailable,
+          targetSteps: config.targetSteps,
+          isSensorAvailable: true,
+          errorMessage: 'Activity recognition permission is required for movement tracking.',
+        ),
+      );
+      return;
+    }
+
+    // 3. Initialize engine and start hardware tracking
+    _engine = const StepTrackerEngine();
+    await _sensorService.startTracking();
+
+    // 4. Cancel any lingering subscription and subscribe to native stream
+    await _stepSubscription?.cancel();
+    _stepSubscription = _sensorService.stepReadingsStream.listen(
+      _onRawStepReading,
+      onError: (dynamic error) => _onSensorError(error),
+    );
+
+    final now = DateTime.now().toUtc();
+    state = AsyncData(
+      MovementTrackingState(
+        occurrenceId: occurrenceId,
+        config: config,
+        status: MovementSessionStatus.ready,
+        targetSteps: config.targetSteps,
+        sessionStartTime: now,
+        isSensorAvailable: true,
+      ),
+    );
+  }
+
+  /// Internal callback invoked whenever Android streams a raw cumulative step count.
+  Future<void> _onRawStepReading(int rawSteps) async {
+    final currentState = state.value;
+    if (currentState == null ||
+        currentState.status.isTerminal ||
+        currentState.status == MovementSessionStatus.paused) {
+      return;
+    }
+
+    _engine = _engine.processRawReading(rawSteps);
+    final snapshot = _engine.currentSnapshot;
+
+    // Handle counter reset / reboot discontinuity
+    if (snapshot.isCounterResetDetected) {
+      final updatedStatus = rawSteps < 0
+          ? MovementSessionStatus.sensorUnavailable
+          : MovementSessionStatus.needsReconciliation;
+
+      state = AsyncData(
+        currentState.copyWith(
+          status: updatedStatus,
+          isCounterResetDetected: true,
+          errorMessage: rawSteps < 0
+              ? 'Sensor reported negative steps.'
+              : 'Step counter reset or device reboot detected.',
+        ),
+      );
+
+      // Persist checkpoint indicating discrepancy
+      if (currentState.occurrenceId != null) {
+        await _sessionRepository.saveCheckpoint(
+          MovementCheckpoint(
+            occurrenceId: currentState.occurrenceId!,
+            accumulatedSteps: currentState.accumulatedSteps,
+            baselineRawSteps: snapshot.baselineRawSteps,
+            lastRawSteps: snapshot.lastRawSteps,
+            status: updatedStatus,
+            updatedAt: DateTime.now().toUtc(),
+          ),
+        );
+      }
+      return;
+    }
+
+    // Normal progression
+    final accumulated = snapshot.accumulatedSessionSteps;
+    final updatedState = currentState.copyWith(
+      status: MovementSessionStatus.tracking,
+      accumulatedSteps: accumulated,
+      baselineRawSteps: snapshot.baselineRawSteps,
+      lastRawSteps: snapshot.lastRawSteps,
+      isCounterResetDetected: false,
+    );
+    state = AsyncData(updatedState);
+
+    // Save progressive checkpoint to SQLite
+    if (currentState.occurrenceId != null) {
+      await _sessionRepository.saveCheckpoint(
+        MovementCheckpoint(
+          occurrenceId: currentState.occurrenceId!,
+          accumulatedSteps: accumulated,
+          baselineRawSteps: snapshot.baselineRawSteps,
+          lastRawSteps: snapshot.lastRawSteps,
+          status: MovementSessionStatus.tracking,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    }
+
+    // Check completion criteria
+    final config = currentState.config ?? const MovementTaskConfiguration();
+    final elapsedMinutes = currentState.sessionStartTime != null
+        ? DateTime.now()
+              .toUtc()
+              .difference(currentState.sessionStartTime!)
+              .inMinutes
+        : 0;
+
+    if (config.isTargetSatisfied(
+      currentSteps: accumulated,
+      elapsedMinutes: elapsedMinutes,
+    )) {
+      await _completeSession();
+    }
+  }
+
+  /// Automatically marks session complete, persists verified record, and releases sensors.
+  Future<void> _completeSession() async {
+    final currentState = state.value;
+    if (currentState == null || currentState.occurrenceId == null) return;
+
+    _engine = _engine.markCompleted();
+    await _stepSubscription?.cancel();
+    _stepSubscription = null;
+    await _sensorService.stopTracking();
+
+    final occurrenceId = currentState.occurrenceId!;
+    await _sessionRepository.recordCompletion(
+      occurrenceId: occurrenceId,
+      isVerifiedBySystem: true,
+    );
+    await _sessionRepository.clearCheckpoint(occurrenceId);
+
+    state = AsyncData(
+      currentState.copyWith(
+        status: MovementSessionStatus.completed,
+        accumulatedSteps: _engine.currentSnapshot.accumulatedSessionSteps,
+      ),
+    );
+  }
+
+  /// Pauses tracking without discarding accumulated steps.
+  Future<void> pauseSession() async {
+    final currentState = state.value;
+    if (currentState == null ||
+        currentState.status != MovementSessionStatus.tracking) {
+      return;
+    }
+
+    _engine = _engine.pause();
+    _stepSubscription?.pause();
+
+    state = AsyncData(
+      currentState.copyWith(status: MovementSessionStatus.paused),
+    );
+
+    if (currentState.occurrenceId != null) {
+      await _sessionRepository.saveCheckpoint(
+        MovementCheckpoint(
+          occurrenceId: currentState.occurrenceId!,
+          accumulatedSteps: currentState.accumulatedSteps,
+          baselineRawSteps: currentState.baselineRawSteps,
+          lastRawSteps: currentState.lastRawSteps,
+          status: MovementSessionStatus.paused,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    }
+  }
+
+  /// Resumes tracking from a paused state.
+  Future<void> resumeSession() async {
+    final currentState = state.value;
+    if (currentState == null ||
+        currentState.status != MovementSessionStatus.paused) {
+      return;
+    }
+
+    final currentRaw = await _sensorService.getCurrentStepCount();
+    if (currentRaw != null) {
+      _engine = _engine.resume(currentRaw);
+    }
+
+    _stepSubscription?.resume();
+
+    state = AsyncData(
+      currentState.copyWith(status: MovementSessionStatus.tracking),
+    );
+
+    if (currentState.occurrenceId != null) {
+      await _sessionRepository.saveCheckpoint(
+        MovementCheckpoint(
+          occurrenceId: currentState.occurrenceId!,
+          accumulatedSteps: currentState.accumulatedSteps,
+          baselineRawSteps: _engine.currentSnapshot.baselineRawSteps,
+          lastRawSteps: _engine.currentSnapshot.lastRawSteps,
+          status: MovementSessionStatus.tracking,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    }
+  }
+
+  /// Concludes or aborts the session, saving an interrupted checkpoint.
+  Future<void> stopSession() async {
+    final currentState = state.value;
+    if (currentState == null) return;
+
+    await _stepSubscription?.cancel();
+    _stepSubscription = null;
+    await _sensorService.stopTracking();
+
+    if (!currentState.status.isTerminal && currentState.occurrenceId != null) {
+      state = AsyncData(
+        currentState.copyWith(status: MovementSessionStatus.interrupted),
+      );
+
+      await _sessionRepository.saveCheckpoint(
+        MovementCheckpoint(
+          occurrenceId: currentState.occurrenceId!,
+          accumulatedSteps: currentState.accumulatedSteps,
+          baselineRawSteps: currentState.baselineRawSteps,
+          lastRawSteps: currentState.lastRawSteps,
+          status: MovementSessionStatus.interrupted,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    }
+  }
+
+  /// Reconciles an interrupted or rebooted session from its last saved SQLite checkpoint.
+  Future<void> reconcileInterruptedSession({
+    required String occurrenceId,
+    required MovementTaskConfiguration config,
+  }) async {
+    final isAvailable = await _sensorService.isStepCounterAvailable();
+    if (!isAvailable) {
+      state = AsyncData(
+        MovementTrackingState(
+          occurrenceId: occurrenceId,
+          config: config,
+          status: MovementSessionStatus.sensorUnavailable,
+          targetSteps: config.targetSteps,
+          isSensorAvailable: false,
+          errorMessage:
+              'Step counter sensor unavailable for session reconciliation.',
+        ),
+      );
+      return;
+    }
+
+    // Retrieve last saved checkpoint
+    final checkpoint = await _sessionRepository.getCheckpoint(occurrenceId);
+    final previousSteps = checkpoint?.accumulatedSteps ?? 0;
+
+    await _sensorService.startTracking();
+    final currentRaw = await _sensorService.getCurrentStepCount() ?? 0;
+
+    _engine = const StepTrackerEngine().reconcileWithNewBaseline(
+      newBaselineRawSteps: currentRaw,
+      previousAccumulatedSteps: previousSteps,
+    );
+
+    await _stepSubscription?.cancel();
+    _stepSubscription = _sensorService.stepReadingsStream.listen(
+      _onRawStepReading,
+      onError: (dynamic error) => _onSensorError(error),
+    );
+
+    state = AsyncData(
+      MovementTrackingState(
+        occurrenceId: occurrenceId,
+        config: config,
+        status: MovementSessionStatus.tracking,
+        accumulatedSteps: previousSteps,
+        targetSteps: config.targetSteps,
+        baselineRawSteps: currentRaw,
+        lastRawSteps: currentRaw,
+        sessionStartTime: checkpoint?.updatedAt ?? DateTime.now().toUtc(),
+        isSensorAvailable: true,
+      ),
+    );
+  }
+
+  void _onSensorError(dynamic error) {
+    final currentState = state.value;
+    if (currentState == null) return;
+
+    state = AsyncData(
+      currentState.copyWith(
+        status: MovementSessionStatus.sensorUnavailable,
+        errorMessage: error.toString(),
+      ),
+    );
+  }
+}
+
+/// Riverpod provider exposing [MovementTrackingController].
+final movementTrackingControllerProvider =
+    AsyncNotifierProvider<MovementTrackingController, MovementTrackingState>(
+      MovementTrackingController.new,
+    );
