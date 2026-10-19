@@ -67,6 +67,7 @@ class EmergencyController extends AsyncNotifier<OverrideSessionEntity?> {
       }
 
       final session = await overrideRepository.createOverride(
+        id: 'emergency_${now.millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}',
         localDayKey: dayKey,
         reason: reason,
         isEmergency: true,

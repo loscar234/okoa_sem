@@ -14,6 +14,7 @@ import 'package:mobile/features/enforcement/domain/entities/enforcement_policy_r
 import 'package:mobile/features/enforcement/domain/entities/enforcement_status.dart';
 import 'package:mobile/features/enforcement/domain/entities/user_enforcement_status.dart';
 import 'package:mobile/features/enforcement/presentation/controllers/enforcement_controller.dart';
+import 'package:mobile/features/enforcement/domain/repositories/override_repository.dart';
 import 'package:mobile/features/enforcement/presentation/screens/restriction_screen.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -23,6 +24,8 @@ class MockEnforcementPlatformService extends Mock
     implements EnforcementPlatformService {}
 
 class MockTimeService extends Mock implements TimeService {}
+
+class MockOverrideRepository extends Mock implements OverrideRepository {}
 
 void main() {
   group('EnforcementAuditService Unit & Privacy Tests', () {
@@ -210,16 +213,27 @@ void main() {
     late MockPreferencesRepository mockPrefs;
     late MockEnforcementPlatformService mockPlatformService;
     late MockTimeService mockTimeService;
+    late MockOverrideRepository mockOverrideRepo;
 
     setUp(() {
       mockPrefs = MockPreferencesRepository();
       mockPlatformService = MockEnforcementPlatformService();
       mockTimeService = MockTimeService();
+      mockOverrideRepo = MockOverrideRepository();
 
+      when(() => mockTimeService.now())
+          .thenReturn(DateTime(2026, 10, 19, 14, 0));
       when(() => mockPrefs.getString(any())).thenAnswer((_) async => null);
       when(() => mockPrefs.setString(any(), any())).thenAnswer((_) async {});
       when(() => mockPlatformService.requestAccessibilitySettings())
           .thenAnswer((_) async {});
+      when(() => mockOverrideRepo.getOverridesForDay(any()))
+          .thenAnswer((_) async => []);
+      when(
+        () => mockOverrideRepo.getActiveOverride(
+          currentTime: any(named: 'currentTime'),
+        ),
+      ).thenAnswer((_) async => null);
     });
 
     testWidgets(
@@ -234,6 +248,7 @@ void main() {
               enforcementPlatformServiceProvider.overrideWithValue(
                 mockPlatformService,
               ),
+              overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
               timeServiceProvider.overrideWithValue(mockTimeService),
               userEnforcementStatusProvider.overrideWithValue(
                 UserEnforcementStatus.protectionActive,
@@ -295,6 +310,8 @@ void main() {
               enforcementPlatformServiceProvider.overrideWithValue(
                 mockPlatformService,
               ),
+              overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
+              timeServiceProvider.overrideWithValue(mockTimeService),
               userEnforcementStatusProvider.overrideWithValue(
                 UserEnforcementStatus.permissionRequired,
               ),
@@ -327,6 +344,7 @@ void main() {
         );
         expect(settingsButton, findsOneWidget);
 
+        await tester.ensureVisible(settingsButton);
         await tester.tap(settingsButton);
         await tester.pump();
 
@@ -345,6 +363,8 @@ void main() {
               enforcementPlatformServiceProvider.overrideWithValue(
                 mockPlatformService,
               ),
+              overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
+              timeServiceProvider.overrideWithValue(mockTimeService),
               userEnforcementStatusProvider.overrideWithValue(
                 UserEnforcementStatus.recoveryNeeded,
               ),

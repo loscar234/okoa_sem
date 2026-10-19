@@ -377,9 +377,11 @@ void main() {
         await tester.pumpAndSettle();
 
         // Tap the Emergency Access button
-        await tester.tap(
-          find.byKey(const Key('restriction_emergency_access_button')),
+        final emergencyButtonFinder = find.byKey(
+          const Key('restriction_emergency_access_button'),
         );
+        await tester.ensureVisible(emergencyButtonFinder);
+        await tester.tap(emergencyButtonFinder);
         await tester.pumpAndSettle();
 
         // Dialog should be presented
@@ -418,9 +420,11 @@ void main() {
         await tester.pumpAndSettle();
 
         // Tap the Emergency Access button
-        await tester.tap(
-          find.byKey(const Key('restriction_emergency_access_button')),
+        final emergencyButtonFinder = find.byKey(
+          const Key('restriction_emergency_access_button'),
         );
+        await tester.ensureVisible(emergencyButtonFinder);
+        await tester.tap(emergencyButtonFinder);
         await tester.pumpAndSettle();
 
         // Confirm

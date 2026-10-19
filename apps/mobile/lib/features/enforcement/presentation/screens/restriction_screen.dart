@@ -12,9 +12,9 @@ import '../../data/enforcement_audit_service.dart';
 import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
 import '../../domain/entities/user_enforcement_status.dart';
-import '../controllers/emergency_controller.dart';
 import '../controllers/enforcement_controller.dart';
 import '../controllers/enforcement_health_controller.dart';
+import '../widgets/override_control_widget.dart';
 
 /// Fullscreen interception and diagnostic resolution screen displayed when an application
 /// is restricted during an active focus or study session.
@@ -329,6 +329,22 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                         ],
 
                         const SizedBox(height: AppSpacing.sm),
+                        OverrideControlWidget(
+                          emergencyButtonKey: const Key(
+                            'restriction_emergency_access_button',
+                          ),
+                          onOverrideGranted: () {
+                            try {
+                              context.go('/home');
+                            } catch (_) {}
+                          },
+                          onEmergencyGranted: () {
+                            try {
+                              context.go('/home');
+                            } catch (_) {}
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.md),
                         AppButton.primary(
                           key: const Key('restriction_return_home_button'),
                           label: 'Return to Focus Dashboard',
@@ -346,17 +362,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                           onPressed: () => context.push('/agenda'),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        AppButton.secondary(
-                          key: const Key('restriction_emergency_access_button'),
-                          label: 'Emergency Access',
-                          icon: const Icon(
-                            Icons.warning_amber_rounded,
-                            size: 18,
-                            color: AppColors.error,
-                          ),
-                          onPressed: _showEmergencyAccessDialog,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
                       ],
                     ),
                   ),
@@ -367,90 +372,5 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _showEmergencyAccessDialog() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          key: const Key('emergency_access_dialog'),
-          backgroundColor: AppColors.surface,
-          title: const Row(
-            children: [
-              Icon(
-                Icons.warning_amber_rounded,
-                color: AppColors.error,
-                size: 24,
-              ),
-              SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Emergency Access',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: const Text(
-            'Emergency access immediately suspends all application restrictions for 30 minutes. This does not consume your daily override allowance, but an auditable event is recorded locally.\n\nUse only for urgent communications or essential needs.',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-          actions: [
-            TextButton(
-              key: const Key('emergency_access_cancel_button'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              key: const Key('emergency_access_confirm_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Activate Access'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    try {
-      await ref
-          .read(emergencyControllerProvider.notifier)
-          .activateEmergencyAccess();
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Emergency access active for 30 minutes.'),
-          backgroundColor: AppColors.surface,
-        ),
-      );
-      try {
-        context.go('/home');
-      } catch (_) {}
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to activate emergency access: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
-    }
   }
 }
