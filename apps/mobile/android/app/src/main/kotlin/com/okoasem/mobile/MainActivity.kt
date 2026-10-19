@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val ENFORCEMENT_CHANNEL = "com.okoasem/enforcement_channel"
     private val CAPABILITY_CHANNEL = "com.okoasem/platform_capabilities"
+    private var stepSensorAdapter: StepSensorAdapter? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -44,6 +45,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        stepSensorAdapter = StepSensorAdapter(applicationContext, flutterEngine.dartExecutor.binaryMessenger).apply {
+            setup()
+        }
 
         val enforcementChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL)
         EnforcementAccessibilityService.blockedAppCallback = { blockedPackage ->
@@ -97,6 +102,17 @@ class MainActivity : FlutterActivity() {
                         "USAGE_STATS" -> {
                             val isGranted = isUsageAccessGranted()
                             result.success(if (isGranted) "SUPPORTED" else "PERMISSION_REQUIRED")
+                        }
+                        "STEP_COUNTER" -> {
+                            val isAvailable = stepSensorAdapter?.isSensorAvailable() ?: false
+                            val hasPermission = stepSensorAdapter?.hasActivityRecognitionPermission() ?: false
+                            if (!isAvailable) {
+                                result.success("UNSUPPORTED")
+                            } else if (!hasPermission) {
+                                result.success("PERMISSION_REQUIRED")
+                            } else {
+                                result.success("SUPPORTED")
+                            }
                         }
                         else -> {
                             result.success("UNSUPPORTED")
@@ -182,5 +198,11 @@ class MainActivity : FlutterActivity() {
             )
         }
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    override fun onDestroy() {
+        stepSensorAdapter?.cleanup()
+        stepSensorAdapter = null
+        super.onDestroy()
     }
 }
