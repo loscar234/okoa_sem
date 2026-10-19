@@ -54,32 +54,46 @@ class LocalMovementSessionRepositoryImpl implements MovementSessionRepository {
     CompletionStatus status = CompletionStatus.completed,
   }) async {
     final timestamp = DateTime.now().toUtc();
-    final recordId =
-        'completion_${occurrenceId}_${timestamp.millisecondsSinceEpoch}';
+    final deterministicRecordId = 'completion_$occurrenceId';
 
     await database.transaction(() async {
-      // 1. Insert completion record
-      await database
-          .into(database.localCompletionRecords)
-          .insertOnConflictUpdate(
-            LocalCompletionRecordsCompanion.insert(
-              id: recordId,
-              occurrenceId: occurrenceId,
-              status: status.name,
-              isVerifiedBySystem: Value(isVerifiedBySystem),
-              recordedAt: timestamp,
-            ),
-          );
+      // 1. Check for existing completion record for this occurrence (idempotency check)
+      final existingRecord =
+          await (database.select(database.localCompletionRecords)
+                ..where((tbl) => tbl.occurrenceId.equals(occurrenceId))
+                ..limit(1))
+              .getSingleOrNull();
+
+      if (existingRecord == null) {
+        await database
+            .into(database.localCompletionRecords)
+            .insert(
+              LocalCompletionRecordsCompanion.insert(
+                id: deterministicRecordId,
+                occurrenceId: occurrenceId,
+                status: status.name,
+                isVerifiedBySystem: Value(isVerifiedBySystem),
+                recordedAt: timestamp,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
 
       // 2. Update occurrence status and actualEndTime
-      await (database.update(
+      final existingOccurrence = await (database.select(
         database.localScheduleOccurrences,
-      )..where((tbl) => tbl.id.equals(occurrenceId))).write(
-        LocalScheduleOccurrencesCompanion(
-          status: Value(status.name),
-          actualEndTime: Value(timestamp),
-        ),
-      );
+      )..where((tbl) => tbl.id.equals(occurrenceId))).getSingleOrNull();
+
+      if (existingOccurrence != null) {
+        await (database.update(
+          database.localScheduleOccurrences,
+        )..where((tbl) => tbl.id.equals(occurrenceId))).write(
+          LocalScheduleOccurrencesCompanion(
+            status: Value(status.name),
+            actualEndTime: Value(existingOccurrence.actualEndTime ?? timestamp),
+          ),
+        );
+      }
     });
   }
 
