@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  MutationDto,
-  SyncAction,
-  SyncEntityType,
-} from './dto/mutation.dto.js';
+import { MutationDto, SyncAction, SyncEntityType } from './dto/mutation.dto.js';
 import { SyncRequestDto } from './dto/sync-request.dto.js';
 import {
   SyncConflict,
@@ -162,7 +158,10 @@ export class SyncService {
                   await tx.task.update({
                     where: { id: localId },
                     data: {
-                      title: payload.title !== undefined ? payload.title : existing.title,
+                      title:
+                        payload.title !== undefined
+                          ? payload.title
+                          : existing.title,
                       description:
                         payload.description !== undefined
                           ? payload.description
@@ -222,7 +221,10 @@ export class SyncService {
                     where: { id: localId },
                     data: {
                       name: payload.name ?? existing.name,
-                      taskId: payload.taskId !== undefined ? payload.taskId : existing.taskId,
+                      taskId:
+                        payload.taskId !== undefined
+                          ? payload.taskId
+                          : existing.taskId,
                       startTime: payload.startTime ?? existing.startTime,
                       endTime: payload.endTime ?? existing.endTime,
                       daysOfWeek: payload.daysOfWeek ?? existing.daysOfWeek,

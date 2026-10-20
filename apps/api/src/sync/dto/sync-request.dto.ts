@@ -1,10 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  IsArray,
-  IsDate,
-  IsOptional,
-  ValidateNested,
-} from 'class-validator';
+import { IsArray, IsDate, IsOptional, ValidateNested } from 'class-validator';
 import { MutationDto } from './mutation.dto.js';
 
 export class SyncRequestDto {

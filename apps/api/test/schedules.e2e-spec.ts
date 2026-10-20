@@ -95,9 +95,7 @@ describe('Schedules API Integration & E2E Tests (POST, GET, PATCH, DELETE /sched
           const updated = {
             ...item,
             ...data,
-            task: data.taskId
-              ? tasksStore.get(data.taskId) || null
-              : item.task,
+            task: data.taskId ? tasksStore.get(data.taskId) || null : item.task,
             updatedAt: new Date(),
           };
           schedulesStore.set(where.id, updated);

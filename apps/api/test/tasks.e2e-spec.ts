@@ -129,13 +129,15 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
 
   describe('Authentication Enforcement', () => {
     it('b) returns 401 Unauthorized for unauthenticated requests on all task endpoints', async () => {
-      await request(app.getHttpServer())
-        .get('/tasks')
-        .expect(401);
+      await request(app.getHttpServer()).get('/tasks').expect(401);
 
       await request(app.getHttpServer())
         .post('/tasks')
-        .send({ title: 'Math Homework', taskType: 'TIME', targetDurationMinutes: 45 })
+        .send({
+          title: 'Math Homework',
+          taskType: 'TIME',
+          targetDurationMinutes: 45,
+        })
         .expect(401);
 
       await request(app.getHttpServer())
@@ -143,9 +145,7 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
         .send({ title: 'Updated', version: 1 })
         .expect(401);
 
-      await request(app.getHttpServer())
-        .delete('/tasks/some-id')
-        .expect(401);
+      await request(app.getHttpServer()).delete('/tasks/some-id').expect(401);
     });
   });
 

@@ -19,7 +19,9 @@ export class ScheduleTemplatesService {
     const endMinutes = endHour * 60 + endMin;
 
     if (endMinutes <= startMinutes) {
-      throw new BadRequestException('endTime must be logically after startTime');
+      throw new BadRequestException(
+        'endTime must be logically after startTime',
+      );
     }
   }
 

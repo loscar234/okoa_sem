@@ -84,8 +84,10 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
             if (where.userId && item.userId !== where.userId) continue;
             if (where.OR) {
               const matchesOr = where.OR.some((cond: any) => {
-                if (cond.updatedAt?.gt) return item.updatedAt > cond.updatedAt.gt;
-                if (cond.deletedAt?.gt) return item.deletedAt && item.deletedAt > cond.deletedAt.gt;
+                if (cond.updatedAt?.gt)
+                  return item.updatedAt > cond.updatedAt.gt;
+                if (cond.deletedAt?.gt)
+                  return item.deletedAt && item.deletedAt > cond.deletedAt.gt;
                 return false;
               });
               if (!matchesOr) continue;
@@ -99,7 +101,9 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
         update: vi.fn().mockImplementation(async ({ where, data }: any) => {
           const item = tasksStore.get(where.id);
           if (!item) throw new Error('Task not found');
-          const version = data.version?.increment ? item.version + 1 : (data.version ?? item.version);
+          const version = data.version?.increment
+            ? item.version + 1
+            : (data.version ?? item.version);
           const updated = {
             ...item,
             ...data,
@@ -114,8 +118,15 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           for (const item of tasksStore.values()) {
             if (where.id && item.id !== where.id) continue;
             if (where.userId && item.userId !== where.userId) continue;
-            const version = data.version?.increment ? item.version + 1 : (data.version ?? item.version);
-            tasksStore.set(item.id, { ...item, ...data, version, updatedAt: new Date() });
+            const version = data.version?.increment
+              ? item.version + 1
+              : (data.version ?? item.version);
+            tasksStore.set(item.id, {
+              ...item,
+              ...data,
+              version,
+              updatedAt: new Date(),
+            });
             count++;
           }
           return { count };
@@ -147,8 +158,10 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
             if (where.userId && item.userId !== where.userId) continue;
             if (where.OR) {
               const matchesOr = where.OR.some((cond: any) => {
-                if (cond.updatedAt?.gt) return item.updatedAt > cond.updatedAt.gt;
-                if (cond.deletedAt?.gt) return item.deletedAt && item.deletedAt > cond.deletedAt.gt;
+                if (cond.updatedAt?.gt)
+                  return item.updatedAt > cond.updatedAt.gt;
+                if (cond.deletedAt?.gt)
+                  return item.deletedAt && item.deletedAt > cond.deletedAt.gt;
                 return false;
               });
               if (!matchesOr) continue;
@@ -162,7 +175,9 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
         update: vi.fn().mockImplementation(async ({ where, data }: any) => {
           const item = scheduleTemplatesStore.get(where.id);
           if (!item) throw new Error('Schedule template not found');
-          const version = data.version?.increment ? item.version + 1 : (data.version ?? item.version);
+          const version = data.version?.increment
+            ? item.version + 1
+            : (data.version ?? item.version);
           const updated = {
             ...item,
             ...data,
@@ -177,8 +192,15 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           for (const item of scheduleTemplatesStore.values()) {
             if (where.id && item.id !== where.id) continue;
             if (where.userId && item.userId !== where.userId) continue;
-            const version = data.version?.increment ? item.version + 1 : (data.version ?? item.version);
-            scheduleTemplatesStore.set(item.id, { ...item, ...data, version, updatedAt: new Date() });
+            const version = data.version?.increment
+              ? item.version + 1
+              : (data.version ?? item.version);
+            scheduleTemplatesStore.set(item.id, {
+              ...item,
+              ...data,
+              version,
+              updatedAt: new Date(),
+            });
             count++;
           }
           return { count };
@@ -207,14 +229,17 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           const results: any[] = [];
           for (const item of scheduleOccurrencesStore.values()) {
             if (where.userId && item.userId !== where.userId) continue;
-            if (where.updatedAt?.gt && item.updatedAt <= where.updatedAt.gt) continue;
+            if (where.updatedAt?.gt && item.updatedAt <= where.updatedAt.gt)
+              continue;
             results.push(item);
           }
           return results;
         }),
         update: vi.fn().mockImplementation(async ({ where, data }: any) => {
           const item = scheduleOccurrencesStore.get(where.id);
-          const version = data.version?.increment ? item.version + 1 : (data.version ?? item.version);
+          const version = data.version?.increment
+            ? item.version + 1
+            : (data.version ?? item.version);
           const updated = { ...item, ...data, version, updatedAt: new Date() };
           scheduleOccurrencesStore.set(where.id, updated);
           return updated;
@@ -224,8 +249,15 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           for (const item of scheduleOccurrencesStore.values()) {
             if (where.id && item.id !== where.id) continue;
             if (where.userId && item.userId !== where.userId) continue;
-            const version = data.version?.increment ? item.version + 1 : (data.version ?? item.version);
-            scheduleOccurrencesStore.set(item.id, { ...item, ...data, version, updatedAt: new Date() });
+            const version = data.version?.increment
+              ? item.version + 1
+              : (data.version ?? item.version);
+            scheduleOccurrencesStore.set(item.id, {
+              ...item,
+              ...data,
+              version,
+              updatedAt: new Date(),
+            });
             count++;
           }
           return { count };
@@ -254,7 +286,8 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           const results: any[] = [];
           for (const item of completionRecordsStore.values()) {
             if (where.userId && item.userId !== where.userId) continue;
-            if (where.updatedAt?.gt && item.updatedAt <= where.updatedAt.gt) continue;
+            if (where.updatedAt?.gt && item.updatedAt <= where.updatedAt.gt)
+              continue;
             results.push(item);
           }
           return results;
@@ -283,7 +316,8 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           const results: any[] = [];
           for (const item of overrideRecordsStore.values()) {
             if (where.userId && item.userId !== where.userId) continue;
-            if (where.updatedAt?.gt && item.updatedAt <= where.updatedAt.gt) continue;
+            if (where.updatedAt?.gt && item.updatedAt <= where.updatedAt.gt)
+              continue;
             results.push(item);
           }
           return results;
@@ -311,7 +345,8 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
           const results: any[] = [];
           for (const item of auditLogsStore.values()) {
             if (where.userId && item.userId !== where.userId) continue;
-            if (where.createdAt?.gt && item.createdAt <= where.createdAt.gt) continue;
+            if (where.createdAt?.gt && item.createdAt <= where.createdAt.gt)
+              continue;
             results.push(item);
           }
           return results;
