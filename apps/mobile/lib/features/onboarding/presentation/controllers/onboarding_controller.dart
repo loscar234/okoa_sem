@@ -37,6 +37,15 @@ class OnboardingController extends AsyncNotifier<bool> {
       state = const AsyncData(true);
     }
   }
+
+  /// Resets onboarding status back to false.
+  Future<void> resetOnboarding() async {
+    final repository = ref.read(preferencesRepositoryProvider);
+    try {
+      await repository.setOnboardingCompleted(false);
+    } catch (_) {}
+    state = const AsyncData(false);
+  }
 }
 
 /// Provider exposing [OnboardingController] and whether onboarding has been completed.

@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -66,4 +68,28 @@ export class AuthController {
       displayName: user.displayName,
     };
   }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('sessions')
+  async getSessions(@CurrentUser() user: CurrentUserPayload) {
+    return this.authService.listSessions(user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Delete('sessions/:id')
+  async revokeSession(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+  ) {
+    return this.authService.revokeSession(user.userId, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Delete('account')
+  async deleteAccount(@CurrentUser() user: CurrentUserPayload) {
+    return this.authService.deleteAccount(user.userId);
+  }
 }
+

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -43,4 +43,31 @@ export class UsersService {
       where: { id },
     });
   }
+
+  async deleteAccount(userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+      });
+      if (!user) {
+        throw new NotFoundException('User not found.');
+      }
+
+      await tx.refreshToken.deleteMany({ where: { userId } });
+      await tx.auditLog.deleteMany({ where: { userId } });
+      await tx.overrideRecord.deleteMany({ where: { userId } });
+      await tx.completionRecord.deleteMany({ where: { userId } });
+      await tx.scheduleOccurrence.deleteMany({ where: { userId } });
+      await tx.scheduleTemplate.deleteMany({ where: { userId } });
+      await tx.task.deleteMany({ where: { userId } });
+      await tx.user.delete({ where: { id: userId } });
+
+      return {
+        success: true,
+        message:
+          'Account and all associated personal data permanently deleted.',
+      };
+    });
+  }
 }
+

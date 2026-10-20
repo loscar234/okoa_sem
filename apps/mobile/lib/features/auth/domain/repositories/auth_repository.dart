@@ -21,4 +21,7 @@ abstract class AuthRepository {
 
   /// Logs out the user and clears stored authentication credentials.
   Future<Result<void>> logout();
+
+  /// Permanently deletes the student account and cascades cloud records.
+  Future<Result<void>> deleteAccount();
 }

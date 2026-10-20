@@ -152,6 +152,39 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
     }
   }
 
+  @override
+  Future<Result<void>> deleteAccount() async {
+    try {
+      final token = await _secureStorage.read(key: accessTokenKey);
+
+      if (token != null) {
+        try {
+          await _dio.delete<dynamic>(
+            '/users/me',
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
+        } catch (e, st) {
+          AppLogger.instance.warning(
+            'Server error during deleteAccount request: $e',
+            e,
+            st,
+          );
+        }
+      }
+
+      await _secureStorage.delete(key: accessTokenKey);
+      await _secureStorage.delete(key: refreshTokenKey);
+      await _secureStorage.delete(key: userProfileKey);
+
+      return const Result.success(null);
+    } catch (e, st) {
+      AppLogger.instance.error('Error during account deletion', e, st);
+      return Result.failure(
+        PlatformFailure('Failed to delete account cleanly', e),
+      );
+    }
+  }
+
   Future<Result<UserEntity>> _saveSessionAndReturnUser(
     Map<String, dynamic> data,
   ) async {

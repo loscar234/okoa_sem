@@ -19,6 +19,7 @@ import 'features/movement/presentation/controllers/movement_tracking_controller.
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
+import 'features/settings/presentation/account_lifecycle_section.dart';
 import 'features/settings/presentation/deadline_settings_section.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
@@ -422,6 +423,8 @@ class _Phase3IntegrationScreenState
                 const AppearanceSettingsSection(),
                 const SizedBox(height: AppSpacing.md),
                 const DeadlineSettingsSection(),
+                const SizedBox(height: AppSpacing.md),
+                const AccountLifecycleSection(),
                 const SizedBox(height: AppSpacing.md),
                 const EnforcementHealthBanner(),
                 const SizedBox(height: AppSpacing.lg),

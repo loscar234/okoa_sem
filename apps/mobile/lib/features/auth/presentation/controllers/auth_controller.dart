@@ -9,6 +9,7 @@ import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/utilities/result.dart';
 import '../../data/remote_auth_repository_impl.dart';
 import '../../domain/entities/user_entity.dart';
+import '../../../onboarding/presentation/controllers/onboarding_controller.dart';
 
 /// Riverpod AsyncNotifier managing the authenticated user state and session actions.
 class AuthController extends AsyncNotifier<UserEntity?> {
@@ -120,6 +121,62 @@ class AuthController extends AsyncNotifier<UserEntity?> {
     final authRepository = ref.read(authRepositoryProvider);
     await authRepository.logout();
     state = const AsyncData(null);
+  }
+
+  /// Permanently deletes the student account from cloud, wipes all local
+  /// SQLite tables, clears secure storage & preferences, and resets state.
+  Future<Result<void>> deleteAccount() async {
+    state = const AsyncLoading();
+    final authRepository = ref.read(authRepositoryProvider);
+    final database = ref.read(appDatabaseProvider);
+    final preferences = ref.read(preferencesRepositoryProvider);
+
+    final result = await authRepository.deleteAccount();
+
+    // Wipe local preferences
+    try {
+      await preferences.clear();
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Failed to clear preferences during account deletion',
+        e,
+        st,
+      );
+    }
+
+    // Wipe all local Drift tables
+    try {
+      await database.transaction(() async {
+        await database.delete(database.localSyncQueue).go();
+        await database.delete(database.localOverrideRecords).go();
+        await database.delete(database.localCompletionRecords).go();
+        await database.delete(database.localScheduleOccurrences).go();
+        await database.delete(database.localScheduleTemplates).go();
+        await database.delete(database.localOverrides).go();
+        await database.delete(database.localTasks).go();
+        await database.delete(database.appPreferences).go();
+      });
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Failed to wipe local database during account deletion',
+        e,
+        st,
+      );
+    }
+
+    // Reset onboarding state
+    try {
+      await ref.read(onboardingControllerProvider.notifier).resetOnboarding();
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Failed to reset onboarding during account deletion',
+        e,
+        st,
+      );
+    }
+
+    state = const AsyncData(null);
+    return result;
   }
 
   /// Resets an active error state back to clean idle data.

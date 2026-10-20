@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
 import '../theme/app_shapes.dart';
 import '../theme/app_spacing.dart';
 
 /// Style variants supported by [AppButton].
-enum AppButtonVariant { primary, secondary, text }
+enum AppButtonVariant { primary, secondary, text, destructive }
 
 /// Standardized action button for OKOA SEM adhering to the "Spatial Dark" system.
 ///
@@ -48,6 +49,16 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.width,
   }) : variant = AppButtonVariant.text;
+
+  const AppButton.destructive({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.isDisabled = false,
+    this.icon,
+    this.width,
+  }) : variant = AppButtonVariant.destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +108,14 @@ class AppButton extends StatelessWidget {
         child: childWidget,
       ),
       AppButtonVariant.text => TextButton(
+        onPressed: isClickable ? onPressed : null,
+        child: childWidget,
+      ),
+      AppButtonVariant.destructive => ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.error,
+          foregroundColor: Colors.white,
+        ),
         onPressed: isClickable ? onPressed : null,
         child: childWidget,
       ),
