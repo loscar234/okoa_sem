@@ -10,14 +10,40 @@ generator client {
   provider = "prisma-client-js"
 }
 
+enum TaskType {
+  TIME
+  APPLICATION
+  MOVEMENT
+}
+
+enum OccurrenceStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  MISSED
+  CANCELLED
+}
+
+enum OverrideRecordStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
 model User {
-  id           String         @id @default(uuid())
-  email        String         @unique
-  displayName  String
-  passwordHash String
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  refreshTokens RefreshToken[]
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  displayName         String
+  passwordHash        String
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  refreshTokens       RefreshToken[]
+  tasks               Task[]
+  scheduleTemplates   ScheduleTemplate[]
+  scheduleOccurrences ScheduleOccurrence[]
+  completionRecords   CompletionRecord[]
+  overrideRecords     OverrideRecord[]
+  auditLogs           AuditLog[]
 
   @@map("users")
 }
@@ -33,4 +59,138 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+model Task {
+  id                    String              @id @default(uuid())
+  userId                String
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title                 String
+  description           String?
+  taskType              TaskType
+  targetDurationMinutes Int?
+  targetStepCount       Int?
+  allowedPackages       String[]            @default([])
+  isArchived            Boolean             @default(false)
+  version               Int                 @default(1)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  deletedAt             DateTime?
+  scheduleTemplates     ScheduleTemplate[]
+  completionRecords     CompletionRecord[]
+  overrideRecords       OverrideRecord[]
+
+  @@index([userId])
+  @@index([userId, updatedAt])
+  @@index([userId, isArchived])
+  @@map("tasks")
+}
+
+model ScheduleTemplate {
+  id             String               @id @default(uuid())
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId         String?
+  task           Task?                @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  name           String
+  startTime      String               // HH:mm format
+  endTime        String               // HH:mm format
+  daysOfWeek     Int[]                // e.g., [1, 2, 3, 4, 5] for Mon-Fri
+  recurrenceType String               @default("daily")
+  isActive       Boolean              @default(true)
+  version        Int                  @default(1)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  deletedAt      DateTime?
+  occurrences    ScheduleOccurrence[]
+
+  @@index([userId])
+  @@index([userId, updatedAt])
+  @@index([taskId])
+  @@index([userId, isActive])
+  @@map("schedule_templates")
+}
+
+model ScheduleOccurrence {
+  id                String             @id @default(uuid())
+  templateId        String
+  template          ScheduleTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledDate     String             // YYYY-MM-DD
+  status            OccurrenceStatus   @default(PENDING)
+  version           Int                @default(1)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  completionRecords CompletionRecord[]
+  overrideRecords   OverrideRecord[]
+
+  @@index([userId])
+  @@index([userId, updatedAt])
+  @@index([templateId])
+  @@index([userId, scheduledDate])
+  @@index([userId, status])
+  @@map("schedule_occurrences")
+}
+
+model CompletionRecord {
+  id           String             @id @default(uuid())
+  occurrenceId String
+  occurrence   ScheduleOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  taskId       String
+  task         Task               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  completedAt  DateTime
+  proofDetails Json               @default("{}")
+  version      Int                @default(1)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([userId, updatedAt])
+  @@index([occurrenceId])
+  @@index([taskId])
+  @@map("completion_records")
+}
+
+model OverrideRecord {
+  id           String               @id @default(uuid())
+  userId       String
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurrenceId String?
+  occurrence   ScheduleOccurrence?  @relation(fields: [occurrenceId], references: [id], onDelete: SetNull)
+  taskId       String?
+  task         Task?                @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  createdAt    DateTime             @default(now())
+  expiresAt    DateTime
+  localDayKey  String               // YYYY-MM-DD
+  status       OverrideRecordStatus @default(ACTIVE)
+  isEmergency  Boolean              @default(false)
+  reason       String
+  version      Int                  @default(1)
+  updatedAt    DateTime             @updatedAt
+
+  @@index([userId])
+  @@index([userId, updatedAt])
+  @@index([userId, localDayKey])
+  @@index([userId, status])
+  @@index([occurrenceId])
+  @@index([taskId])
+  @@map("override_records")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventCategory String
+  outcome       String
+  metadata      Json     @default("{}")
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, createdAt])
+  @@index([eventCategory])
+  @@map("audit_logs")
 }
