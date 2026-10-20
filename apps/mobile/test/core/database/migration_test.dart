@@ -136,11 +136,11 @@ void main() {
       expect(completions.length, equals(1));
       expect(completions.first.status, equals('completed'));
 
-      // Step 4: Verify PRAGMA user_version is now updated to 6
+      // Step 4: Verify PRAGMA user_version is now updated to 7
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(6));
+      expect(userVersionRow.read<int>('user_version'), equals(7));
 
       await db.close();
     });
@@ -222,11 +222,11 @@ void main() {
       expect(templates.length, equals(1));
       expect(templates.first.startTime, equals('09:00'));
 
-      // Verify PRAGMA user_version is 6
+      // Verify PRAGMA user_version is 7
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(6));
+      expect(userVersionRow.read<int>('user_version'), equals(7));
 
       await db.close();
     });
@@ -271,7 +271,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(6));
+      expect(userVersionRow.read<int>('user_version'), equals(7));
 
       await db.close();
     });
@@ -318,12 +318,12 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(6));
+      expect(userVersionRow.read<int>('user_version'), equals(7));
 
       await db.close();
     });
 
-    test('Database upgrades from v5 to v6 adding local_override_records table without data loss', () async {
+    test('Database upgrades from v5 to v7 adding local_override_records and local_sync_queue without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -388,7 +388,80 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(6));
+      expect(userVersionRow.read<int>('user_version'), equals(7));
+
+      await db.close();
+    });
+
+    test('Database upgrades from v6 to v7 adding local_sync_queue table without data loss', () async {
+      final epochSeconds =
+          TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
+
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDb) {
+            rawDb.execute(
+              'CREATE TABLE app_preferences ("key" TEXT NOT NULL PRIMARY KEY, "value" TEXT NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_tasks ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"title" TEXT NOT NULL, '
+              '"description" TEXT NOT NULL DEFAULT \'\', '
+              '"task_type" TEXT NOT NULL DEFAULT \'time\', '
+              '"restricted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"permitted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"movement_config" TEXT, '
+              '"is_archived" INTEGER NOT NULL DEFAULT 0, '
+              '"synced" INTEGER NOT NULL DEFAULT 0, '
+              '"created_at" INTEGER NOT NULL, '
+              '"updated_at" INTEGER NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_override_records ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"occurrence_id" TEXT, '
+              '"task_id" TEXT, '
+              '"created_at" INTEGER NOT NULL, '
+              '"expires_at" INTEGER NOT NULL, '
+              '"local_day_key" TEXT NOT NULL, '
+              '"status" TEXT NOT NULL DEFAULT \'active\', '
+              '"is_emergency" INTEGER NOT NULL DEFAULT 0, '
+              '"reason" TEXT NOT NULL DEFAULT \'\');',
+            );
+            rawDb.execute('PRAGMA user_version = 6;');
+            rawDb.execute(
+              'INSERT INTO local_tasks (id, title, description, task_type, restricted_apps, permitted_apps, movement_config, is_archived, synced, created_at, updated_at) '
+              "VALUES ('v6-task-1', 'Existing V6 Task', 'Upgrading to v7', 'time', '[]', '[]', NULL, 0, 1, $epochSeconds, $epochSeconds);",
+            );
+          },
+        ),
+      );
+
+      // Verify v6 task data preserved
+      final tasks = await db.select(db.localTasks).get();
+      expect(tasks.length, equals(1));
+      expect(tasks.first.id, equals('v6-task-1'));
+
+      // Verify new v7 table 'local_sync_queue' exists and accepts rows
+      await db.into(db.localSyncQueue).insert(
+            LocalSyncQueueCompanion.insert(
+              id: 'queue-item-v7',
+              entityId: 'v6-task-1',
+              entityType: 'TASK',
+              action: 'UPSERT',
+              payload: '{"title":"Updated"}',
+              createdAt: DateTime.now().toUtc(),
+            ),
+          );
+
+      final queueItems = await db.select(db.localSyncQueue).get();
+      expect(queueItems.length, equals(1));
+      expect(queueItems.first.id, equals('queue-item-v7'));
+
+      final userVersionRow =
+          await db.customSelect('PRAGMA user_version;').getSingle();
+      expect(userVersionRow.read<int>('user_version'), equals(7));
 
       await db.close();
     });

@@ -67,6 +67,15 @@ abstract class PreferencesRepository {
 
   /// Persists the timestamp when the daily plan for [targetDate] was missed.
   Future<void> setDailyPlanMissed(DateTime targetDate, DateTime missedAt);
+
+  /// Key used to store the timestamp of the last successful cloud synchronization.
+  static const String lastSyncTimestampKey = 'last_sync_timestamp';
+
+  /// Retrieves the timestamp of the last successful cloud synchronization, or null.
+  Future<DateTime?> getLastSyncTimestamp();
+
+  /// Persists the timestamp of the last successful cloud synchronization.
+  Future<void> setLastSyncTimestamp(DateTime timestamp);
 }
 
 /// Concrete implementation of [PreferencesRepository] backed by Drift's [AppPreferences] table.
@@ -190,5 +199,20 @@ class PreferencesRepositoryImpl implements PreferencesRepository {
   ) async {
     final key = PreferencesRepository.dailyPlanMissedKey(targetDate);
     await setString(key, missedAt.toUtc().toIso8601String());
+  }
+
+  @override
+  Future<DateTime?> getLastSyncTimestamp() async {
+    final value = await getString(PreferencesRepository.lastSyncTimestampKey);
+    if (value == null || value.trim().isEmpty) return null;
+    return DateTime.tryParse(value)?.toUtc();
+  }
+
+  @override
+  Future<void> setLastSyncTimestamp(DateTime timestamp) async {
+    await setString(
+      PreferencesRepository.lastSyncTimestampKey,
+      timestamp.toUtc().toIso8601String(),
+    );
   }
 }

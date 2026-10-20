@@ -45,6 +45,16 @@ final class PermissionFailure extends Failure {
   const PermissionFailure(super.message, [super.error]);
 }
 
+/// Represents authentication or authorization failures (e.g., token expired, unauthorized 401).
+final class AuthFailure extends Failure {
+  const AuthFailure(super.message, [super.error]);
+}
+
+/// Represents network connectivity, timeouts, or remote server unreachable failures.
+final class NetworkFailure extends Failure {
+  const NetworkFailure(super.message, [super.error]);
+}
+
 /// Represents unanticipated or unhandled exceptions safely caught at boundary layers.
 final class UnexpectedFailure extends Failure {
   const UnexpectedFailure([

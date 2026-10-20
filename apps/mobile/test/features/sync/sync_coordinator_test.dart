@@ -1,0 +1,277 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+import 'package:mobile/core/database/app_database.dart';
+import 'package:mobile/core/database/preferences_repository.dart';
+import 'package:mobile/core/errors/failures.dart';
+import 'package:mobile/core/utilities/result.dart';
+import 'package:mobile/features/sync/data/datasources/sync_remote_data_source.dart';
+import 'package:mobile/features/sync/data/models/sync_request_dto.dart';
+import 'package:mobile/features/sync/data/models/sync_response_dto.dart';
+import 'package:mobile/features/sync/data/services/sync_coordinator_service.dart';
+import 'package:mobile/features/sync/domain/entities/sync_mutation.dart';
+
+class MockSyncRemoteDataSource extends Mock implements SyncRemoteDataSource {}
+
+void main() {
+  setUpAll(() {
+    registerFallbackValue(const SyncRequestDto());
+  });
+
+  late AppDatabase db;
+  late PreferencesRepository prefsRepo;
+  late MockSyncRemoteDataSource mockRemoteDataSource;
+  late SyncCoordinatorService coordinator;
+  late List<Duration> recordedDelays;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    prefsRepo = PreferencesRepositoryImpl(db);
+    mockRemoteDataSource = MockSyncRemoteDataSource();
+    recordedDelays = [];
+
+    coordinator = SyncCoordinatorService(
+      database: db,
+      preferencesRepository: prefsRepo,
+      remoteDataSource: mockRemoteDataSource,
+      delayFn: (d) async => recordedDelays.add(d),
+      jitterFn: (_) => 0, // deterministic backoff for tests
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('SyncCoordinatorService Tests', () {
+    test(
+      '1. Queues mutations offline and persists them in LocalSyncQueue',
+      () async {
+        final mutationId = await coordinator.queueMutation(
+          entityId: 'task-101',
+          entityType: SyncEntityType.task,
+          action: SyncAction.upsert,
+          baseVersion: 0,
+          payload: {'title': 'Offline Study Block', 'taskType': 'TIME'},
+        );
+
+        expect(mutationId, isNotEmpty);
+
+        final pending = await coordinator.getPendingMutations();
+        expect(pending.length, 1);
+        expect(pending.first.id, mutationId);
+        expect(pending.first.entityId, 'task-101');
+        expect(pending.first.entityType, SyncEntityType.task);
+        expect(pending.first.action, SyncAction.upsert);
+        expect(pending.first.payload['title'], 'Offline Study Block');
+
+        final count = await coordinator.getPendingCount();
+        expect(count, 1);
+      },
+    );
+
+    test('2. Successful sync: sends mutations, removes applied queue items, ingests deltas, updates cursor', () async {
+      await coordinator.queueMutation(
+        entityId: 'task-201',
+        entityType: SyncEntityType.task,
+        action: SyncAction.upsert,
+        baseVersion: 0,
+        payload: {'title': 'Math Review'},
+      );
+
+      final now = DateTime.now().toUtc();
+      final responseDto = SyncResponseDto(
+        serverTimestamp: now,
+        applied: ['task-201'],
+        conflicts: [],
+        deltas: SyncDeltasDto(
+          tasks: [
+            {
+              'id': 'task-201',
+              'title': 'Math Review (Cloud Verified)',
+              'taskType': 'TIME',
+              'allowedPackages': ['com.math.app'],
+              'createdAt': now.toIso8601String(),
+              'updatedAt': now.toIso8601String(),
+            },
+          ],
+        ),
+      );
+
+      when(() => mockRemoteDataSource.sync(any()))
+          .thenAnswer((_) async => Result.success(responseDto));
+
+      final result = await coordinator.synchronize();
+
+      expect(result.isSuccess, isTrue);
+      verify(() => mockRemoteDataSource.sync(any())).called(1);
+
+      // Applied item deleted from queue
+      final remaining = await coordinator.getPendingMutations();
+      expect(remaining, isEmpty);
+
+      // Delta ingested into LocalTasks
+      final localTask = await (db.select(
+        db.localTasks,
+      )..where((t) => t.id.equals('task-201'))).getSingleOrNull();
+
+      expect(localTask, isNotNull);
+      expect(localTask!.title, 'Math Review (Cloud Verified)');
+      expect(localTask.synced, isTrue);
+
+      // Last sync timestamp updated in preferences
+      final savedCursor = await prefsRepo.getLastSyncTimestamp();
+      expect(savedCursor, isNotNull);
+      expect(savedCursor!.isAtSameMomentAs(now), isTrue);
+    });
+
+    test(
+      '3. Transient network failure triggers bounded exponential backoff',
+      () async {
+        when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+          (_) async =>
+              const Result.failure(NetworkFailure('Connection timed out')),
+        );
+
+        final result = await coordinator.synchronize(maxRetries: 3);
+
+        expect(result.isFailure, isTrue);
+        // 1 initial + 3 retries = 4 attempts
+        verify(() => mockRemoteDataSource.sync(any())).called(4);
+
+        // Backoff delays: 500ms * 2^(attempt-1): 500ms, 1000ms, 2000ms
+        expect(recordedDelays.length, 3);
+        expect(recordedDelays[0].inMilliseconds, 500);
+        expect(recordedDelays[1].inMilliseconds, 1000);
+        expect(recordedDelays[2].inMilliseconds, 2000);
+      },
+    );
+
+    test(
+      '4. Permanent 401 Unauthorized terminates immediately with zero retries',
+      () async {
+        when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+          (_) async =>
+              const Result.failure(AuthFailure('Invalid or expired JWT token')),
+        );
+
+        final result = await coordinator.synchronize(maxRetries: 3);
+
+        expect(result.isFailure, isTrue);
+        expect((result as FailureResult).failure, isA<AuthFailure>());
+
+        // Called only once, no retries
+        verify(() => mockRemoteDataSource.sync(any())).called(1);
+        expect(recordedDelays, isEmpty);
+      },
+    );
+
+    test(
+      '5. Pending mutations persist across simulated app restarts in SQLite',
+      () async {
+        await coordinator.queueMutation(
+          entityId: 'task-restart-1',
+          entityType: SyncEntityType.task,
+          action: SyncAction.upsert,
+          baseVersion: 1,
+          payload: {'title': 'Survives Restart'},
+        );
+
+        // Simulate app restart by creating a new coordinator on same database
+        final restartedCoordinator = SyncCoordinatorService(
+          database: db,
+          preferencesRepository: prefsRepo,
+          remoteDataSource: mockRemoteDataSource,
+        );
+
+        final restoredMutations = await restartedCoordinator
+            .getPendingMutations();
+        expect(restoredMutations.length, 1);
+        expect(restoredMutations.first.entityId, 'task-restart-1');
+        expect(restoredMutations.first.payload['title'], 'Survives Restart');
+      },
+    );
+
+    test('6. Ingests nested deltas (task -> template -> occurrence -> completion -> override)', () async {
+      final now = DateTime.now().toUtc();
+      final responseDto = SyncResponseDto(
+        serverTimestamp: now,
+        applied: [],
+        conflicts: [],
+        deltas: SyncDeltasDto(
+          tasks: [
+            {
+              'id': 'task-full',
+              'title': 'Full Cycle Task',
+              'createdAt': now.toIso8601String(),
+              'updatedAt': now.toIso8601String(),
+            },
+          ],
+          scheduleTemplates: [
+            {
+              'id': 'tmpl-1',
+              'taskId': 'task-full',
+              'startTime': '09:00',
+              'endTime': '10:00',
+              'daysOfWeek': [1, 2, 3],
+              'timezone': 'UTC',
+            },
+          ],
+          scheduleOccurrences: [
+            {
+              'id': 'occ-1',
+              'templateId': 'tmpl-1',
+              'scheduledDate': now.toIso8601String(),
+              'status': 'COMPLETED',
+            },
+          ],
+          completionRecords: [
+            {
+              'id': 'comp-1',
+              'occurrenceId': 'occ-1',
+              'completedAt': now.toIso8601String(),
+            },
+          ],
+          overrideRecords: [
+            {
+              'id': 'over-1',
+              'occurrenceId': 'occ-1',
+              'taskId': 'task-full',
+              'status': 'ACTIVE',
+              'isEmergency': true,
+              'reason': 'Emergency override test',
+              'createdAt': now.toIso8601String(),
+              'expiresAt': now
+                  .add(const Duration(minutes: 15))
+                  .toIso8601String(),
+            },
+          ],
+        ),
+      );
+
+      when(() => mockRemoteDataSource.sync(any()))
+          .thenAnswer((_) async => Result.success(responseDto));
+
+      final result = await coordinator.synchronize();
+      expect(result.isSuccess, isTrue);
+
+      final occ = await (db.select(
+        db.localScheduleOccurrences,
+      )..where((t) => t.id.equals('occ-1'))).getSingleOrNull();
+      expect(occ, isNotNull);
+      expect(occ!.status, 'completed');
+
+      final comp = await (db.select(
+        db.localCompletionRecords,
+      )..where((t) => t.id.equals('comp-1'))).getSingleOrNull();
+      expect(comp, isNotNull);
+
+      final over = await (db.select(
+        db.localOverrideRecords,
+      )..where((t) => t.id.equals('over-1'))).getSingleOrNull();
+      expect(over, isNotNull);
+      expect(over!.isEmergency, isTrue);
+    });
+  });
+}

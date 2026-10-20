@@ -106,6 +106,20 @@ class LocalOverrideRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Tracks mutations queued for synchronization with the cloud backend.
+class LocalSyncQueue extends Table {
+  TextColumn get id => text()(); // UUID PK
+  TextColumn get entityId => text()();
+  TextColumn get entityType => text()();
+  TextColumn get action => text()(); // 'UPSERT' or 'DELETE'
+  IntColumn get baseVersion => integer().withDefault(const Constant(0))();
+  TextColumn get payload => text()(); // JSON payload
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
@@ -123,13 +137,14 @@ LazyDatabase _openConnection() {
     LocalScheduleOccurrences,
     LocalCompletionRecords,
     LocalOverrideRecords,
+    LocalSyncQueue,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -155,6 +170,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) {
         await m.createTable(localOverrideRecords);
+      }
+      if (from < 7) {
+        await m.createTable(localSyncQueue);
       }
     },
     beforeOpen: (OpeningDetails details) async {
