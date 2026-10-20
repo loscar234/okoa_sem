@@ -227,5 +227,73 @@ void main() {
       expect(container.read(authControllerProvider).value, isNull);
       verify(() => mockAuthRepository.logout()).called(1);
     });
+
+    test('login catches unexpected exception, sets AsyncError, and returns Failure', () async {
+      when(() => mockAuthRepository.getCurrentUser())
+          .thenAnswer((_) async => const Result.success(null));
+      when(
+        () => mockAuthRepository.login(
+          email: 'student@university.edu',
+          password: 'Password123',
+        ),
+      ).thenThrow(Exception('Simulated crash / OEM keystore failure'));
+
+      container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockAuthRepository),
+        ],
+      );
+
+      final notifier = container.read(authControllerProvider.notifier);
+      await container.read(authControllerProvider.future);
+
+      final result = await notifier.login(
+        email: 'student@university.edu',
+        password: 'Password123',
+      );
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull, isA<PlatformFailure>());
+      expect(
+        result.failureOrNull!.message,
+        contains('unexpected error occurred'),
+      );
+      expect(container.read(authControllerProvider).hasError, isTrue);
+    });
+
+    test('register catches unexpected exception, sets AsyncError, and returns Failure', () async {
+      when(() => mockAuthRepository.getCurrentUser())
+          .thenAnswer((_) async => const Result.success(null));
+      when(
+        () => mockAuthRepository.register(
+          email: 'student@university.edu',
+          password: 'Password123',
+          displayName: 'Alex Morgan',
+        ),
+      ).thenThrow(Exception('Simulated registration network exception'));
+
+      container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockAuthRepository),
+        ],
+      );
+
+      final notifier = container.read(authControllerProvider.notifier);
+      await container.read(authControllerProvider.future);
+
+      final result = await notifier.register(
+        email: 'student@university.edu',
+        password: 'Password123',
+        displayName: 'Alex Morgan',
+      );
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull, isA<PlatformFailure>());
+      expect(
+        result.failureOrNull!.message,
+        contains('unexpected error occurred'),
+      );
+      expect(container.read(authControllerProvider).hasError, isTrue);
+    });
   });
 }

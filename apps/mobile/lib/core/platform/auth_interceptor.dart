@@ -44,7 +44,11 @@ class AuthInterceptor extends QueuedInterceptor {
                },
              ),
            ),
-       secureStorage = secureStorage ?? const FlutterSecureStorage();
+       secureStorage =
+           secureStorage ??
+           const FlutterSecureStorage(
+             aOptions: AndroidOptions(resetOnError: true),
+           );
 
   @override
   Future<void> onRequest(

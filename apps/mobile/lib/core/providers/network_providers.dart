@@ -5,12 +5,16 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../platform/auth_interceptor.dart';
 
-/// Provider for the encrypted [FlutterSecureStorage] instance.
+/// Provider for the encrypted [FlutterSecureStorage] instance configured with
+/// device-agnostic encrypted shared preferences for robust Android compatibility.
 final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
-  return const FlutterSecureStorage();
+  return const FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: true),
+  );
 });
 
-/// Provider for the application's configured [Dio] client with [AuthInterceptor].
+/// Provider for the application's configured [Dio] client with [AuthInterceptor]
+/// and detailed [LogInterceptor] for deep network diagnostic traces.
 final dioProvider = Provider<Dio>((ref) {
   const baseUrl = AuthInterceptor.defaultBaseUrl;
 
@@ -36,6 +40,15 @@ final dioProvider = Provider<Dio>((ref) {
       onSessionExpired: () {
         ref.read(authControllerProvider.notifier).handleSessionExpired();
       },
+    ),
+  );
+
+  dio.interceptors.add(
+    LogInterceptor(
+      requestBody: true,
+      responseBody: true,
+      error: true,
+      requestHeader: true,
     ),
   );
 

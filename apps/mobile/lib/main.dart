@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,6 +39,74 @@ import 'shared/widgets/status_indicator.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Intercept framework-level widget and layout exceptions
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('=== [FLUTTER FRAMEWORK ERROR] ===');
+    debugPrint(details.exceptionAsString());
+    if (details.stack != null) {
+      debugPrint('Stack trace:\n${details.stack}');
+    }
+    AppLogger.instance.error(
+      'Flutter framework error: ${details.exception}',
+      details.exception,
+      details.stack,
+    );
+  };
+
+  // Intercept asynchronous platform errors globally to prevent engine teardown / black screen
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('=== [UNHANDLED ASYNC/PLATFORM ERROR] ===');
+    debugPrint('Error: $error');
+    debugPrint('Stack trace:\n$stack');
+    AppLogger.instance.error('Unhandled async error: $error', error, stack);
+    return true; // Prevents process crash
+  };
+
+  // Replace default red/black crash screen with a styled safe fallback widget
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    debugPrint('=== [WIDGET BUILD ERROR] ===');
+    debugPrint(details.exceptionAsString());
+    if (details.stack != null) {
+      debugPrint('Stack trace:\n${details.stack}');
+    }
+    return Material(
+      color: AppColors.background,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: AppColors.error, size: 48),
+              const SizedBox(height: AppSpacing.sm),
+              const Text(
+                'Something went wrong',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                details.exception.toString(),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+
   AppLogger.instance.info('Starting OKOA SEM application...');
 
   runApp(const ProviderScope(child: OkoaSemApp()));

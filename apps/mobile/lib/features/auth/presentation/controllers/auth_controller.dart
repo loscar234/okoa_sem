@@ -67,19 +67,34 @@ class AuthController extends AsyncNotifier<UserEntity?> {
 
     state = const AsyncLoading();
 
-    final authRepository = ref.read(authRepositoryProvider);
-    final result = await authRepository.login(email: email, password: password);
+    try {
+      final authRepository = ref.read(authRepositoryProvider);
+      final result = await authRepository.login(
+        email: email,
+        password: password,
+      );
 
-    return result.when(
-      onSuccess: (user) {
-        state = AsyncData(user);
-        return Result.success(user);
-      },
-      onFailure: (failure) {
-        state = AsyncError(failure.message, StackTrace.current);
-        return Result.failure(failure);
-      },
-    );
+      switch (result) {
+        case Success(:final value):
+          state = AsyncData(value);
+          return Result.success(value);
+        case FailureResult(:final failure):
+          state = AsyncError(failure.message, StackTrace.current);
+          return Result.failure(failure);
+      }
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Unexpected exception during login in AuthController',
+        e,
+        st,
+      );
+      final failure = PlatformFailure(
+        'An unexpected error occurred during login. Please try again.',
+        e,
+      );
+      state = AsyncError(failure.message, st);
+      return Result.failure(failure);
+    }
   }
 
   /// Registers a new student user and establishes an authenticated session.
@@ -96,31 +111,48 @@ class AuthController extends AsyncNotifier<UserEntity?> {
 
     state = const AsyncLoading();
 
-    final authRepository = ref.read(authRepositoryProvider);
-    final result = await authRepository.register(
-      email: email,
-      password: password,
-      displayName: displayName,
-    );
+    try {
+      final authRepository = ref.read(authRepositoryProvider);
+      final result = await authRepository.register(
+        email: email,
+        password: password,
+        displayName: displayName,
+      );
 
-    return result.when(
-      onSuccess: (user) {
-        state = AsyncData(user);
-        return Result.success(user);
-      },
-      onFailure: (failure) {
-        state = AsyncError(failure.message, StackTrace.current);
-        return Result.failure(failure);
-      },
-    );
+      switch (result) {
+        case Success(:final value):
+          state = AsyncData(value);
+          return Result.success(value);
+        case FailureResult(:final failure):
+          state = AsyncError(failure.message, StackTrace.current);
+          return Result.failure(failure);
+      }
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Unexpected exception during registration in AuthController',
+        e,
+        st,
+      );
+      final failure = PlatformFailure(
+        'An unexpected error occurred during registration. Please try again.',
+        e,
+      );
+      state = AsyncError(failure.message, st);
+      return Result.failure(failure);
+    }
   }
 
   /// Clears stored credentials and resets user state to unauthenticated (`null`).
   Future<void> logout() async {
     state = const AsyncLoading();
-    final authRepository = ref.read(authRepositoryProvider);
-    await authRepository.logout();
-    state = const AsyncData(null);
+    try {
+      final authRepository = ref.read(authRepositoryProvider);
+      await authRepository.logout();
+    } catch (e, st) {
+      AppLogger.instance.error('Unexpected error during logout', e, st);
+    } finally {
+      state = const AsyncData(null);
+    }
   }
 
   /// Permanently deletes the student account from cloud, wipes all local

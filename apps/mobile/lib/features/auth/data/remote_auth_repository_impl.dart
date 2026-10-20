@@ -37,7 +37,11 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
                },
              ),
            ),
-       _secureStorage = secureStorage ?? const FlutterSecureStorage();
+       _secureStorage =
+           secureStorage ??
+           const FlutterSecureStorage(
+             aOptions: AndroidOptions(resetOnError: true),
+           );
 
   @override
   Future<Result<UserEntity>> login({
