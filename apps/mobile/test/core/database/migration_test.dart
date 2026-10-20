@@ -444,7 +444,9 @@ void main() {
       expect(tasks.first.id, equals('v6-task-1'));
 
       // Verify new v7 table 'local_sync_queue' exists and accepts rows
-      await db.into(db.localSyncQueue).insert(
+      await db
+          .into(db.localSyncQueue)
+          .insert(
             LocalSyncQueueCompanion.insert(
               id: 'queue-item-v7',
               entityId: 'v6-task-1',
@@ -459,8 +461,9 @@ void main() {
       expect(queueItems.length, equals(1));
       expect(queueItems.first.id, equals('queue-item-v7'));
 
-      final userVersionRow =
-          await db.customSelect('PRAGMA user_version;').getSingle();
+      final userVersionRow = await db
+          .customSelect('PRAGMA user_version;')
+          .getSingle();
       expect(userVersionRow.read<int>('user_version'), equals(7));
 
       await db.close();
