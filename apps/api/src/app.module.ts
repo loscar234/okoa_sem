@@ -1,9 +1,11 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { LoggerMiddleware } from './common/middleware/logger.middleware.js';
+import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SchedulesModule } from './schedules/schedules.module.js';
 import { SyncModule } from './sync/sync.module.js';
@@ -24,6 +26,7 @@ import { UsersModule } from './users/users.module.js';
     TasksModule,
     SchedulesModule,
     SyncModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [
@@ -34,4 +37,8 @@ import { UsersModule } from './users/users.module.js';
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(LoggerMiddleware).forRoutes('*');
+  }
+}

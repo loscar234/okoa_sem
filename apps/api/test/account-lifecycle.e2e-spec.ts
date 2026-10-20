@@ -1,5 +1,4 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -9,7 +8,6 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 
 describe('Account Lifecycle & Session Revocation E2E Tests', () => {
   let app: INestApplication<App>;
-  let jwtService: JwtService;
   let mockPrisma: any;
 
   let usersStore: Map<string, any>;
@@ -167,8 +165,6 @@ describe('Account Lifecycle & Session Revocation E2E Tests', () => {
       }),
     );
     await app.init();
-
-    jwtService = moduleFixture.get<JwtService>(JwtService);
   });
 
   afterEach(async () => {

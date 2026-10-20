@@ -5,23 +5,48 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+import { AuthModule } from './auth/auth.module.js';
+import { LoggerMiddleware } from './common/middleware/logger.middleware.js';
+import { HealthModule } from './health/health.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+import { SchedulesModule } from './schedules/schedules.module.js';
+import { SyncModule } from './sync/sync.module.js';
+import { TasksModule } from './tasks/tasks.module.js';
+import { UsersModule } from './users/users.module.js';
 let AppModule = class AppModule {
+    configure(consumer) {
+        consumer.apply(LoggerMiddleware).forRoutes('*');
+    }
 };
 AppModule = __decorate([
     Module({
         imports: [
-            ObserveModule.forRoot({
-                appKey: 'YOUR_APP_KEY',
-                appSecret: 'YOUR_APP_SECRET',
-                serviceId: 'api-temp',
-            }),
+            ThrottlerModule.forRoot([
+                {
+                    ttl: 60000,
+                    limit: 100,
+                },
+            ]),
+            PrismaModule,
+            UsersModule,
+            AuthModule,
+            TasksModule,
+            SchedulesModule,
+            SyncModule,
+            HealthModule,
         ],
         controllers: [AppController],
-        providers: [AppService],
+        providers: [
+            AppService,
+            {
+                provide: APP_GUARD,
+                useClass: ThrottlerGuard,
+            },
+        ],
     })
 ], AppModule);
 export { AppModule };
