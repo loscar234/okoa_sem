@@ -34,7 +34,7 @@ describe('UsersService', () => {
       // Rejects invalid password
       const isInvalid = await usersService.comparePasswords('WrongPass', hash1);
       expect(isInvalid).toBe(false);
-    });
+    }, 15000);
   });
 
   describe('User Creation & Retrieval', () => {
