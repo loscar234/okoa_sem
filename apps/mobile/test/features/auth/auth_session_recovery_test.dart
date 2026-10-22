@@ -9,6 +9,7 @@ import 'package:mobile/core/utilities/result.dart';
 import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
 import 'package:mobile/main.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -73,7 +74,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Sign In to OKOA SEM'), findsNothing);
-      expect(find.text('OKOA SEM — Phase 3 Foundation'), findsNothing);
+      expect(find.byType(HomeScreen), findsNothing);
 
       // Resolve with null (no user logged in)
       completer.complete(const Result.success(null));
@@ -84,19 +85,19 @@ void main() {
       expect(find.text('Sign In to OKOA SEM'), findsOneWidget);
     });
 
-    testWidgets(
-      'routes to Phase3IntegrationScreen when active session is recovered',
-      (tester) async {
-        when(() => mockAuthRepository.getCurrentUser())
-            .thenAnswer((_) async => const Result.success(testUser));
+    testWidgets('routes to HomeScreen when active session is recovered', (
+      tester,
+    ) async {
+      when(() => mockAuthRepository.getCurrentUser())
+          .thenAnswer((_) async => const Result.success(testUser));
 
-        await tester.pumpWidget(buildApp());
-        await tester.pumpAndSettle();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
 
-        expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
-        expect(find.text('Sign In to OKOA SEM'), findsNothing);
-      },
-    );
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text('OKOA SEM'), findsOneWidget);
+      expect(find.text('Sign In to OKOA SEM'), findsNothing);
+    });
 
     testWidgets('routes to LoginScreen when session is null or expired', (
       tester,
@@ -110,7 +111,7 @@ void main() {
       expect(find.text('Sign In to OKOA SEM'), findsOneWidget);
       expect(find.byKey(const Key('login_email_input')), findsOneWidget);
       expect(find.byKey(const Key('login_password_input')), findsOneWidget);
-      expect(find.text('OKOA SEM — Phase 3 Foundation'), findsNothing);
+      expect(find.byType(HomeScreen), findsNothing);
     });
   });
 }

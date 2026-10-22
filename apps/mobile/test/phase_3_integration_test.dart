@@ -13,6 +13,8 @@ import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/tasks/data/repositories/local_task_repository_impl.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
 import 'package:mobile/main.dart';
 
 import 'package:mobile/core/utilities/result.dart';
@@ -184,6 +186,10 @@ void main() {
         );
 
         // Initial loading pump
+        await tester.pumpAndSettle();
+
+        // Navigate to diagnostics to verify Phase 3 Integration Foundation
+        GoRouter.of(tester.element(find.byType(HomeScreen))).go('/diagnostics');
         await tester.pumpAndSettle();
 
         // 1. Verify app title and empty state text

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
+import '../../features/dashboard/presentation/screens/home_screen.dart';
+import '../../features/enforcement/presentation/screens/focus_dashboard_screen.dart';
 import '../../features/enforcement/presentation/screens/restriction_screen.dart';
 import '../../features/movement/presentation/screens/movement_progress_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
@@ -15,9 +17,11 @@ import '../../features/schedules/presentation/screens/agenda_screen.dart';
 import '../../features/schedules/presentation/screens/one_time_schedule_screen.dart';
 import '../../features/schedules/presentation/screens/recurring_schedule_screen.dart';
 import '../../features/schedules/presentation/screens/schedule_detail_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tasks/presentation/screens/task_form_screen.dart';
 import '../../features/tasks/presentation/screens/task_list_screen.dart';
 import '../../main.dart';
+import '../../shared/widgets/app_shell_scaffold.dart';
 
 /// Listenable that triggers GoRouter redirect re-evaluation whenever
 /// either the onboarding or authentication state changes in Riverpod.
@@ -40,10 +44,63 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: notifier,
     routes: [
       GoRoute(path: '/', redirect: (context, state) => '/home'),
+
+      // 5-Tab Primary Shell Navigation
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AppShellScaffold(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/tasks',
+                builder: (context, state) => const TaskListScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/agenda',
+                builder: (context, state) => const AgendaScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/focus',
+                builder: (context, state) => const FocusDashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (context, state) => const SettingsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      // Developer & Diagnostic Integration Screen
       GoRoute(
-        path: '/home',
+        path: '/diagnostics',
         builder: (context, state) => const Phase3IntegrationScreen(),
       ),
+
+      // Onboarding & Authentication
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
@@ -57,10 +114,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/permissions',
         builder: (context, state) => const PermissionEducationScreen(),
       ),
-      GoRoute(
-        path: '/tasks',
-        builder: (context, state) => const TaskListScreen(),
-      ),
+
+      // Sub-routes & Workflow Screens
       GoRoute(
         path: '/tasks/new',
         builder: (context, state) => const TaskFormScreen(),
@@ -81,10 +136,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => RecurringScheduleScreen(
           preselectedTaskId: state.uri.queryParameters['taskId'],
         ),
-      ),
-      GoRoute(
-        path: '/agenda',
-        builder: (context, state) => const AgendaScreen(),
       ),
       GoRoute(
         path: '/planning',

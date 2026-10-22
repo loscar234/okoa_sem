@@ -18,6 +18,8 @@ import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
 import 'package:mobile/main.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -151,8 +153,9 @@ void main() {
 
       expect(find.byType(OnboardingScreen), findsNothing);
       expect(find.byType(LoginScreen), findsNothing);
-      expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
-      expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text('OKOA SEM'), findsOneWidget);
+      expect(find.byKey(const Key('bottom_nav_bar')), findsOneWidget);
     });
 
     testWidgets(
@@ -182,8 +185,9 @@ void main() {
 
         // Must still route to Home because local cache survived
         expect(find.byType(LoginScreen), findsNothing);
-        expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
-        expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text('OKOA SEM'), findsOneWidget);
+        expect(find.byKey(const Key('bottom_nav_bar')), findsOneWidget);
       },
     );
 
@@ -199,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Initially at Home
-      expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
 
       // Tap logout button
       final logoutBtn = find.byKey(const Key('home_logout_button'));
@@ -208,9 +212,30 @@ void main() {
       await tester.pumpAndSettle();
 
       // Guard redirects to LoginScreen
-      expect(find.byType(Phase3IntegrationScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsNothing);
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.text('Sign In to OKOA SEM'), findsOneWidget);
+    });
+
+    testWidgets('g) navigating to /diagnostics opens Phase3IntegrationScreen', (
+      tester,
+    ) async {
+      when(() => mockPreferencesRepository.hasCompletedOnboarding())
+          .thenAnswer((_) async => true);
+      when(() => mockAuthRepository.getCurrentUser())
+          .thenAnswer((_) async => const Result.success(testUser));
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeScreen), findsOneWidget);
+
+      final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+      router.go('/diagnostics');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Phase3IntegrationScreen), findsOneWidget);
+      expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
     });
   });
 }

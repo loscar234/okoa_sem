@@ -11,6 +11,7 @@ import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/core/utilities/result.dart';
 import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
 import 'package:mobile/main.dart';
 import 'package:mobile/features/planning/domain/entities/planning_deadline_config.dart';
 import 'package:mobile/shared/theme/app_colors.dart';
@@ -270,7 +271,7 @@ void main() {
         expect(scaffold.backgroundColor, equals(AppColors.background));
 
         // Verify that no UI content or default pink buttons flash prematurely
-        expect(find.text('OKOA SEM — Phase 3 Foundation'), findsNothing);
+        expect(find.byType(HomeScreen), findsNothing);
 
         // Resolve the async preference fetch with Electric Cyan
         completer.complete('#00E5FF');
@@ -278,7 +279,8 @@ void main() {
 
         // Verify that the app transitions smoothly to the loaded screen
         expect(canvasFinder, findsNothing);
-        expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text('OKOA SEM'), findsOneWidget);
       },
     );
   });

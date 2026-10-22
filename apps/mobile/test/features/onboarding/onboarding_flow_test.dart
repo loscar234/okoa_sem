@@ -8,6 +8,7 @@ import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
 import 'package:mobile/main.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -181,7 +182,7 @@ void main() {
     );
 
     testWidgets(
-      'returning authenticated user bypasses OnboardingScreen to Phase3IntegrationScreen',
+      'returning authenticated user bypasses OnboardingScreen to HomeScreen',
       (tester) async {
         when(() => mockPreferencesRepository.hasCompletedOnboarding())
             .thenAnswer((_) async => true);
@@ -192,7 +193,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(OnboardingScreen), findsNothing);
-        expect(find.text('OKOA SEM — Phase 3 Foundation'), findsOneWidget);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text('OKOA SEM'), findsOneWidget);
         expect(find.text('Sign In to OKOA SEM'), findsNothing);
       },
     );
