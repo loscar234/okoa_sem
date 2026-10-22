@@ -81,7 +81,10 @@ class OverrideUiController extends AsyncNotifier<OverrideUiState> {
     final now = timeService.now();
     final dayKey = OverridePolicyEngine.formatCalendarDayKey(now);
 
-    final records = await overrideRepository.getOverridesForDay(dayKey);
+    final records = await overrideRepository.getOverridesForDay(
+      dayKey,
+      currentTime: now,
+    );
     final ordinaryUsed = records.where((r) => !r.isEmergency).length;
     final remaining = OverridePolicyEngine.calculateRemainingAllowance(
       ordinaryUsed,
@@ -152,7 +155,10 @@ class OverrideUiController extends AsyncNotifier<OverrideUiState> {
     if (state.value != null) {
       remainingAllowance = state.value!.remainingDailyAllowance;
     } else {
-      final records = await overrideRepository.getOverridesForDay(dayKey);
+      final records = await overrideRepository.getOverridesForDay(
+        dayKey,
+        currentTime: now,
+      );
       final ordinaryUsed = records.where((r) => !r.isEmergency).length;
       remainingAllowance = OverridePolicyEngine.calculateRemainingAllowance(
         ordinaryUsed,

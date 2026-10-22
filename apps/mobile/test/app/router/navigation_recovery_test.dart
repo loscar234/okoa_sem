@@ -17,6 +17,7 @@ import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
@@ -29,6 +30,8 @@ class MockAuthRepository extends Mock implements AuthRepository {}
 
 class MockTaskRepository extends Mock implements TaskRepository {}
 
+class MockScheduleRepository extends Mock implements ScheduleRepository {}
+
 class MockFlutterSecureStorage extends Mock implements FlutterSecureStorage {}
 
 class MockPlatformCapabilityService extends Mock
@@ -40,6 +43,7 @@ void main() {
   late MockPreferencesRepository mockPreferencesRepository;
   late MockAuthRepository mockAuthRepository;
   late MockTaskRepository mockTaskRepository;
+  late MockScheduleRepository mockScheduleRepository;
   late MockFlutterSecureStorage mockSecureStorage;
   late MockPlatformCapabilityService mockPlatformService;
 
@@ -53,6 +57,7 @@ void main() {
     mockPreferencesRepository = MockPreferencesRepository();
     mockAuthRepository = MockAuthRepository();
     mockTaskRepository = MockTaskRepository();
+    mockScheduleRepository = MockScheduleRepository();
     mockSecureStorage = MockFlutterSecureStorage();
     mockPlatformService = MockPlatformCapabilityService();
 
@@ -60,7 +65,17 @@ void main() {
         .thenAnswer((_) async => null);
     when(() => mockPreferencesRepository.setOnboardingCompleted(any()))
         .thenAnswer((_) async {});
+    when(() => mockPreferencesRepository.getDailyPlanningDeadline())
+        .thenAnswer((_) async => null);
+    when(() => mockPreferencesRepository.getDailyPlanCompletion(any()))
+        .thenAnswer((_) async => null);
+    when(() => mockPreferencesRepository.getDailyPlanMissedAt(any()))
+        .thenAnswer((_) async => null);
     when(() => mockTaskRepository.getAllTasks()).thenAnswer((_) async => []);
+    when(() => mockScheduleRepository.getOccurrencesForDateRange(any(), any()))
+        .thenAnswer((_) async => []);
+    when(() => mockScheduleRepository.getValidDailyPlan(any()))
+        .thenAnswer((_) async => []);
     when(() => mockPlatformService.checkCapabilityAvailability(any()))
         .thenAnswer((_) async => CapabilityStatus.supported);
     when(() => mockPlatformService.requestCapabilityEnvironment(any()))
@@ -79,6 +94,7 @@ void main() {
         ),
         authRepositoryProvider.overrideWithValue(mockAuthRepository),
         taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+        scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
         secureStorageProvider.overrideWithValue(mockSecureStorage),
         platformCapabilityServiceProvider.overrideWithValue(
           mockPlatformService,
