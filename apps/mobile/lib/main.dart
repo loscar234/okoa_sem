@@ -241,6 +241,14 @@ class _Phase3IntegrationScreenState
   }
 
   void _triggerSimulatedFailure() {
+    final isDev = ref.read(isDevelopmentModeProvider);
+    if (!isDev) {
+      AppLogger.instance.warning(
+        'Simulated failure trigger blocked: developer testing tools are disabled in production builds.',
+      );
+      return;
+    }
+
     try {
       // Deliberately simulate an unexpected failure to test error boundary & logging
       const failure = DatabaseFailure(
@@ -249,7 +257,7 @@ class _Phase3IntegrationScreenState
       );
 
       AppLogger.instance.warning(
-        'Simulated error triggered by user: ${failure.message}',
+        'Simulated error triggered by developer: ${failure.message}',
         failure.error,
       );
 
@@ -348,6 +356,7 @@ class _Phase3IntegrationScreenState
   Widget build(BuildContext context) {
     ref.watch(enforcementControllerProvider);
     ref.watch(enforcementHealthControllerProvider);
+    final isDev = ref.watch(isDevelopmentModeProvider);
     final taskListAsync = ref.watch(taskListControllerProvider);
 
     return Scaffold(
@@ -433,19 +442,21 @@ class _Phase3IntegrationScreenState
                               label: 'Check Platform',
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: AppButton.secondary(
-                              key: const Key('trigger_failure_button'),
-                              onPressed: _triggerSimulatedFailure,
-                              icon: const Icon(
-                                Icons.bug_report,
-                                size: 18,
-                                color: AppColors.error,
+                          if (isDev) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: AppButton.secondary(
+                                key: const Key('trigger_failure_button'),
+                                onPressed: _triggerSimulatedFailure,
+                                icon: const Icon(
+                                  Icons.bug_report,
+                                  size: 18,
+                                  color: AppColors.error,
+                                ),
+                                label: 'Simulate Error (Dev Test)',
                               ),
-                              label: 'Simulate Error',
                             ),
-                          ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -592,12 +603,14 @@ class _Phase3IntegrationScreenState
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        key: const Key('add_task_fab'),
-        tooltip: 'Add Task',
-        onPressed: _showAddTaskDialog,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: isDev
+          ? FloatingActionButton(
+              key: const Key('add_task_fab'),
+              tooltip: 'Add Task',
+              onPressed: _showAddTaskDialog,
+              child: const Icon(Icons.add),
+            )
+          : null,
     );
   }
 }

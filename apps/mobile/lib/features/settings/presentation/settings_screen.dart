@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/providers/platform_providers.dart';
 import '../../../../shared/layout/responsive_layout.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
@@ -23,6 +24,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeAsync = ref.watch(themeControllerProvider);
     final accentColor = themeAsync.value ?? AppColors.accent;
+    final isDeveloperModeActive = ref.watch(developerModeActiveProvider);
 
     return Scaffold(
       key: const Key('settings_screen'),
@@ -49,8 +51,10 @@ class SettingsScreen extends ConsumerWidget {
                 const _ProtectionPermissionsSection(),
                 const SizedBox(height: AppSpacing.xl),
                 const AccountLifecycleSection(),
-                const SizedBox(height: AppSpacing.xl),
-                const _DeveloperDiagnosticsSection(),
+                if (isDeveloperModeActive) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  const _DeveloperDiagnosticsSection(),
+                ],
                 const SizedBox(height: AppSpacing.xl),
                 const _AboutSection(),
               ],
@@ -163,44 +167,83 @@ class _DeveloperDiagnosticsSection extends StatelessWidget {
   }
 }
 
-class _AboutSection extends StatelessWidget {
+class _AboutSection extends ConsumerStatefulWidget {
   const _AboutSection();
 
   @override
+  ConsumerState<_AboutSection> createState() => _AboutSectionState();
+}
+
+class _AboutSectionState extends ConsumerState<_AboutSection> {
+  int _tapCount = 0;
+
+  void _handleVersionTap() {
+    final isActive = ref.read(developerModeActiveProvider);
+    if (isActive) {
+      // Already active in dev or revealed: direct route to diagnostics for developer convenience
+      context.push('/diagnostics');
+      return;
+    }
+
+    _tapCount++;
+    if (_tapCount >= 7) {
+      _tapCount = 0;
+      ref.read(developerModeActiveProvider.notifier).activate();
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            key: Key('developer_mode_activated_snackbar'),
+            content: Text('Developer options enabled'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const AppCard(
-      key: Key('about_settings_card'),
+    return AppCard(
+      key: const Key('about_settings_card'),
       padding: AppSpacing.paddingMd,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeading(
+          const SectionHeading(
             title: 'About OKOA SEM',
             description: 'Academic focus & distraction protection system',
           ),
-          SizedBox(height: AppSpacing.md),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Version',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 14,
+          const SizedBox(height: AppSpacing.md),
+          InkWell(
+            key: const Key('about_version_row'),
+            onTap: _handleVersionTap,
+            borderRadius: BorderRadius.circular(AppSpacing.sm),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Version',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
                   ),
-                ),
+                  Text(
+                    '1.0.0 (1)',
+                    key: Key('about_version_text'),
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                '1.0.0 (1)',
-                key: Key('about_version_text'),
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
