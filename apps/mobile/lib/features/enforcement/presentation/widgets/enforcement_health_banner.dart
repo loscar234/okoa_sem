@@ -66,6 +66,7 @@ class EnforcementHealthBanner extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 isHealthy ? Icons.shield_outlined : Icons.warning_amber_rounded,
@@ -74,19 +75,25 @@ class EnforcementHealthBanner extends ConsumerWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    StatusIndicator(
+                      key: const Key('enforcement_health_status_indicator'),
+                      label: health.name.toUpperCase(),
+                      status: statusType,
+                    ),
+                  ],
                 ),
-              ),
-              StatusIndicator(
-                key: const Key('enforcement_health_status_indicator'),
-                label: health.name.toUpperCase(),
-                status: statusType,
               ),
             ],
           ),
