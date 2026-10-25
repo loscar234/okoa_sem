@@ -25,23 +25,23 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
     FlutterSecureStorage? secureStorage,
     String baseUrl = defaultBaseUrl,
   }) : _dio =
-            dio ??
-            Dio(
-              BaseOptions(
-                baseUrl: baseUrl,
-                connectTimeout: const Duration(seconds: 10),
-                receiveTimeout: const Duration(seconds: 10),
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json',
-                },
-              ),
-            ),
-        _secureStorage =
-            secureStorage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(resetOnError: true),
-            );
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: baseUrl,
+               connectTimeout: const Duration(seconds: 10),
+               receiveTimeout: const Duration(seconds: 10),
+               headers: {
+                 'Content-Type': 'application/json',
+                 'Accept': 'application/json',
+               },
+             ),
+           ),
+       _secureStorage =
+           secureStorage ??
+           const FlutterSecureStorage(
+             aOptions: AndroidOptions(resetOnError: true),
+           );
 
   @override
   Future<Result<UserEntity>> login({
@@ -193,20 +193,24 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
 
   Future<void> forgotPassword(String email) async {
     try {
-      await _dio.post(
+      await _dio.post<dynamic>(
         '/auth/forgot-password',
         data: {'email': email.trim().toLowerCase()},
       );
     } on DioException catch (e) {
       throw Exception(
-          e.response?.data['message'] ?? 'Failed to send recovery code.');
+        e.response?.data['message'] ?? 'Failed to send recovery code.',
+      );
     }
   }
 
   Future<void> resetPassword(
-      String email, String code, String newPassword) async {
+    String email,
+    String code,
+    String newPassword,
+  ) async {
     try {
-      await _dio.post(
+      await _dio.post<dynamic>(
         '/auth/reset-password',
         data: {
           'email': email.trim().toLowerCase(),
@@ -216,7 +220,8 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
       );
     } on DioException catch (e) {
       throw Exception(
-          e.response?.data['message'] ?? 'Failed to reset password.');
+        e.response?.data['message'] ?? 'Failed to reset password.',
+      );
     }
   }
 

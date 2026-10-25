@@ -199,8 +199,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final location = state.uri.path;
 
       final isOnboardingRoute = location == '/onboarding';
-      final isAuthRoute = location == '/login' || location == '/register' || 
-                          location == '/forgot-password' || location == '/reset-password';
+      final isAuthRoute =
+          location == '/login' ||
+          location == '/register' ||
+          location == '/forgot-password' ||
+          location == '/reset-password';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {
