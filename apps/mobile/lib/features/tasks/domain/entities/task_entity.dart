@@ -23,6 +23,10 @@ class TaskEntity {
   final List<String> restrictedApps;
   final List<String> permittedApps;
   final MovementTaskConfiguration? movementConfig;
+  final String? startTime;
+  final int? durationMinutes;
+  final int? targetSteps;
+  final bool enforceWithTime;
   final bool isArchived;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -35,6 +39,10 @@ class TaskEntity {
     this.restrictedApps = const [],
     this.permittedApps = const [],
     this.movementConfig,
+    this.startTime,
+    this.durationMinutes,
+    this.targetSteps,
+    this.enforceWithTime = false,
     this.isArchived = false,
     required this.createdAt,
     required this.updatedAt,
@@ -49,6 +57,10 @@ class TaskEntity {
       'restrictedApps': restrictedApps,
       'permittedApps': permittedApps,
       'movementConfig': movementConfig?.toMap(),
+      'startTime': startTime,
+      'durationMinutes': durationMinutes,
+      'targetSteps': targetSteps,
+      'enforceWithTime': enforceWithTime,
       'isArchived': isArchived,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
@@ -76,6 +88,10 @@ class TaskEntity {
               map['movementConfig'] as Map<String, dynamic>,
             )
           : null,
+      startTime: map['startTime'] as String?,
+      durationMinutes: (map['durationMinutes'] as num?)?.toInt(),
+      targetSteps: (map['targetSteps'] as num?)?.toInt(),
+      enforceWithTime: map['enforceWithTime'] as bool? ?? false,
       isArchived: map['isArchived'] as bool? ?? false,
       createdAt: DateTime.parse(map['createdAt'] as String).toUtc(),
       updatedAt: DateTime.parse(map['updatedAt'] as String).toUtc(),
@@ -90,6 +106,10 @@ class TaskEntity {
     List<String>? restrictedApps,
     List<String>? permittedApps,
     MovementTaskConfiguration? movementConfig,
+    String? startTime,
+    int? durationMinutes,
+    int? targetSteps,
+    bool? enforceWithTime,
     bool? isArchived,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -102,6 +122,10 @@ class TaskEntity {
       restrictedApps: restrictedApps ?? this.restrictedApps,
       permittedApps: permittedApps ?? this.permittedApps,
       movementConfig: movementConfig ?? this.movementConfig,
+      startTime: startTime ?? this.startTime,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      targetSteps: targetSteps ?? this.targetSteps,
+      enforceWithTime: enforceWithTime ?? this.enforceWithTime,
       isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -118,6 +142,10 @@ class TaskEntity {
           description == other.description &&
           taskType == other.taskType &&
           movementConfig == other.movementConfig &&
+          startTime == other.startTime &&
+          durationMinutes == other.durationMinutes &&
+          targetSteps == other.targetSteps &&
+          enforceWithTime == other.enforceWithTime &&
           isArchived == other.isArchived &&
           createdAt == other.createdAt &&
           updatedAt == other.updatedAt &&
@@ -131,6 +159,10 @@ class TaskEntity {
       description.hashCode ^
       taskType.hashCode ^
       movementConfig.hashCode ^
+      startTime.hashCode ^
+      durationMinutes.hashCode ^
+      targetSteps.hashCode ^
+      enforceWithTime.hashCode ^
       isArchived.hashCode ^
       createdAt.hashCode ^
       updatedAt.hashCode ^
@@ -153,6 +185,8 @@ class TaskEntity {
   @override
   String toString() {
     return 'TaskEntity(id: $id, title: $title, taskType: ${taskType.name}, '
+        'startTime: $startTime, duration: $durationMinutes, targetSteps: $targetSteps, '
+        'enforceWithTime: $enforceWithTime, '
         'restricted: ${restrictedApps.length}, permitted: ${permittedApps.length}, '
         'movementConfig: $movementConfig, isArchived: $isArchived)';
   }

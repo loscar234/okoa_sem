@@ -118,7 +118,8 @@ void main() {
         expect(find.byKey(const Key('task_title_input')), findsOneWidget);
         expect(find.byKey(const Key('save_task_button')), findsOneWidget);
 
-        // Tap save button
+        // Ensure save button is visible in scroll view and tap
+        await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
         await tester.pumpAndSettle();
 

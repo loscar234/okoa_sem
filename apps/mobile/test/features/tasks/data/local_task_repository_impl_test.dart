@@ -41,6 +41,7 @@ void main() {
       expect(companion.description.value, equals('Database indexing chapter'));
       expect(companion.taskType.value, equals('application'));
       expect(companion.isArchived.value, isFalse);
+      expect(companion.enforceWithTime.value, isFalse);
       expect(companion.createdAt.value, equals(testDate1));
       expect(companion.updatedAt.value, equals(testDate1));
     });
@@ -53,6 +54,10 @@ void main() {
         taskType: 'movement',
         restrictedApps: '["com.test.restricted"]',
         permittedApps: '["com.test.permitted"]',
+        targetSteps: 3000,
+        enforceWithTime: true,
+        startTime: '08:30',
+        durationMinutes: 45,
         isArchived: true,
         synced: false,
         createdAt: testDate1,
@@ -66,6 +71,10 @@ void main() {
       expect(entity.taskType, equals(TaskType.movement));
       expect(entity.restrictedApps, equals(['com.test.restricted']));
       expect(entity.permittedApps, equals(['com.test.permitted']));
+      expect(entity.targetSteps, equals(3000));
+      expect(entity.enforceWithTime, isTrue);
+      expect(entity.startTime, equals('08:30'));
+      expect(entity.durationMinutes, equals(45));
       expect(entity.isArchived, isTrue);
       expect(entity.createdAt, equals(testDate1));
       expect(entity.updatedAt, equals(testDate2));

@@ -25,6 +25,11 @@ class LocalTasks extends Table {
   TextColumn get restrictedApps => text().withDefault(const Constant('[]'))();
   TextColumn get permittedApps => text().withDefault(const Constant('[]'))();
   TextColumn get movementConfig => text().nullable()();
+  TextColumn get startTime => text().nullable()();
+  IntColumn get durationMinutes => integer().nullable()();
+  IntColumn get targetSteps => integer().nullable()();
+  BoolColumn get enforceWithTime =>
+      boolean().withDefault(const Constant(false))();
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   BoolColumn get synced => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
@@ -144,7 +149,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -173,6 +178,12 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await m.createTable(localSyncQueue);
+      }
+      if (from < 8) {
+        await m.addColumn(localTasks, localTasks.startTime);
+        await m.addColumn(localTasks, localTasks.durationMinutes);
+        await m.addColumn(localTasks, localTasks.targetSteps);
+        await m.addColumn(localTasks, localTasks.enforceWithTime);
       }
     },
     beforeOpen: (OpeningDetails details) async {

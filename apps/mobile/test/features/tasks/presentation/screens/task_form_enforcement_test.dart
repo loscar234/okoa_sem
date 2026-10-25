@@ -1,0 +1,211 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
+import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/features/tasks/presentation/screens/task_form_screen.dart';
+
+class MockTaskRepository extends Mock implements TaskRepository {}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late MockTaskRepository mockRepository;
+
+  setUpAll(() {
+    registerFallbackValue(
+      TaskEntity(
+        id: 'fallback-id',
+        title: 'fallback',
+        description: 'fallback',
+        taskType: TaskType.time,
+        isArchived: false,
+        createdAt: DateTime.utc(2026, 1, 1),
+        updatedAt: DateTime.utc(2026, 1, 1),
+      ),
+    );
+  });
+
+  setUp(() {
+    mockRepository = MockTaskRepository();
+    when(() => mockRepository.getAllTasks()).thenAnswer((_) async => []);
+    when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+    when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
+  });
+
+  Widget buildTaskFormScreen({String? taskId}) {
+    return ProviderScope(
+      overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+      child: MaterialApp(home: TaskFormScreen(taskId: taskId)),
+    );
+  }
+
+  group('TaskFormScreen Advanced Enforcement UI Tests', () {
+    testWidgets(
+      'Time type displays start time, duration, and calculated end time',
+      (tester) async {
+        await tester.pumpWidget(buildTaskFormScreen());
+        await tester.pumpAndSettle();
+
+        // Enter task title
+        await tester.enterText(
+          find.byKey(const Key('task_title_input')),
+          'Study Operating Systems',
+        );
+
+        // Select 'Time' type
+        await tester.tap(find.text('Time'));
+        await tester.pumpAndSettle();
+
+        // Verify Time enforcement UI elements are present
+        expect(
+          find.byKey(const Key('task_start_time_selector')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('task_duration_input')), findsOneWidget);
+        expect(find.byKey(const Key('task_end_time_display')), findsOneWidget);
+
+        // Enter duration of 60 minutes
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '60',
+        );
+        await tester.pumpAndSettle();
+
+        // Initial start time is default (09:00 AM) -> End time should be 10:00 AM
+        expect(find.text('End Time: 10:00 AM'), findsOneWidget);
+
+        // Change duration to 90 minutes
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '90',
+        );
+        await tester.pumpAndSettle();
+
+        // End time updates reactively to 10:30 AM
+        expect(find.text('End Time: 10:30 AM'), findsOneWidget);
+
+        // Save task
+        await tester.ensureVisible(find.byKey(const Key('save_task_button')));
+        await tester.tap(find.byKey(const Key('save_task_button')));
+        await tester.pumpAndSettle();
+
+        // Verify repository received task with startTime and durationMinutes
+        verify(
+          () => mockRepository.createTask(
+            any(
+              that: isA<TaskEntity>()
+                  .having((t) => t.title, 'title', 'Study Operating Systems')
+                  .having((t) => t.taskType, 'taskType', TaskType.time)
+                  .having((t) => t.startTime, 'startTime', '09:00')
+                  .having((t) => t.durationMinutes, 'durationMinutes', 90),
+            ),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'Movement type displays target steps, estimated distance, and time schedule toggle',
+      (tester) async {
+        await tester.pumpWidget(buildTaskFormScreen());
+        await tester.pumpAndSettle();
+
+        // Enter title
+        await tester.enterText(
+          find.byKey(const Key('task_title_input')),
+          'Morning Campus Walk',
+        );
+
+        // Select 'Move' type
+        await tester.tap(find.text('Move'));
+        await tester.pumpAndSettle();
+
+        // Verify Movement UI elements are present
+        expect(
+          find.byKey(const Key('task_target_steps_input')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('task_estimated_distance_display')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('enforce_with_time_toggle')),
+          findsOneWidget,
+        );
+
+        // Enter 2000 steps
+        await tester.enterText(
+          find.byKey(const Key('task_target_steps_input')),
+          '2000',
+        );
+        await tester.pumpAndSettle();
+
+        // Estimated distance: (2000 * 0.762) / 1000 = 1.524 km -> 1.52 km
+        expect(find.text('Estimated Distance: 1.52 km'), findsOneWidget);
+
+        // Enter 5000 steps
+        await tester.enterText(
+          find.byKey(const Key('task_target_steps_input')),
+          '5000',
+        );
+        await tester.pumpAndSettle();
+
+        // Estimated distance: (5000 * 0.762) / 1000 = 3.81 km
+        expect(find.text('Estimated Distance: 3.81 km'), findsOneWidget);
+
+        // By default, time fields should not be visible when toggle is false
+        expect(find.byKey(const Key('task_start_time_selector')), findsNothing);
+
+        // Toggle 'Enforce with Time Schedule' to ON
+        await tester.ensureVisible(
+          find.byKey(const Key('enforce_with_time_toggle')),
+        );
+        await tester.tap(find.byKey(const Key('enforce_with_time_toggle')));
+        await tester.pumpAndSettle();
+
+        // Time fields should now be visible
+        expect(
+          find.byKey(const Key('task_start_time_selector')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('task_duration_input')), findsOneWidget);
+        expect(find.byKey(const Key('task_end_time_display')), findsOneWidget);
+
+        // Enter duration 45 minutes
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '45',
+        );
+        await tester.pumpAndSettle();
+
+        // Initial start time is 09:00 AM -> End time should be 09:45 AM
+        expect(find.text('End Time: 09:45 AM'), findsOneWidget);
+
+        // Save task
+        await tester.ensureVisible(find.byKey(const Key('save_task_button')));
+        await tester.tap(find.byKey(const Key('save_task_button')));
+        await tester.pumpAndSettle();
+
+        // Verify repository received task with movement and time parameters
+        verify(
+          () => mockRepository.createTask(
+            any(
+              that: isA<TaskEntity>()
+                  .having((t) => t.title, 'title', 'Morning Campus Walk')
+                  .having((t) => t.taskType, 'taskType', TaskType.movement)
+                  .having((t) => t.targetSteps, 'targetSteps', 5000)
+                  .having((t) => t.enforceWithTime, 'enforceWithTime', true)
+                  .having((t) => t.startTime, 'startTime', '09:00')
+                  .having((t) => t.durationMinutes, 'durationMinutes', 45)
+                  .having((t) => t.movementConfig, 'movementConfig', isNotNull),
+            ),
+          ),
+        ).called(1);
+      },
+    );
+  });
+}

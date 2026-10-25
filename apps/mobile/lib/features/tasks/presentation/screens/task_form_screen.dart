@@ -12,8 +12,9 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/section_heading.dart';
-import '../../domain/entities/task_entity.dart';
 import '../../../enforcement/presentation/widgets/app_selector_widget.dart';
+import '../../../movement/domain/entities/movement_task_configuration.dart';
+import '../../domain/entities/task_entity.dart';
 import '../controllers/task_list_controller.dart';
 
 /// Screen for creating a new task or editing an existing task.
@@ -29,7 +30,12 @@ class TaskFormScreen extends ConsumerStatefulWidget {
 class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _durationController = TextEditingController();
+  final _targetStepsController = TextEditingController();
+
   TaskType _selectedType = TaskType.time;
+  TimeOfDay? _selectedStartTime = const TimeOfDay(hour: 9, minute: 0);
+  bool _enforceWithTime = false;
   Set<String> _restrictedApps = {};
   Set<String> _permittedApps = {};
 
@@ -49,7 +55,63 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _durationController.dispose();
+    _targetStepsController.dispose();
     super.dispose();
+  }
+
+  TimeOfDay? _parseTimeString(String? timeStr) {
+    if (timeStr == null || timeStr.trim().isEmpty) return null;
+    final clean = timeStr.trim();
+    final isPm = clean.toUpperCase().contains('PM');
+    final isAm = clean.toUpperCase().contains('AM');
+    final stripped = clean.replaceAll(RegExp(r'[a-zA-Z\s]'), '');
+    final parts = stripped.split(':');
+    if (parts.length >= 2) {
+      int hour = int.tryParse(parts[0]) ?? 0;
+      final minute = int.tryParse(parts[1]) ?? 0;
+      if (isPm && hour < 12) hour += 12;
+      if (isAm && hour == 12) hour = 0;
+      return TimeOfDay(hour: hour, minute: minute);
+    }
+    return null;
+  }
+
+  String _formatTimeOfDay12(TimeOfDay time) {
+    final period = time.period == DayPeriod.pm ? 'PM' : 'AM';
+    final hourOfPeriod = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final hourStr = hourOfPeriod.toString().padLeft(2, '0');
+    final minuteStr = time.minute.toString().padLeft(2, '0');
+    return '$hourStr:$minuteStr $period';
+  }
+
+  String _formatTimeOfDay24(TimeOfDay time) {
+    final hourStr = time.hour.toString().padLeft(2, '0');
+    final minuteStr = time.minute.toString().padLeft(2, '0');
+    return '$hourStr:$minuteStr';
+  }
+
+  String _calculateEndTimeDisplay() {
+    if (_selectedStartTime == null) {
+      return 'End Time: --:--';
+    }
+    final duration = int.tryParse(_durationController.text);
+    if (duration == null || duration <= 0) {
+      return 'End Time: --:--';
+    }
+
+    final totalMinutes =
+        _selectedStartTime!.hour * 60 + _selectedStartTime!.minute + duration;
+    final endHour = (totalMinutes ~/ 60) % 24;
+    final endMinute = totalMinutes % 60;
+    final endTime = TimeOfDay(hour: endHour, minute: endMinute);
+    return 'End Time: ${_formatTimeOfDay12(endTime)}';
+  }
+
+  String _calculateEstimatedDistanceDisplay() {
+    final steps = int.tryParse(_targetStepsController.text) ?? 0;
+    final distanceKm = (steps * 0.762) / 1000.0;
+    return 'Estimated Distance: ${distanceKm.toStringAsFixed(2)} km';
   }
 
   Future<void> _loadExistingTask() async {
@@ -75,6 +137,17 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           _selectedType = found.taskType;
           _restrictedApps = found.restrictedApps.toSet();
           _permittedApps = found.permittedApps.toSet();
+          _selectedStartTime = _parseTimeString(found.startTime);
+          if (found.durationMinutes != null) {
+            _durationController.text = found.durationMinutes.toString();
+          }
+          if (found.targetSteps != null) {
+            _targetStepsController.text = found.targetSteps.toString();
+          } else if (found.movementConfig != null) {
+            _targetStepsController.text = found.movementConfig!.targetSteps
+                .toString();
+          }
+          _enforceWithTime = found.enforceWithTime;
           _isLoading = false;
         });
       }
@@ -91,6 +164,34 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       final title = _titleController.text;
       final description = _descriptionController.text;
 
+      String? startTime;
+      int? durationMinutes;
+      int? targetSteps;
+      bool enforceWithTime = false;
+      MovementTaskConfiguration? movementConfig;
+
+      if (_selectedType == TaskType.time) {
+        startTime = _selectedStartTime != null
+            ? _formatTimeOfDay24(_selectedStartTime!)
+            : null;
+        durationMinutes = int.tryParse(_durationController.text);
+      } else if (_selectedType == TaskType.movement) {
+        targetSteps = int.tryParse(_targetStepsController.text) ?? 2000;
+        enforceWithTime = _enforceWithTime;
+        if (_enforceWithTime) {
+          startTime = _selectedStartTime != null
+              ? _formatTimeOfDay24(_selectedStartTime!)
+              : null;
+          durationMinutes = int.tryParse(_durationController.text);
+          movementConfig = MovementTaskConfiguration(
+            targetSteps: targetSteps,
+            minimumQualifyingDurationMinutes: durationMinutes ?? 0,
+          );
+        } else {
+          movementConfig = MovementTaskConfiguration(targetSteps: targetSteps);
+        }
+      }
+
       if (_existingTask != null) {
         final updated = _existingTask!.copyWith(
           title: title,
@@ -102,6 +203,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           permittedApps: _selectedType == TaskType.application
               ? _permittedApps.toList()
               : const [],
+          movementConfig: movementConfig,
+          startTime: startTime,
+          durationMinutes: durationMinutes,
+          targetSteps: targetSteps,
+          enforceWithTime: enforceWithTime,
         );
         await ref.read(taskListControllerProvider.notifier).updateTask(updated);
       } else {
@@ -117,6 +223,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               permittedApps: _selectedType == TaskType.application
                   ? _permittedApps.toList()
                   : const [],
+              movementConfig: movementConfig,
+              startTime: startTime,
+              durationMinutes: durationMinutes,
+              targetSteps: targetSteps,
+              enforceWithTime: enforceWithTime,
             );
       }
 
@@ -162,6 +273,192 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         setState(() => _isSaving = false);
       }
     }
+  }
+
+  Widget _buildTimeEnforcementFields() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpacing.sm),
+        const Text(
+          'Start Time *',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        InkWell(
+          key: const Key('task_start_time_selector'),
+          onTap: () async {
+            final picked = await showTimePicker(
+              context: context,
+              initialTime: _selectedStartTime ?? TimeOfDay.now(),
+            );
+            if (picked != null && mounted) {
+              setState(() {
+                _selectedStartTime = picked;
+              });
+            }
+          },
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.md,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceElevated,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.access_time_outlined,
+                  size: 20,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  _selectedStartTime != null
+                      ? _formatTimeOfDay12(_selectedStartTime!)
+                      : 'Select Start Time',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: _selectedStartTime != null
+                        ? AppColors.textPrimary
+                        : AppColors.textMuted,
+                  ),
+                ),
+                const Spacer(),
+                const Icon(
+                  Icons.arrow_drop_down,
+                  color: AppColors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AppTextField(
+          key: const Key('task_duration_input'),
+          controller: _durationController,
+          keyboardType: TextInputType.number,
+          labelText: 'Duration (Minutes) *',
+          hintText: 'e.g., 60',
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: const Key('task_end_time_display'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.update_outlined,
+                size: 18,
+                color: AppColors.info,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                _calculateEndTimeDisplay(),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMovementEnforcementFields() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpacing.lg),
+        const Divider(color: AppColors.border),
+        const SizedBox(height: AppSpacing.sm),
+        const SectionHeading(
+          title: 'Movement Parameters',
+          description: 'Set step targets and optional schedule constraints.',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        AppTextField(
+          key: const Key('task_target_steps_input'),
+          controller: _targetStepsController,
+          keyboardType: TextInputType.number,
+          labelText: 'Target Steps *',
+          hintText: 'e.g., 2000',
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: const Key('task_estimated_distance_display'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.straighten_outlined,
+                size: 18,
+                color: AppColors.accent,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                _calculateEstimatedDistanceDisplay(),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SwitchListTile(
+          key: const Key('enforce_with_time_toggle'),
+          value: _enforceWithTime,
+          onChanged: (val) {
+            setState(() {
+              _enforceWithTime = val;
+            });
+          },
+          title: const Text(
+            'Enforce with Time Schedule',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          subtitle: const Text(
+            'Require steps to be completed within a specific scheduled window.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          contentPadding: EdgeInsets.zero,
+        ),
+        if (_enforceWithTime) ...[
+          const SizedBox(height: AppSpacing.xs),
+          _buildTimeEnforcementFields(),
+        ],
+      ],
+    );
   }
 
   @override
@@ -244,6 +541,19 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                           });
                         },
                       ),
+                      if (_selectedType == TaskType.time) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        const Divider(color: AppColors.border),
+                        const SizedBox(height: AppSpacing.sm),
+                        const SectionHeading(
+                          title: 'Time Schedule Parameters',
+                          description: 'Specify the active window and duration for this focus session.',
+                        ),
+                        _buildTimeEnforcementFields(),
+                      ],
+                      if (_selectedType == TaskType.movement) ...[
+                        _buildMovementEnforcementFields(),
+                      ],
                       if (_selectedType == TaskType.application) ...[
                         const SizedBox(height: AppSpacing.lg),
                         const Divider(color: AppColors.border),

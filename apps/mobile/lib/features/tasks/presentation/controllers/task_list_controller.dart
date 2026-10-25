@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Riverpod state controller managing the asynchronous lifecycle and state
@@ -32,6 +33,11 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     TaskType type, {
     List<String> restrictedApps = const [],
     List<String> permittedApps = const [],
+    MovementTaskConfiguration? movementConfig,
+    String? startTime,
+    int? durationMinutes,
+    int? targetSteps,
+    bool enforceWithTime = false,
   }) async {
     if (title.trim().isEmpty) {
       throw const ValidationFailure('Task title cannot be empty.');
@@ -46,6 +52,11 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       taskType: type,
       restrictedApps: restrictedApps,
       permittedApps: permittedApps,
+      movementConfig: movementConfig,
+      startTime: startTime,
+      durationMinutes: durationMinutes,
+      targetSteps: targetSteps,
+      enforceWithTime: enforceWithTime,
       isArchived: false,
       createdAt: now,
       updatedAt: now,
