@@ -20,6 +20,7 @@ import { LoginDto } from './dto/login.dto.js';
 import { LogoutDto } from './dto/logout.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-recovery.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 @Controller('auth')
@@ -48,6 +49,24 @@ export class AuthController {
   async refresh(@Body() dto: RefreshDto) {
     return this.authService.refresh(dto);
   }
+
+  // --- NEW: Password Recovery Endpoints ---
+
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('forgot-password')
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('reset-password')
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
+  }
+
+  // ----------------------------------------
 
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
@@ -92,4 +111,3 @@ export class AuthController {
     return this.authService.deleteAccount(user.userId);
   }
 }
-

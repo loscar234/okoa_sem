@@ -15,7 +15,7 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
   final FlutterSecureStorage _secureStorage;
 
-  static const String defaultBaseUrl = 'http://10.0.2.2:3000';
+  static const String defaultBaseUrl = 'http://192.168.0.109:3000';
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
   static const String userProfileKey = 'auth_user_profile';
@@ -25,23 +25,23 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
     FlutterSecureStorage? secureStorage,
     String baseUrl = defaultBaseUrl,
   }) : _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               baseUrl: baseUrl,
-               connectTimeout: const Duration(seconds: 10),
-               receiveTimeout: const Duration(seconds: 10),
-               headers: {
-                 'Content-Type': 'application/json',
-                 'Accept': 'application/json',
-               },
-             ),
-           ),
-       _secureStorage =
-           secureStorage ??
-           const FlutterSecureStorage(
-             aOptions: AndroidOptions(resetOnError: true),
-           );
+            dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: baseUrl,
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 10),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                },
+              ),
+            ),
+        _secureStorage =
+            secureStorage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(resetOnError: true),
+            );
 
   @override
   Future<Result<UserEntity>> login({
@@ -188,6 +188,39 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
       );
     }
   }
+
+  // --- NEW: Password Recovery Methods ---
+
+  Future<void> forgotPassword(String email) async {
+    try {
+      await _dio.post(
+        '/auth/forgot-password',
+        data: {'email': email.trim().toLowerCase()},
+      );
+    } on DioException catch (e) {
+      throw Exception(
+          e.response?.data['message'] ?? 'Failed to send recovery code.');
+    }
+  }
+
+  Future<void> resetPassword(
+      String email, String code, String newPassword) async {
+    try {
+      await _dio.post(
+        '/auth/reset-password',
+        data: {
+          'email': email.trim().toLowerCase(),
+          'code': code.trim(),
+          'newPassword': newPassword,
+        },
+      );
+    } on DioException catch (e) {
+      throw Exception(
+          e.response?.data['message'] ?? 'Failed to reset password.');
+    }
+  }
+
+  // ----------------------------------------
 
   Future<Result<UserEntity>> _saveSessionAndReturnUser(
     Map<String, dynamic> data,

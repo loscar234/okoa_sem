@@ -14,7 +14,7 @@ class AuthInterceptor extends QueuedInterceptor {
   final FlutterSecureStorage secureStorage;
   final VoidCallback? onSessionExpired;
 
-  static const String defaultBaseUrl = 'http://10.0.2.2:3000';
+  static const String defaultBaseUrl = 'http://192.168.0.109:3000';
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
   static const String userProfileKey = 'auth_user_profile';

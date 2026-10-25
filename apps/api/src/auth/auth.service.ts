@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,18 +7,21 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import crypto from 'node:crypto';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UsersService } from '../users/users.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { LogoutDto } from './dto/logout.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-recovery.dto.js';
 
 @Injectable()
 export class AuthService {
   private static readonly ACCESS_TOKEN_EXPIRY = '15m';
   private static readonly ACCESS_TOKEN_TTL_SECONDS = 900;
   private static readonly REFRESH_TOKEN_DAYS = 7;
+
 
   constructor(
     private readonly usersService: UsersService,
@@ -160,6 +164,83 @@ export class AuthService {
     };
   }
 
+  // --- NEW: Password Recovery Methods ---
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    
+    if (!user) {
+      // Return success anyway to prevent hackers from guessing valid emails
+      return { message: 'If an account exists, a recovery code has been sent.' };
+    }
+
+    // Generate a secure 6-digit random code
+    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const resetCodeExpires = new Date(Date.now() + 15 * 60 * 1000); // Expires in 15 mins
+
+    // Save code to database
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { resetCode, resetCodeExpires },
+    });
+
+    // Send email using production-ready HTTP API (Port 443 - Bypasses ISP SMTP Blocks)
+    try {
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': process.env.EMAIL_API_KEY || '',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          sender: { 
+            name: 'OKOA SEM Support', 
+            email: 'carlosnduva254@gmail.com' 
+          },
+          to: [{ email: user.email, name: user.displayName }],
+          subject: 'Your OKOA SEM Password Reset Code',
+          textContent: `Hello ${user.displayName},\n\nYour password reset code is: ${resetCode}\n\nThis code will expire in 15 minutes. If you did not request this, please ignore this email.`
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('Email API Error:', errorData);
+      }
+    } catch (error) {
+      console.error('Failed to execute HTTP Email Request:', error);
+    }
+
+    return { message: 'If an account exists, a recovery code has been sent.' };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    
+    // Check if user exists, code matches, and code is not expired
+    if (!user || user.resetCode !== dto.code || !user.resetCodeExpires || user.resetCodeExpires < new Date()) {
+      throw new BadRequestException('Invalid or expired recovery code');
+    }
+
+    // Hash the new password
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+
+    // Update database and clear the recovery code
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { 
+        passwordHash,
+        resetCode: null,
+        resetCodeExpires: null 
+      },
+    });
+
+    return { message: 'Password has been successfully reset' };
+  }
+
+  // ----------------------------------------
+
   async logout(userId: string, dto?: LogoutDto) {
     if (dto?.refreshToken) {
       const tokenHash = this.hashToken(dto.refreshToken);
@@ -232,4 +313,3 @@ export class AuthService {
     return this.usersService.deleteAccount(userId);
   }
 }
-

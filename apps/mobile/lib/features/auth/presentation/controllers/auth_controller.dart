@@ -211,6 +211,34 @@ class AuthController extends AsyncNotifier<UserEntity?> {
     return result;
   }
 
+  // --- NEW: Password Recovery State Management ---
+
+  /// Requests a password reset code to be sent to the user's email.
+  Future<void> forgotPassword(String email) async {
+    // We don't overwrite the main state to loading because this happens 
+    // outside of an active user session, but we still handle the repository call.
+    try {
+      final authRepo = ref.read(authRepositoryProvider) as RemoteAuthRepositoryImpl;
+      await authRepo.forgotPassword(email);
+    } catch (e, st) {
+      AppLogger.instance.error('Forgot password request failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// Submits the 6-digit code and the new password to complete recovery.
+  Future<void> resetPassword(String email, String code, String newPassword) async {
+    try {
+      final authRepo = ref.read(authRepositoryProvider) as RemoteAuthRepositoryImpl;
+      await authRepo.resetPassword(email, code, newPassword);
+    } catch (e, st) {
+      AppLogger.instance.error('Reset password request failed', e, st);
+      rethrow;
+    }
+  }
+
+  // -----------------------------------------------
+
   /// Resets an active error state back to clean idle data.
   void clearError() {
     if (state.hasError) {

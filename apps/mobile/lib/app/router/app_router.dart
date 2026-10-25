@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/forgot_password_screen.dart';
+import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/dashboard/presentation/screens/home_screen.dart';
 import '../../features/enforcement/presentation/screens/focus_dashboard_screen.dart';
@@ -111,6 +113,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const RegisterScreen(),
       ),
       GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/reset-password',
+        builder: (context, state) {
+          final email = state.extra as String? ?? '';
+          return ResetPasswordScreen(email: email);
+        },
+      ),
+      GoRoute(
         path: '/permissions',
         builder: (context, state) => const PermissionEducationScreen(),
       ),
@@ -186,7 +199,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final location = state.uri.path;
 
       final isOnboardingRoute = location == '/onboarding';
-      final isAuthRoute = location == '/login' || location == '/register';
+      final isAuthRoute = location == '/login' || location == '/register' || 
+                          location == '/forgot-password' || location == '/reset-password';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {
@@ -203,7 +217,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return isAuthRoute ? null : '/login';
       }
 
-      // d) If onboarding is true and auth has a user, prevent access to /login or /register by redirecting to /home
+      // d) If onboarding is true and auth has a user, prevent access to auth routes by redirecting to /home
       if (isAuthRoute) {
         return '/home';
       }

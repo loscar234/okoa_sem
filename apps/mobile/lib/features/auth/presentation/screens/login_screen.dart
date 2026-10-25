@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../shared/layout/keyboard_dismiss_wrapper.dart';
 import '../../../../shared/layout/responsive_layout.dart';
@@ -8,9 +9,6 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_text_field.dart';
-
-import 'package:go_router/go_router.dart';
-
 import '../controllers/auth_controller.dart';
 
 /// Presentation screen for student login and authentication.
@@ -98,9 +96,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Text(
                     'Welcome Back',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   const Text(
@@ -203,7 +201,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     icon: const Icon(Icons.login, size: 18),
                     onPressed: isLoading ? null : _handleLogin,
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  
+                  // Forgot Password Button
+                  Center(
+                    child: TextButton(
+                      onPressed: isLoading
+                          ? null
+                          : () => context.push('/forgot-password'),
+                      child: const Text(
+                        'Forgot Password?',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
 
                   // Switch to register screen
                   Row(
