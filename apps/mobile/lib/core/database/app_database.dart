@@ -16,9 +16,26 @@ class AppPreferences extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// NEW: Parent schedule for a specific day enforcing daily planning.
+class LocalDailySchedules extends Table {
+  TextColumn get id => text()();
+  IntColumn get scheduleNum => integer()();
+  TextColumn get title => text()();
+  TextColumn get dateKey => text()(); // e.g. '2026-10-26'
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Persistent local task entities supporting offline-first scheduling and tracking.
 class LocalTasks extends Table {
   TextColumn get id => text()();
+  
+  // NEW: Foreign key linking a task to its daily parent schedule
+  TextColumn get dailyScheduleId => text().nullable().references(LocalDailySchedules, #id)();
+  
   TextColumn get title => text().withLength(min: 1, max: 255)();
   TextColumn get description => text().withDefault(const Constant(''))();
   TextColumn get taskType => text().withDefault(const Constant('time'))();
@@ -136,6 +153,7 @@ LazyDatabase _openConnection() {
 @DriftDatabase(
   tables: [
     AppPreferences,
+    LocalDailySchedules, // NEW
     LocalTasks,
     LocalOverrides,
     LocalScheduleTemplates,
@@ -148,46 +166,52 @@ LazyDatabase _openConnection() {
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
+  // Bumping schema to version 9 for the new 7:00 AM Enforcement tables
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (Migrator m) async {
-      await m.createAll();
-    },
-    onUpgrade: (Migrator m, int from, int to) async {
-      if (from < 2) {
-        await m.addColumn(localTasks, localTasks.synced);
-        await m.createTable(localOverrides);
-      }
-      if (from < 3) {
-        await m.createTable(localScheduleTemplates);
-        await m.createTable(localScheduleOccurrences);
-        await m.createTable(localCompletionRecords);
-      }
-      if (from < 4) {
-        await m.addColumn(localTasks, localTasks.restrictedApps);
-        await m.addColumn(localTasks, localTasks.permittedApps);
-      }
-      if (from < 5) {
-        await m.addColumn(localTasks, localTasks.movementConfig);
-      }
-      if (from < 6) {
-        await m.createTable(localOverrideRecords);
-      }
-      if (from < 7) {
-        await m.createTable(localSyncQueue);
-      }
-      if (from < 8) {
-        await m.addColumn(localTasks, localTasks.startTime);
-        await m.addColumn(localTasks, localTasks.durationMinutes);
-        await m.addColumn(localTasks, localTasks.targetSteps);
-        await m.addColumn(localTasks, localTasks.enforceWithTime);
-      }
-    },
-    beforeOpen: (OpeningDetails details) async {
-      await customStatement('PRAGMA foreign_keys = ON');
-    },
-  );
+        onCreate: (Migrator m) async {
+          await m.createAll();
+        },
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await m.addColumn(localTasks, localTasks.synced);
+            await m.createTable(localOverrides);
+          }
+          if (from < 3) {
+            await m.createTable(localScheduleTemplates);
+            await m.createTable(localScheduleOccurrences);
+            await m.createTable(localCompletionRecords);
+          }
+          if (from < 4) {
+            await m.addColumn(localTasks, localTasks.restrictedApps);
+            await m.addColumn(localTasks, localTasks.permittedApps);
+          }
+          if (from < 5) {
+            await m.addColumn(localTasks, localTasks.movementConfig);
+          }
+          if (from < 6) {
+            await m.createTable(localOverrideRecords);
+          }
+          if (from < 7) {
+            await m.createTable(localSyncQueue);
+          }
+          if (from < 8) {
+            await m.addColumn(localTasks, localTasks.startTime);
+            await m.addColumn(localTasks, localTasks.durationMinutes);
+            await m.addColumn(localTasks, localTasks.targetSteps);
+            await m.addColumn(localTasks, localTasks.enforceWithTime);
+          }
+          // NEW MIGRATION FOR V9
+          if (from < 9) {
+            await m.createTable(localDailySchedules);
+            await m.addColumn(localTasks, localTasks.dailyScheduleId);
+          }
+        },
+        beforeOpen: (OpeningDetails details) async {
+          await customStatement('PRAGMA foreign_keys = ON');
+        },
+      );
 }

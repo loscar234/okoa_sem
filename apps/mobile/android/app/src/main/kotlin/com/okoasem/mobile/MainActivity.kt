@@ -17,6 +17,8 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val ENFORCEMENT_CHANNEL = "com.okoasem/enforcement_channel"
     private val CAPABILITY_CHANNEL = "com.okoasem/platform_capabilities"
+    private val LOCKDOWN_CHANNEL = "com.okoasem.mobile/lockdown" // NEW: The 7:00 AM Lockdown Channel
+    
     private var stepSensorAdapter: StepSensorAdapter? = null
 
     override fun onNewIntent(intent: Intent) {
@@ -49,6 +51,24 @@ class MainActivity : FlutterActivity() {
         stepSensorAdapter = StepSensorAdapter(applicationContext, flutterEngine.dartExecutor.binaryMessenger).apply {
             setup()
         }
+
+        // =========================================================================
+        // NEW: Accessibility-based Lockdown Handler (No Pop-ups!)
+        // =========================================================================
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LOCKDOWN_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "enableLockdown" -> {
+                    EnforcementAccessibilityService.isTotalLockdownActive = true
+                    result.success(null)
+                }
+                "disableLockdown" -> {
+                    EnforcementAccessibilityService.isTotalLockdownActive = false
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // =========================================================================
 
         val enforcementChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL)
         EnforcementAccessibilityService.blockedAppCallback = { blockedPackage ->
@@ -199,6 +219,32 @@ class MainActivity : FlutterActivity() {
         }
         return mode == AppOpsManager.MODE_ALLOWED
     }
+
+   // =====================================================================
+    // THE BOUNCE-BACK ATTACK: Intercept Home & Recent Apps Button
+    // =====================================================================
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (EnforcementAccessibilityService.isTotalLockdownActive) {
+            // The exact millisecond the user presses Home, bounce them back!
+            val lockIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(lockIntent)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && EnforcementAccessibilityService.isTotalLockdownActive) {
+            // If they try to pull down the notification shade or open Recent Apps, pull focus back!
+            val lockIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(lockIntent)
+        }
+    }
+    // =====================================================================
 
     override fun onDestroy() {
         stepSensorAdapter?.cleanup()

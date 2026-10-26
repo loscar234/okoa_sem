@@ -8,7 +8,9 @@ import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/dashboard/presentation/screens/home_screen.dart';
+import '../../features/enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../features/enforcement/presentation/screens/focus_dashboard_screen.dart';
+import '../../features/enforcement/presentation/screens/lockdown_screen.dart';
 import '../../features/enforcement/presentation/screens/restriction_screen.dart';
 import '../../features/movement/presentation/screens/movement_progress_screen.dart';
 import '../../features/onboarding/presentation/controllers/onboarding_controller.dart';
@@ -26,18 +28,19 @@ import '../../main.dart';
 import '../../shared/widgets/app_shell_scaffold.dart';
 
 /// Listenable that triggers GoRouter redirect re-evaluation whenever
-/// either the onboarding or authentication state changes in Riverpod.
+/// onboarding, authentication, or the 7:00 AM lockdown state changes.
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
 
   RouterNotifier(this._ref) {
     _ref.listen(onboardingControllerProvider, (_, _) => notifyListeners());
     _ref.listen(authControllerProvider, (_, _) => notifyListeners());
+    _ref.listen(lockdownControllerProvider, (_, _) => notifyListeners());
   }
 }
 
-/// Provider exposing the declarative [GoRouter] instance with authentication
-/// and onboarding guards.
+/// Provider exposing the declarative [GoRouter] instance with authentication,
+/// onboarding, and 7:00 AM planning enforcement guards.
 final appRouterProvider = Provider<GoRouter>((ref) {
   final notifier = RouterNotifier(ref);
 
@@ -128,6 +131,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const PermissionEducationScreen(),
       ),
 
+      // 7:00 AM Enforcement Screen
+      GoRoute(
+        path: '/locked',
+        builder: (context, state) => const LockdownScreen(),
+      ),
+
       // Sub-routes & Workflow Screens
       GoRoute(
         path: '/tasks/new',
@@ -188,22 +197,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (BuildContext context, GoRouterState state) {
       final onboardingAsync = ref.read(onboardingControllerProvider);
       final authAsync = ref.read(authControllerProvider);
+      final lockdownAsync = ref.read(lockdownControllerProvider);
 
-      // a) If onboarding or auth is still initializing/loading, return null (wait)
-      if (onboardingAsync.isLoading || authAsync.isLoading) {
+      // a) If dependencies are still initializing, wait
+      if (onboardingAsync.isLoading || authAsync.isLoading || lockdownAsync.isLoading) {
         return null;
       }
 
       final isOnboardingCompleted = onboardingAsync.value ?? false;
       final user = authAsync.value;
+      final isLocked = lockdownAsync.value ?? false;
+      
       final location = state.uri.path;
 
       final isOnboardingRoute = location == '/onboarding';
-      final isAuthRoute =
-          location == '/login' ||
-          location == '/register' ||
-          location == '/forgot-password' ||
-          location == '/reset-password';
+      final isAuthRoute = location == '/login' || location == '/register' || 
+                          location == '/forgot-password' || location == '/reset-password';
+      
+      // Exception: The user must be able to create a task to escape the lock
+      final isEscapeRoute = location == '/tasks/new' || location == '/locked';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {
@@ -215,14 +227,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return user != null ? '/home' : '/login';
       }
 
-      // c) If onboarding is true but auth has no user (and not already on auth route), force redirect to /login
+      // c) If onboarding is true but auth has no user, force redirect to /login
       if (user == null) {
         return isAuthRoute ? null : '/login';
       }
 
-      // d) If onboarding is true and auth has a user, prevent access to auth routes by redirecting to /home
-      if (isAuthRoute) {
-        return '/home';
+      // d) If user is logged in, but isLocked is true, trap them in /locked
+      if (isLocked) {
+        // Only allow them on the locked screen or the task creation screen
+        if (!isEscapeRoute) {
+          return '/locked';
+        }
+        return null;
+      }
+
+      // e) If onboarding is true, auth has a user, and NO lock is active
+      if (isAuthRoute || location == '/locked') {
+        return '/home'; // Prevent access to auth or lock screens if they shouldn't be there
       }
 
       // Allow access to requested route (e.g. /home, /permissions)

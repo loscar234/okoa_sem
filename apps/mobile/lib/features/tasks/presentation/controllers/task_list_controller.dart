@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../domain/entities/task_entity.dart';
 
@@ -26,6 +27,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   }
 
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
+  /// Automatically re-evaluates the 7:00 AM Lockdown rule upon success.
   /// Throws [ValidationFailure] if the title is empty.
   Future<void> addTask(
     String title,
@@ -65,6 +67,10 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.createTask(newTask);
+      
+      // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
+      ref.read(lockdownControllerProvider.notifier).reevaluate();
+      
       return _fetchTasks();
     });
   }

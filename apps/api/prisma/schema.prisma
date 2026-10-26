@@ -46,6 +46,7 @@ model User {
   completionRecords   CompletionRecord[]
   overrideRecords     OverrideRecord[]
   auditLogs           AuditLog[]
+  dailySchedules      DailySchedule[]
 
   @@map("users")
 }
@@ -81,6 +82,9 @@ model Task {
   scheduleTemplates     ScheduleTemplate[]
   completionRecords     CompletionRecord[]
   overrideRecords       OverrideRecord[]
+  dailyScheduleId       String?
+  dailySchedule         DailySchedule?      @relation(fields: [dailyScheduleId], references: [id], onDelete: Cascade)
+  
 
   @@index([userId])
   @@index([userId, updatedAt])
@@ -195,4 +199,23 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([eventCategory])
   @@map("audit_logs")
+}
+
+model DailySchedule {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  scheduleNum Int      // The systematic number (1, 2, 3...)
+  title       String   // e.g., "3 2026-10-26 07:00"
+  dateKey     String   // e.g., "2026-10-26"
+  
+  tasks       Task[]   // A schedule is the PARENT of many tasks
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, dateKey]) // Ensures only one parent schedule per day per user
+  @@index([userId])
+  @@map("daily_schedules")
 }

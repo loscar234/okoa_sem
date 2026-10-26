@@ -15,18 +15,10 @@ class EnforcementAccessibilityService : AccessibilityService() {
         private const val PREFS_NAME = "okoa_enforcement_prefs"
         private const val KEY_RESTRICTED_PACKAGES = "restricted_packages"
 
+        // ONLY OKOA SEM and Android Settings are safe. No Home Screen launchers allowed!
         val SYSTEM_WHITELIST = setOf(
             "com.okoasem.mobile",
-            "com.android.settings",
-            "com.google.android.apps.nexuslauncher",
-            "com.android.launcher",
-            "com.android.launcher3",
-            "com.google.android.googlequicksearchbox",
-            "com.sec.android.app.launcher",
-            "com.miui.home",
-            "com.huawei.android.launcher",
-            "com.oppo.launcher",
-            "com.oneplus.launcher"
+            "com.android.settings" 
         )
 
         @Volatile
@@ -36,15 +28,13 @@ class EnforcementAccessibilityService : AccessibilityService() {
         var isEnforcementActive: Boolean = false
 
         @Volatile
+        var isTotalLockdownActive: Boolean = false
+
+        @Volatile
         var restrictedPackages: Set<String> = emptySet()
 
         var blockedAppCallback: ((String) -> Unit)? = null
 
-        /**
-         * Thread-safe snapshot update of active restricted package identifiers.
-         * Atomically swaps the in-memory Set reference for O(1) lock-free reads
-         * in accessibility event callbacks, and asynchronously writes to SharedPreferences.
-         */
         fun updateRestrictedPackages(packages: Collection<String>, context: Context? = null) {
             val newSnapshot = packages.toSet()
             restrictedPackages = newSnapshot
@@ -60,9 +50,6 @@ class EnforcementAccessibilityService : AccessibilityService() {
             }
         }
 
-        /**
-         * Loads previously cached restricted package identifiers from SharedPreferences.
-         */
         fun loadRestrictedPackages(context: Context): Set<String> {
             return try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -76,11 +63,9 @@ class EnforcementAccessibilityService : AccessibilityService() {
             }
         }
 
-        /**
-         * Clears in-memory restricted packages and persistent SharedPreferences on device boot or update.
-         */
         fun resetEnforcement(context: Context) {
             isEnforcementActive = false
+            isTotalLockdownActive = false
             restrictedPackages = emptySet()
             try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -108,28 +93,47 @@ class EnforcementAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || !isEnforcementActive) return
+        if (event == null) return
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            
             val packageName = event.packageName?.toString() ?: return
 
-            // Never block OKOA SEM itself, system settings, or launchers (loop prevention)
-            if (packageName == applicationContext.packageName || SYSTEM_WHITELIST.contains(packageName)) return
+            // Never block OKOA SEM itself or System Settings
+            if (SYSTEM_WHITELIST.contains(packageName)) return
 
-            // Fast lock-free check against active snapshot
-            if (restrictedPackages.contains(packageName)) {
-                Log.d(TAG, "Active restriction triggered for package: $packageName")
+            var shouldBlock = false
 
-                // Step 1: Eject from target app immediately to Home screen
-                performGlobalAction(GLOBAL_ACTION_HOME)
+            // Scenario 1: Total 7:00 AM Lockdown is active. Block EVERYTHING (including Home Screen).
+            if (isTotalLockdownActive) {
+                shouldBlock = true
+                Log.d(TAG, "Total Lockdown triggered for package: $packageName")
+            } 
+            // Scenario 2: Normal task-based enforcement is active
+            else if (isEnforcementActive) {
+                if (restrictedPackages.contains(packageName)) {
+                    shouldBlock = true
+                    Log.d(TAG, "Active restriction triggered for package: $packageName")
+                }
+            }
 
-                // Step 2: Post notification to Flutter UI on main thread
+            if (shouldBlock) {
+                // Step 1: Destroy the escape attempt
+                if (!isTotalLockdownActive) {
+                    performGlobalAction(GLOBAL_ACTION_HOME) // Normal enforcement
+                } else {
+                    // Total Lockdown: Smash the back button twice to close the app drawer and recent apps!
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    performGlobalAction(GLOBAL_ACTION_BACK) 
+                }
+
+                // Step 2: Post notification
                 Handler(Looper.getMainLooper()).post {
                     blockedAppCallback?.invoke(packageName)
                 }
 
-                // Step 3: Bring OKOA SEM to foreground with block payload
+                // Step 3: Bring OKOA SEM forcefully to the foreground
                 val lockIntent = Intent(applicationContext, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     putExtra("blocked_package", packageName)

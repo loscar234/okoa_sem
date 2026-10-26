@@ -13,6 +13,7 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/section_heading.dart';
 import '../../../enforcement/presentation/widgets/app_selector_widget.dart';
+import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../domain/entities/task_entity.dart';
 import '../controllers/task_list_controller.dart';
@@ -244,7 +245,14 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               backgroundColor: AppColors.success,
             ),
           );
-        context.pop();
+          
+        // Check if we are currently in lockdown mode. If so, redirect to home.
+        final isLocked = ref.read(lockdownControllerProvider).value ?? false;
+        if (isLocked) {
+           context.go('/home'); // Break out of the trap!
+        } else {
+           context.pop(); // Normal back navigation
+        }
       }
     } on ValidationFailure catch (e) {
       if (mounted) {

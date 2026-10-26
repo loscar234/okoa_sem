@@ -12,18 +12,59 @@ export class TasksService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(userId: string, dto: CreateTaskDto) {
-    return this.prisma.task.create({
-      data: {
-        userId,
-        title: dto.title.trim(),
-        description: dto.description?.trim(),
-        taskType: dto.taskType,
-        targetDurationMinutes: dto.targetDurationMinutes,
-        targetStepCount: dto.targetStepCount,
-        allowedPackages: dto.allowedPackages ?? [],
-        version: 1,
-        isArchived: false,
-      },
+    // We use a database transaction to guarantee the parent schedule 
+    // and the child task are created and linked atomically.
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Get today's date key (YYYY-MM-DD) based on Kenya timezone (UTC+3)
+      const dateKey = new Intl.DateTimeFormat('en-CA', { 
+        timeZone: 'Africa/Nairobi' 
+      }).format(new Date());
+
+      // 2. Check if a parent DailySchedule already exists for today
+      let dailySchedule = await tx.dailySchedule.findUnique({
+        where: {
+          userId_dateKey: {
+            userId,
+            dateKey,
+          },
+        },
+      });
+
+      // 3. Auto-generate the parent schedule systematically if it doesn't exist
+      if (!dailySchedule) {
+        const totalSchedules = await tx.dailySchedule.count({
+          where: { userId },
+        });
+        
+        const scheduleNum = totalSchedules + 1;
+        // Format: [Number] [Date] 07:00
+        const title = `${scheduleNum} ${dateKey} 07:00`;
+
+        dailySchedule = await tx.dailySchedule.create({
+          data: {
+            userId,
+            scheduleNum,
+            title,
+            dateKey,
+          },
+        });
+      }
+
+      // 4. Create the Task as a direct child of the DailySchedule
+      return tx.task.create({
+        data: {
+          userId,
+          dailyScheduleId: dailySchedule.id, // <-- Enforces Parent/Child link
+          title: dto.title.trim(),
+          description: dto.description?.trim(),
+          taskType: dto.taskType,
+          targetDurationMinutes: dto.targetDurationMinutes,
+          targetStepCount: dto.targetStepCount,
+          allowedPackages: dto.allowedPackages ?? [],
+          version: 1,
+          isArchived: false,
+        },
+      });
     });
   }
 

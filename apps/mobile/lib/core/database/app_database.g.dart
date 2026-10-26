@@ -211,6 +211,420 @@ class AppPreferencesCompanion extends UpdateCompanion<AppPreference> {
   }
 }
 
+class $LocalDailySchedulesTable extends LocalDailySchedules
+    with TableInfo<$LocalDailySchedulesTable, LocalDailySchedule> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalDailySchedulesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scheduleNumMeta = const VerificationMeta(
+    'scheduleNum',
+  );
+  @override
+  late final GeneratedColumn<int> scheduleNum = GeneratedColumn<int>(
+    'schedule_num',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    scheduleNum,
+    title,
+    dateKey,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_daily_schedules';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalDailySchedule> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('schedule_num')) {
+      context.handle(
+        _scheduleNumMeta,
+        scheduleNum.isAcceptableOrUnknown(
+          data['schedule_num']!,
+          _scheduleNumMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_scheduleNumMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalDailySchedule map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalDailySchedule(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      scheduleNum: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}schedule_num'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalDailySchedulesTable createAlias(String alias) {
+    return $LocalDailySchedulesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalDailySchedule extends DataClass
+    implements Insertable<LocalDailySchedule> {
+  final String id;
+  final int scheduleNum;
+  final String title;
+  final String dateKey;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const LocalDailySchedule({
+    required this.id,
+    required this.scheduleNum,
+    required this.title,
+    required this.dateKey,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['schedule_num'] = Variable<int>(scheduleNum);
+    map['title'] = Variable<String>(title);
+    map['date_key'] = Variable<String>(dateKey);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LocalDailySchedulesCompanion toCompanion(bool nullToAbsent) {
+    return LocalDailySchedulesCompanion(
+      id: Value(id),
+      scheduleNum: Value(scheduleNum),
+      title: Value(title),
+      dateKey: Value(dateKey),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LocalDailySchedule.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalDailySchedule(
+      id: serializer.fromJson<String>(json['id']),
+      scheduleNum: serializer.fromJson<int>(json['scheduleNum']),
+      title: serializer.fromJson<String>(json['title']),
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'scheduleNum': serializer.toJson<int>(scheduleNum),
+      'title': serializer.toJson<String>(title),
+      'dateKey': serializer.toJson<String>(dateKey),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LocalDailySchedule copyWith({
+    String? id,
+    int? scheduleNum,
+    String? title,
+    String? dateKey,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => LocalDailySchedule(
+    id: id ?? this.id,
+    scheduleNum: scheduleNum ?? this.scheduleNum,
+    title: title ?? this.title,
+    dateKey: dateKey ?? this.dateKey,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LocalDailySchedule copyWithCompanion(LocalDailySchedulesCompanion data) {
+    return LocalDailySchedule(
+      id: data.id.present ? data.id.value : this.id,
+      scheduleNum: data.scheduleNum.present
+          ? data.scheduleNum.value
+          : this.scheduleNum,
+      title: data.title.present ? data.title.value : this.title,
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDailySchedule(')
+          ..write('id: $id, ')
+          ..write('scheduleNum: $scheduleNum, ')
+          ..write('title: $title, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, scheduleNum, title, dateKey, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalDailySchedule &&
+          other.id == this.id &&
+          other.scheduleNum == this.scheduleNum &&
+          other.title == this.title &&
+          other.dateKey == this.dateKey &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LocalDailySchedulesCompanion extends UpdateCompanion<LocalDailySchedule> {
+  final Value<String> id;
+  final Value<int> scheduleNum;
+  final Value<String> title;
+  final Value<String> dateKey;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const LocalDailySchedulesCompanion({
+    this.id = const Value.absent(),
+    this.scheduleNum = const Value.absent(),
+    this.title = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalDailySchedulesCompanion.insert({
+    required String id,
+    required int scheduleNum,
+    required String title,
+    required String dateKey,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       scheduleNum = Value(scheduleNum),
+       title = Value(title),
+       dateKey = Value(dateKey),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<LocalDailySchedule> custom({
+    Expression<String>? id,
+    Expression<int>? scheduleNum,
+    Expression<String>? title,
+    Expression<String>? dateKey,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (scheduleNum != null) 'schedule_num': scheduleNum,
+      if (title != null) 'title': title,
+      if (dateKey != null) 'date_key': dateKey,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalDailySchedulesCompanion copyWith({
+    Value<String>? id,
+    Value<int>? scheduleNum,
+    Value<String>? title,
+    Value<String>? dateKey,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalDailySchedulesCompanion(
+      id: id ?? this.id,
+      scheduleNum: scheduleNum ?? this.scheduleNum,
+      title: title ?? this.title,
+      dateKey: dateKey ?? this.dateKey,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (scheduleNum.present) {
+      map['schedule_num'] = Variable<int>(scheduleNum.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDailySchedulesCompanion(')
+          ..write('id: $id, ')
+          ..write('scheduleNum: $scheduleNum, ')
+          ..write('title: $title, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $LocalTasksTable extends LocalTasks
     with TableInfo<$LocalTasksTable, LocalTask> {
   @override
@@ -225,6 +639,20 @@ class $LocalTasksTable extends LocalTasks
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dailyScheduleIdMeta = const VerificationMeta(
+    'dailyScheduleId',
+  );
+  @override
+  late final GeneratedColumn<String> dailyScheduleId = GeneratedColumn<String>(
+    'daily_schedule_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES local_daily_schedules (id)',
+    ),
   );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
@@ -399,6 +827,7 @@ class $LocalTasksTable extends LocalTasks
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    dailyScheduleId,
     title,
     description,
     taskType,
@@ -430,6 +859,15 @@ class $LocalTasksTable extends LocalTasks
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('daily_schedule_id')) {
+      context.handle(
+        _dailyScheduleIdMeta,
+        dailyScheduleId.isAcceptableOrUnknown(
+          data['daily_schedule_id']!,
+          _dailyScheduleIdMeta,
+        ),
+      );
     }
     if (data.containsKey('title')) {
       context.handle(
@@ -555,6 +993,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      dailyScheduleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}daily_schedule_id'],
+      ),
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
@@ -622,6 +1064,7 @@ class $LocalTasksTable extends LocalTasks
 
 class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String id;
+  final String? dailyScheduleId;
   final String title;
   final String description;
   final String taskType;
@@ -638,6 +1081,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final DateTime updatedAt;
   const LocalTask({
     required this.id,
+    this.dailyScheduleId,
     required this.title,
     required this.description,
     required this.taskType,
@@ -657,6 +1101,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    if (!nullToAbsent || dailyScheduleId != null) {
+      map['daily_schedule_id'] = Variable<String>(dailyScheduleId);
+    }
     map['title'] = Variable<String>(title);
     map['description'] = Variable<String>(description);
     map['task_type'] = Variable<String>(taskType);
@@ -685,6 +1132,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   LocalTasksCompanion toCompanion(bool nullToAbsent) {
     return LocalTasksCompanion(
       id: Value(id),
+      dailyScheduleId: dailyScheduleId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dailyScheduleId),
       title: Value(title),
       description: Value(description),
       taskType: Value(taskType),
@@ -717,6 +1167,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return LocalTask(
       id: serializer.fromJson<String>(json['id']),
+      dailyScheduleId: serializer.fromJson<String?>(json['dailyScheduleId']),
       title: serializer.fromJson<String>(json['title']),
       description: serializer.fromJson<String>(json['description']),
       taskType: serializer.fromJson<String>(json['taskType']),
@@ -738,6 +1189,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'dailyScheduleId': serializer.toJson<String?>(dailyScheduleId),
       'title': serializer.toJson<String>(title),
       'description': serializer.toJson<String>(description),
       'taskType': serializer.toJson<String>(taskType),
@@ -757,6 +1209,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
 
   LocalTask copyWith({
     String? id,
+    Value<String?> dailyScheduleId = const Value.absent(),
     String? title,
     String? description,
     String? taskType,
@@ -773,6 +1226,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     DateTime? updatedAt,
   }) => LocalTask(
     id: id ?? this.id,
+    dailyScheduleId: dailyScheduleId.present
+        ? dailyScheduleId.value
+        : this.dailyScheduleId,
     title: title ?? this.title,
     description: description ?? this.description,
     taskType: taskType ?? this.taskType,
@@ -795,6 +1251,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   LocalTask copyWithCompanion(LocalTasksCompanion data) {
     return LocalTask(
       id: data.id.present ? data.id.value : this.id,
+      dailyScheduleId: data.dailyScheduleId.present
+          ? data.dailyScheduleId.value
+          : this.dailyScheduleId,
       title: data.title.present ? data.title.value : this.title,
       description: data.description.present
           ? data.description.value
@@ -832,6 +1291,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   String toString() {
     return (StringBuffer('LocalTask(')
           ..write('id: $id, ')
+          ..write('dailyScheduleId: $dailyScheduleId, ')
           ..write('title: $title, ')
           ..write('description: $description, ')
           ..write('taskType: $taskType, ')
@@ -853,6 +1313,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   @override
   int get hashCode => Object.hash(
     id,
+    dailyScheduleId,
     title,
     description,
     taskType,
@@ -873,6 +1334,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       identical(this, other) ||
       (other is LocalTask &&
           other.id == this.id &&
+          other.dailyScheduleId == this.dailyScheduleId &&
           other.title == this.title &&
           other.description == this.description &&
           other.taskType == this.taskType &&
@@ -891,6 +1353,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
 
 class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> id;
+  final Value<String?> dailyScheduleId;
   final Value<String> title;
   final Value<String> description;
   final Value<String> taskType;
@@ -908,6 +1371,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<int> rowid;
   const LocalTasksCompanion({
     this.id = const Value.absent(),
+    this.dailyScheduleId = const Value.absent(),
     this.title = const Value.absent(),
     this.description = const Value.absent(),
     this.taskType = const Value.absent(),
@@ -926,6 +1390,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   });
   LocalTasksCompanion.insert({
     required String id,
+    this.dailyScheduleId = const Value.absent(),
     required String title,
     this.description = const Value.absent(),
     this.taskType = const Value.absent(),
@@ -947,6 +1412,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
        updatedAt = Value(updatedAt);
   static Insertable<LocalTask> custom({
     Expression<String>? id,
+    Expression<String>? dailyScheduleId,
     Expression<String>? title,
     Expression<String>? description,
     Expression<String>? taskType,
@@ -965,6 +1431,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (dailyScheduleId != null) 'daily_schedule_id': dailyScheduleId,
       if (title != null) 'title': title,
       if (description != null) 'description': description,
       if (taskType != null) 'task_type': taskType,
@@ -985,6 +1452,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
 
   LocalTasksCompanion copyWith({
     Value<String>? id,
+    Value<String?>? dailyScheduleId,
     Value<String>? title,
     Value<String>? description,
     Value<String>? taskType,
@@ -1003,6 +1471,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   }) {
     return LocalTasksCompanion(
       id: id ?? this.id,
+      dailyScheduleId: dailyScheduleId ?? this.dailyScheduleId,
       title: title ?? this.title,
       description: description ?? this.description,
       taskType: taskType ?? this.taskType,
@@ -1026,6 +1495,9 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (dailyScheduleId.present) {
+      map['daily_schedule_id'] = Variable<String>(dailyScheduleId.value);
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
@@ -1079,6 +1551,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   String toString() {
     return (StringBuffer('LocalTasksCompanion(')
           ..write('id: $id, ')
+          ..write('dailyScheduleId: $dailyScheduleId, ')
           ..write('title: $title, ')
           ..write('description: $description, ')
           ..write('taskType: $taskType, ')
@@ -3710,6 +4183,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $AppPreferencesTable appPreferences = $AppPreferencesTable(this);
+  late final $LocalDailySchedulesTable localDailySchedules =
+      $LocalDailySchedulesTable(this);
   late final $LocalTasksTable localTasks = $LocalTasksTable(this);
   late final $LocalOverridesTable localOverrides = $LocalOverridesTable(this);
   late final $LocalScheduleTemplatesTable localScheduleTemplates =
@@ -3727,6 +4202,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     appPreferences,
+    localDailySchedules,
     localTasks,
     localOverrides,
     localScheduleTemplates,
@@ -3886,8 +4362,351 @@ typedef $$AppPreferencesTableProcessedTableManager =
       AppPreference,
       PrefetchHooks Function()
     >;
+typedef $$LocalDailySchedulesTableCreateCompanionBuilder =
+    LocalDailySchedulesCompanion Function({
+      required String id,
+      required int scheduleNum,
+      required String title,
+      required String dateKey,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalDailySchedulesTableUpdateCompanionBuilder =
+    LocalDailySchedulesCompanion Function({
+      Value<String> id,
+      Value<int> scheduleNum,
+      Value<String> title,
+      Value<String> dateKey,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$LocalDailySchedulesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $LocalDailySchedulesTable,
+          LocalDailySchedule
+        > {
+  $$LocalDailySchedulesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$LocalTasksTable, List<LocalTask>>
+  _localTasksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.localTasks,
+    aliasName: 'local_daily_schedules__id__local_tasks__daily_schedule_id',
+  );
+
+  $$LocalTasksTableProcessedTableManager get localTasksRefs {
+    final manager = $$LocalTasksTableTableManager($_db, $_db.localTasks).filter(
+      (f) => f.dailyScheduleId.id.sqlEquals($_itemColumn<String>('id')!),
+    );
+
+    final cache = $_typedResult.readTableOrNull(_localTasksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$LocalDailySchedulesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalDailySchedulesTable> {
+  $$LocalDailySchedulesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get scheduleNum => $composableBuilder(
+    column: $table.scheduleNum,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> localTasksRefs(
+    Expression<bool> Function($$LocalTasksTableFilterComposer f) f,
+  ) {
+    final $$LocalTasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.dailyScheduleId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableFilterComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$LocalDailySchedulesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalDailySchedulesTable> {
+  $$LocalDailySchedulesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get scheduleNum => $composableBuilder(
+    column: $table.scheduleNum,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalDailySchedulesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalDailySchedulesTable> {
+  $$LocalDailySchedulesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get scheduleNum => $composableBuilder(
+    column: $table.scheduleNum,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> localTasksRefs<T extends Object>(
+    Expression<T> Function($$LocalTasksTableAnnotationComposer a) f,
+  ) {
+    final $$LocalTasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.dailyScheduleId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$LocalDailySchedulesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalDailySchedulesTable,
+          LocalDailySchedule,
+          $$LocalDailySchedulesTableFilterComposer,
+          $$LocalDailySchedulesTableOrderingComposer,
+          $$LocalDailySchedulesTableAnnotationComposer,
+          $$LocalDailySchedulesTableCreateCompanionBuilder,
+          $$LocalDailySchedulesTableUpdateCompanionBuilder,
+          (LocalDailySchedule, $$LocalDailySchedulesTableReferences),
+          LocalDailySchedule,
+          PrefetchHooks Function({bool localTasksRefs})
+        > {
+  $$LocalDailySchedulesTableTableManager(
+    _$AppDatabase db,
+    $LocalDailySchedulesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalDailySchedulesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalDailySchedulesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalDailySchedulesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<int> scheduleNum = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> dateKey = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDailySchedulesCompanion(
+                id: id,
+                scheduleNum: scheduleNum,
+                title: title,
+                dateKey: dateKey,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required int scheduleNum,
+                required String title,
+                required String dateKey,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDailySchedulesCompanion.insert(
+                id: id,
+                scheduleNum: scheduleNum,
+                title: title,
+                dateKey: dateKey,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalDailySchedulesTable, LocalDailySchedule>(
+                    table,
+                  ),
+                  $$LocalDailySchedulesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({localTasksRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (localTasksRefs) db.localTasks],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (localTasksRefs)
+                    await $_getPrefetchedData<
+                      LocalDailySchedule,
+                      $LocalDailySchedulesTable,
+                      LocalTask
+                    >(
+                      currentTable: table,
+                      referencedTable: $$LocalDailySchedulesTableReferences
+                          ._localTasksRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$LocalDailySchedulesTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).localTasksRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where(
+                            (e) => e.dailyScheduleId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$LocalDailySchedulesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalDailySchedulesTable,
+      LocalDailySchedule,
+      $$LocalDailySchedulesTableFilterComposer,
+      $$LocalDailySchedulesTableOrderingComposer,
+      $$LocalDailySchedulesTableAnnotationComposer,
+      $$LocalDailySchedulesTableCreateCompanionBuilder,
+      $$LocalDailySchedulesTableUpdateCompanionBuilder,
+      (LocalDailySchedule, $$LocalDailySchedulesTableReferences),
+      LocalDailySchedule,
+      PrefetchHooks Function({bool localTasksRefs})
+    >;
 typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
   required String id,
+  Value<String?> dailyScheduleId,
   required String title,
   Value<String> description,
   Value<String> taskType,
@@ -3906,6 +4725,7 @@ typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
 });
 typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> id,
+  Value<String?> dailyScheduleId,
   Value<String> title,
   Value<String> description,
   Value<String> taskType,
@@ -3926,6 +4746,24 @@ typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
 final class $$LocalTasksTableReferences
     extends BaseReferences<_$AppDatabase, $LocalTasksTable, LocalTask> {
   $$LocalTasksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $LocalDailySchedulesTable _dailyScheduleIdTable(_$AppDatabase db) => db
+      .localDailySchedules
+      .createAlias('local_tasks__daily_schedule_id__local_daily_schedules__id');
+
+  $$LocalDailySchedulesTableProcessedTableManager? get dailyScheduleId {
+    final $_column = $_itemColumn<String>('daily_schedule_id');
+    if ($_column == null) return null;
+    final manager = $$LocalDailySchedulesTableTableManager(
+      $_db,
+      $_db.localDailySchedules,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_dailyScheduleIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 
   static MultiTypedResultKey<$LocalOverridesTable, List<LocalOverride>>
   _localOverridesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
@@ -4054,6 +4892,29 @@ class $$LocalTasksTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$LocalDailySchedulesTableFilterComposer get dailyScheduleId {
+    final $$LocalDailySchedulesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.dailyScheduleId,
+      referencedTable: $db.localDailySchedules,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalDailySchedulesTableFilterComposer(
+            $db: $db,
+            $table: $db.localDailySchedules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<bool> localOverridesRefs(
     Expression<bool> Function($$LocalOverridesTableFilterComposer f) f,
@@ -4190,6 +5051,30 @@ class $$LocalTasksTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$LocalDailySchedulesTableOrderingComposer get dailyScheduleId {
+    final $$LocalDailySchedulesTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.dailyScheduleId,
+          referencedTable: $db.localDailySchedules,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalDailySchedulesTableOrderingComposer(
+                $db: $db,
+                $table: $db.localDailySchedules,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
 }
 
 class $$LocalTasksTableAnnotationComposer
@@ -4262,6 +5147,30 @@ class $$LocalTasksTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  $$LocalDailySchedulesTableAnnotationComposer get dailyScheduleId {
+    final $$LocalDailySchedulesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.dailyScheduleId,
+          referencedTable: $db.localDailySchedules,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalDailySchedulesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.localDailySchedules,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
   Expression<T> localOverridesRefs<T extends Object>(
     Expression<T> Function($$LocalOverridesTableAnnotationComposer a) f,
   ) {
@@ -4328,6 +5237,7 @@ class $$LocalTasksTableTableManager
           (LocalTask, $$LocalTasksTableReferences),
           LocalTask,
           PrefetchHooks Function({
+            bool dailyScheduleId,
             bool localOverridesRefs,
             bool localScheduleTemplatesRefs,
           })
@@ -4346,6 +5256,7 @@ class $$LocalTasksTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String?> dailyScheduleId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
@@ -4363,6 +5274,7 @@ class $$LocalTasksTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => LocalTasksCompanion(
                 id: id,
+                dailyScheduleId: dailyScheduleId,
                 title: title,
                 description: description,
                 taskType: taskType,
@@ -4382,6 +5294,7 @@ class $$LocalTasksTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String?> dailyScheduleId = const Value.absent(),
                 required String title,
                 Value<String> description = const Value.absent(),
                 Value<String> taskType = const Value.absent(),
@@ -4399,6 +5312,7 @@ class $$LocalTasksTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => LocalTasksCompanion.insert(
                 id: id,
+                dailyScheduleId: dailyScheduleId,
                 title: title,
                 description: description,
                 taskType: taskType,
@@ -4425,6 +5339,7 @@ class $$LocalTasksTableTableManager
               .toList(),
           prefetchHooksCallback:
               ({
+                dailyScheduleId = false,
                 localOverridesRefs = false,
                 localScheduleTemplatesRefs = false,
               }) {
@@ -4434,7 +5349,36 @@ class $$LocalTasksTableTableManager
                     if (localOverridesRefs) db.localOverrides,
                     if (localScheduleTemplatesRefs) db.localScheduleTemplates,
                   ],
-                  addJoins: null,
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (dailyScheduleId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.dailyScheduleId,
+                            referencedTable: $$LocalTasksTableReferences
+                                ._dailyScheduleIdTable(db),
+                            referencedColumn: $$LocalTasksTableReferences
+                                ._dailyScheduleIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (localOverridesRefs)
@@ -4500,6 +5444,7 @@ typedef $$LocalTasksTableProcessedTableManager =
       (LocalTask, $$LocalTasksTableReferences),
       LocalTask,
       PrefetchHooks Function({
+        bool dailyScheduleId,
         bool localOverridesRefs,
         bool localScheduleTemplatesRefs,
       })
@@ -6677,6 +7622,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$AppPreferencesTableTableManager get appPreferences =>
       $$AppPreferencesTableTableManager(_db, _db.appPreferences);
+  $$LocalDailySchedulesTableTableManager get localDailySchedules =>
+      $$LocalDailySchedulesTableTableManager(_db, _db.localDailySchedules);
   $$LocalTasksTableTableManager get localTasks =>
       $$LocalTasksTableTableManager(_db, _db.localTasks);
   $$LocalOverridesTableTableManager get localOverrides =>
