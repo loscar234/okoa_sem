@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -67,12 +69,11 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.createTask(newTask);
-      
-      // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
-      ref.read(lockdownControllerProvider.notifier).reevaluate();
-      
       return _fetchTasks();
     });
+
+    // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
+    unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
   }
 
   /// Validates and updates an existing task in [TaskRepository], then refreshes state.

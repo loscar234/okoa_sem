@@ -6,8 +6,8 @@ import 'package:mobile/core/database/app_database.dart';
 import '../../fixtures/task_fixtures.dart';
 
 void main() {
-  group('Database Schema Migration Tests (v1 -> v8, v2 -> v8, v3 -> v8, v4 -> v8, v5 -> v8, v6 -> v8, v7 -> v8)', () {
-    test('Database upgrades from v1 to v8 adding all intermediate columns and tables without data loss', () async {
+  group('Database Schema Migration Tests (v1 -> v9, v2 -> v9, v3 -> v9, v4 -> v9, v5 -> v9, v6 -> v9, v7 -> v9, v8 -> v9)', () {
+    test('Database upgrades from v1 to v9 adding all intermediate columns and tables without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -46,7 +46,7 @@ void main() {
         ),
       );
 
-      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 8).
+      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 9).
 
       // Step 1: Verify pre-existing data was preserved
       final tasks = await db.select(db.localTasks).get();
@@ -142,11 +142,11 @@ void main() {
       expect(completions.length, equals(1));
       expect(completions.first.status, equals('completed'));
 
-      // Step 4: Verify PRAGMA user_version is now updated to 8
+      // Step 4: Verify PRAGMA user_version is now updated to 9
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });
@@ -228,11 +228,11 @@ void main() {
       expect(templates.length, equals(1));
       expect(templates.first.startTime, equals('09:00'));
 
-      // Verify PRAGMA user_version is 8
+      // Verify PRAGMA user_version is 9
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });
@@ -277,7 +277,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });
@@ -324,7 +324,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });
@@ -394,7 +394,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });
@@ -470,7 +470,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });
@@ -531,7 +531,90 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(8));
+      expect(userVersionRow.read<int>('user_version'), equals(9));
+
+      await db.close();
+    });
+
+    test('Database upgrades from v8 to v9 adding daily schedule table and task column without data loss', () async {
+      final epochSeconds =
+          TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
+
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (rawDb) {
+            rawDb.execute(
+              'CREATE TABLE app_preferences ("key" TEXT NOT NULL PRIMARY KEY, "value" TEXT NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_tasks ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"title" TEXT NOT NULL, '
+              '"description" TEXT NOT NULL DEFAULT \'\', '
+              '"task_type" TEXT NOT NULL DEFAULT \'time\', '
+              '"restricted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"permitted_apps" TEXT NOT NULL DEFAULT \'[]\', '
+              '"movement_config" TEXT, '
+              '"start_time" TEXT, '
+              '"duration_minutes" INTEGER, '
+              '"target_steps" INTEGER, '
+              '"enforce_with_time" INTEGER NOT NULL DEFAULT 0, '
+              '"is_archived" INTEGER NOT NULL DEFAULT 0, '
+              '"synced" INTEGER NOT NULL DEFAULT 0, '
+              '"created_at" INTEGER NOT NULL, '
+              '"updated_at" INTEGER NOT NULL);',
+            );
+            rawDb.execute(
+              'CREATE TABLE local_sync_queue ('
+              '"id" TEXT NOT NULL PRIMARY KEY, '
+              '"entity_id" TEXT NOT NULL, '
+              '"entity_type" TEXT NOT NULL, '
+              '"action" TEXT NOT NULL, '
+              '"base_version" INTEGER NOT NULL DEFAULT 0, '
+              '"payload" TEXT NOT NULL, '
+              '"created_at" INTEGER NOT NULL);',
+            );
+            rawDb.execute('PRAGMA user_version = 8;');
+            rawDb.execute(
+              'INSERT INTO local_tasks (id, title, description, task_type, restricted_apps, permitted_apps, movement_config, start_time, duration_minutes, target_steps, enforce_with_time, is_archived, synced, created_at, updated_at) '
+              "VALUES ('v8-task-1', 'Existing V8 Task', 'Upgrading to v9', 'time', '[]', '[]', NULL, '08:00', 30, NULL, 1, 0, 1, $epochSeconds, $epochSeconds);",
+            );
+          },
+        ),
+      );
+
+      // Verify v8 task data preserved and dailyScheduleId column added
+      final tasks = await db.select(db.localTasks).get();
+      expect(tasks.length, equals(1));
+      final task = tasks.first;
+      expect(task.id, equals('v8-task-1'));
+      expect(task.startTime, equals('08:00'));
+      expect(task.durationMinutes, equals(30));
+      expect(task.enforceWithTime, isTrue);
+      expect(task.dailyScheduleId, isNull);
+
+      // Verify local_daily_schedules table accepts rows
+      await db
+          .into(db.localDailySchedules)
+          .insert(
+            LocalDailySchedulesCompanion.insert(
+              id: 'schedule-v9-1',
+              scheduleNum: 1,
+              title: 'Morning Plan',
+              dateKey: '2026-10-26',
+              createdAt: DateTime.now().toUtc(),
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          );
+
+      final schedules = await db.select(db.localDailySchedules).get();
+      expect(schedules.length, equals(1));
+      expect(schedules.first.id, equals('schedule-v9-1'));
+
+      final userVersionRow = await db
+          .customSelect('PRAGMA user_version;')
+          .getSingle();
+      expect(userVersionRow.read<int>('user_version'), equals(9));
 
       await db.close();
     });

@@ -245,13 +245,13 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               backgroundColor: AppColors.success,
             ),
           );
-          
+
         // Check if we are currently in lockdown mode. If so, redirect to home.
         final isLocked = ref.read(lockdownControllerProvider).value ?? false;
         if (isLocked) {
-           context.go('/home'); // Break out of the trap!
+          context.go('/home'); // Break out of the trap!
         } else {
-           context.pop(); // Normal back navigation
+          context.pop(); // Normal back navigation
         }
       }
     } on ValidationFailure catch (e) {

@@ -197,23 +197,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (BuildContext context, GoRouterState state) {
       final onboardingAsync = ref.read(onboardingControllerProvider);
       final authAsync = ref.read(authControllerProvider);
-      final lockdownAsync = ref.read(lockdownControllerProvider);
-
-      // a) If dependencies are still initializing, wait
-      if (onboardingAsync.isLoading || authAsync.isLoading || lockdownAsync.isLoading) {
+      // a) If onboarding or auth is still initializing/loading, wait
+      if (onboardingAsync.isLoading || authAsync.isLoading) {
         return null;
       }
 
       final isOnboardingCompleted = onboardingAsync.value ?? false;
       final user = authAsync.value;
-      final isLocked = lockdownAsync.value ?? false;
-      
+
       final location = state.uri.path;
 
       final isOnboardingRoute = location == '/onboarding';
-      final isAuthRoute = location == '/login' || location == '/register' || 
-                          location == '/forgot-password' || location == '/reset-password';
-      
+      final isAuthRoute =
+          location == '/login' ||
+          location == '/register' ||
+          location == '/forgot-password' ||
+          location == '/reset-password';
+
       // Exception: The user must be able to create a task to escape the lock
       final isEscapeRoute = location == '/tasks/new' || location == '/locked';
 
@@ -232,7 +232,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return isAuthRoute ? null : '/login';
       }
 
-      // d) If user is logged in, but isLocked is true, trap them in /locked
+      // d) If user is logged in, wait for lockdown state if still loading
+      final lockdownAsync = ref.read(lockdownControllerProvider);
+      if (lockdownAsync.isLoading) {
+        return null;
+      }
+
+      final isLocked = lockdownAsync.value ?? false;
+
+      // If user is logged in, but isLocked is true, trap them in /locked
       if (isLocked) {
         // Only allow them on the locked screen or the task creation screen
         if (!isEscapeRoute) {

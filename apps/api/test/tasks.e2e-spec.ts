@@ -14,6 +14,7 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
   // In-memory tenant store for task testing
   let tasksStore: Map<string, any>;
   let usersStore: Map<string, any>;
+  let dailySchedulesStore: Map<string, any>;
 
   const userA = {
     id: 'user-a-uuid',
@@ -33,16 +34,45 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
   beforeEach(async () => {
     tasksStore = new Map();
     usersStore = new Map();
+    dailySchedulesStore = new Map();
     usersStore.set(userA.id, userA);
     usersStore.set(userB.id, userB);
 
-    const mockPrisma = {
+    const mockPrisma: any = {
       $connect: vi.fn(),
       $disconnect: vi.fn(),
+      $transaction: vi.fn().mockImplementation(async (callback: any) => {
+        return callback(mockPrisma);
+      }),
       user: {
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           if (where.id) return usersStore.get(where.id) || null;
           return null;
+        }),
+      },
+      dailySchedule: {
+        findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
+          const key = `${where.userId_dateKey?.userId}_${where.userId_dateKey?.dateKey}`;
+          return dailySchedulesStore.get(key) || null;
+        }),
+        count: vi.fn().mockImplementation(async ({ where }: any) => {
+          let count = 0;
+          for (const ds of dailySchedulesStore.values()) {
+            if (where.userId && ds.userId === where.userId) count++;
+          }
+          return count;
+        }),
+        create: vi.fn().mockImplementation(async ({ data }: any) => {
+          const id = `ds-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          const created = {
+            id,
+            ...data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          const key = `${data.userId}_${data.dateKey}`;
+          dailySchedulesStore.set(key, created);
+          return created;
         }),
       },
       task: {

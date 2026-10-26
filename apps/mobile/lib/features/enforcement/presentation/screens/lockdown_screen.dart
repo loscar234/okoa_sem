@@ -20,11 +20,7 @@ class LockdownScreen extends ConsumerWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
-                  Icons.lock_clock,
-                  size: 120,
-                  color: AppColors.error,
-                ),
+                const Icon(Icons.lock_clock, size: 120, color: AppColors.error),
                 const SizedBox(height: 32),
                 const Text(
                   '7:00 AM Deadline Passed',
@@ -57,7 +53,10 @@ class LockdownScreen extends ConsumerWidget {
                     icon: const Icon(Icons.add_task),
                     label: const Text(
                       'Plan My Day',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.accent,
