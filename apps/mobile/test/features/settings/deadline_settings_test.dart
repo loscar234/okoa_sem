@@ -129,7 +129,7 @@ void main() {
       await db.close();
     });
 
-    test('controller defaults to 21:00 when database is empty', () async {
+    test('controller enforces fixed 07:00 threshold', () async {
       final container = ProviderContainer(
         overrides: [
           preferencesRepositoryProvider.overrideWithValue(repository),
@@ -141,36 +141,11 @@ void main() {
         deadlineSettingsControllerProvider.future,
       );
       expect(initial, isNotNull);
-      expect(initial!.time.hour, equals(21));
+      expect(initial!.time.hour, equals(7));
       expect(initial.time.minute, equals(0));
     });
 
-    test('updateDeadline updates state and persists to database', () async {
-      final container = ProviderContainer(
-        overrides: [
-          preferencesRepositoryProvider.overrideWithValue(repository),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await container.read(deadlineSettingsControllerProvider.future);
-
-      await container
-          .read(deadlineSettingsControllerProvider.notifier)
-          .updateDeadline(const TimeOfDay(hour: 20, minute: 30));
-
-      final updatedState = container
-          .read(deadlineSettingsControllerProvider)
-          .value;
-      expect(updatedState?.time.hour, equals(20));
-      expect(updatedState?.time.minute, equals(30));
-
-      final persisted = await repository.getDailyPlanningDeadline();
-      expect(persisted?.time.hour, equals(20));
-      expect(persisted?.time.minute, equals(30));
-    });
-
-    testWidgets('DeadlineSettingsSection renders time and triggers picker', (
+    testWidgets('DeadlineSettingsSection renders fixed 7:00 AM non-editable deadline', (
       tester,
     ) async {
       final container = ProviderContainer(
@@ -192,16 +167,8 @@ void main() {
 
       expect(find.byKey(const Key('deadline_settings_card')), findsOneWidget);
       expect(find.byKey(const Key('deadline_time_text')), findsOneWidget);
-      expect(find.text('21:00'), findsOneWidget);
-
-      final changeBtn = find.byKey(const Key('change_deadline_button'));
-      expect(changeBtn, findsOneWidget);
-
-      await tester.tap(changeBtn);
-      await tester.pumpAndSettle();
-
-      // Time picker dialog appears
-      expect(find.byType(TimePickerDialog), findsOneWidget);
+      expect(find.text('07:00 AM (Fixed)'), findsOneWidget);
+      expect(find.byKey(const Key('change_deadline_button')), findsNothing);
     });
   });
 }

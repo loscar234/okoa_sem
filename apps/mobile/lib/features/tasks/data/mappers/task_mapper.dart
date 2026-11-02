@@ -13,6 +13,7 @@ extension TaskEntityMapper on TaskEntity {
   LocalTasksCompanion toCompanion() {
     return LocalTasksCompanion.insert(
       id: id,
+      templateId: Value(templateId),
       title: title.trim(),
       description: Value(description.trim()),
       taskType: Value(taskType.name),
@@ -56,6 +57,7 @@ extension LocalTaskMapper on LocalTask {
 
     return TaskEntity(
       id: id,
+      templateId: templateId,
       title: title,
       description: description,
       taskType: TaskType.fromString(taskType),

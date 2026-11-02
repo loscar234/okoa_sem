@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/errors/failures.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
@@ -85,6 +86,20 @@ void main() {
         any(),
       ),
     ).thenAnswer((_) async {});
+    when(() => mockScheduleRepository.getAllTemplates())
+        .thenAnswer((_) async => []);
+    when(() => mockScheduleRepository.getOrCreateDailyScheduleTemplate(any()))
+        .thenAnswer(
+      (_) async => const ScheduleTemplateEntity(
+        id: 'test-folder-1',
+        name: '1 2026-11-03',
+        dateKey: '2026-11-03',
+        startTime: '08:00',
+        endTime: '17:00',
+        recurrenceRules: [1, 2, 3, 4, 5],
+        timezonePolicy: 'UTC',
+      ),
+    );
   });
 
   Widget buildTaskListScreen({List<TaskEntity>? tasks}) {
@@ -102,7 +117,10 @@ void main() {
 
   Widget buildTaskFormScreen({String? taskId}) {
     return ProviderScope(
-      overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+      overrides: [
+        taskRepositoryProvider.overrideWithValue(mockRepository),
+        scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+      ],
       child: MaterialApp(home: TaskFormScreen(taskId: taskId)),
     );
   }

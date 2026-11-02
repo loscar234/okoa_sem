@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../../domain/entities/schedule_template_entity.dart';
 
@@ -11,7 +13,9 @@ extension ScheduleTemplateEntityMapper on ScheduleTemplateEntity {
   LocalScheduleTemplatesCompanion toCompanion() {
     return LocalScheduleTemplatesCompanion.insert(
       id: id,
-      taskId: taskId,
+      name: Value(name),
+      dateKey: Value(dateKey),
+      taskId: Value(taskId),
       startTime: startTime,
       endTime: endTime,
       recurrenceRules: jsonEncode(recurrenceRules),
@@ -25,7 +29,9 @@ extension LocalScheduleTemplateMapper on LocalScheduleTemplate {
   ScheduleTemplateEntity toDomain() {
     return ScheduleTemplateEntity(
       id: id,
-      taskId: taskId,
+      name: name,
+      dateKey: dateKey,
+      taskId: taskId ?? '',
       startTime: startTime,
       endTime: endTime,
       recurrenceRules: List<int>.from(jsonDecode(recurrenceRules) as List),

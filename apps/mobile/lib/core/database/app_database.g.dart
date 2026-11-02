@@ -625,6 +625,531 @@ class LocalDailySchedulesCompanion extends UpdateCompanion<LocalDailySchedule> {
   }
 }
 
+class $LocalScheduleTemplatesTable extends LocalScheduleTemplates
+    with TableInfo<$LocalScheduleTemplatesTable, LocalScheduleTemplate> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalScheduleTemplatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES local_tasks (id)',
+    ),
+  );
+  static const VerificationMeta _startTimeMeta = const VerificationMeta(
+    'startTime',
+  );
+  @override
+  late final GeneratedColumn<String> startTime = GeneratedColumn<String>(
+    'start_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endTimeMeta = const VerificationMeta(
+    'endTime',
+  );
+  @override
+  late final GeneratedColumn<String> endTime = GeneratedColumn<String>(
+    'end_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recurrenceRulesMeta = const VerificationMeta(
+    'recurrenceRules',
+  );
+  @override
+  late final GeneratedColumn<String> recurrenceRules = GeneratedColumn<String>(
+    'recurrence_rules',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _timezonePolicyMeta = const VerificationMeta(
+    'timezonePolicy',
+  );
+  @override
+  late final GeneratedColumn<String> timezonePolicy = GeneratedColumn<String>(
+    'timezone_policy',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    dateKey,
+    taskId,
+    startTime,
+    endTime,
+    recurrenceRules,
+    timezonePolicy,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_schedule_templates';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalScheduleTemplate> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    }
+    if (data.containsKey('start_time')) {
+      context.handle(
+        _startTimeMeta,
+        startTime.isAcceptableOrUnknown(data['start_time']!, _startTimeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startTimeMeta);
+    }
+    if (data.containsKey('end_time')) {
+      context.handle(
+        _endTimeMeta,
+        endTime.isAcceptableOrUnknown(data['end_time']!, _endTimeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endTimeMeta);
+    }
+    if (data.containsKey('recurrence_rules')) {
+      context.handle(
+        _recurrenceRulesMeta,
+        recurrenceRules.isAcceptableOrUnknown(
+          data['recurrence_rules']!,
+          _recurrenceRulesMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_recurrenceRulesMeta);
+    }
+    if (data.containsKey('timezone_policy')) {
+      context.handle(
+        _timezonePolicyMeta,
+        timezonePolicy.isAcceptableOrUnknown(
+          data['timezone_policy']!,
+          _timezonePolicyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_timezonePolicyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalScheduleTemplate map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalScheduleTemplate(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      ),
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      ),
+      startTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}start_time'],
+      )!,
+      endTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}end_time'],
+      )!,
+      recurrenceRules: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence_rules'],
+      )!,
+      timezonePolicy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}timezone_policy'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalScheduleTemplatesTable createAlias(String alias) {
+    return $LocalScheduleTemplatesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalScheduleTemplate extends DataClass
+    implements Insertable<LocalScheduleTemplate> {
+  final String id;
+  final String name;
+  final String? dateKey;
+  final String? taskId;
+  final String startTime;
+  final String endTime;
+  final String recurrenceRules;
+  final String timezonePolicy;
+  const LocalScheduleTemplate({
+    required this.id,
+    required this.name,
+    this.dateKey,
+    this.taskId,
+    required this.startTime,
+    required this.endTime,
+    required this.recurrenceRules,
+    required this.timezonePolicy,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || dateKey != null) {
+      map['date_key'] = Variable<String>(dateKey);
+    }
+    if (!nullToAbsent || taskId != null) {
+      map['task_id'] = Variable<String>(taskId);
+    }
+    map['start_time'] = Variable<String>(startTime);
+    map['end_time'] = Variable<String>(endTime);
+    map['recurrence_rules'] = Variable<String>(recurrenceRules);
+    map['timezone_policy'] = Variable<String>(timezonePolicy);
+    return map;
+  }
+
+  LocalScheduleTemplatesCompanion toCompanion(bool nullToAbsent) {
+    return LocalScheduleTemplatesCompanion(
+      id: Value(id),
+      name: Value(name),
+      dateKey: dateKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dateKey),
+      taskId: taskId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taskId),
+      startTime: Value(startTime),
+      endTime: Value(endTime),
+      recurrenceRules: Value(recurrenceRules),
+      timezonePolicy: Value(timezonePolicy),
+    );
+  }
+
+  factory LocalScheduleTemplate.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalScheduleTemplate(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      dateKey: serializer.fromJson<String?>(json['dateKey']),
+      taskId: serializer.fromJson<String?>(json['taskId']),
+      startTime: serializer.fromJson<String>(json['startTime']),
+      endTime: serializer.fromJson<String>(json['endTime']),
+      recurrenceRules: serializer.fromJson<String>(json['recurrenceRules']),
+      timezonePolicy: serializer.fromJson<String>(json['timezonePolicy']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'dateKey': serializer.toJson<String?>(dateKey),
+      'taskId': serializer.toJson<String?>(taskId),
+      'startTime': serializer.toJson<String>(startTime),
+      'endTime': serializer.toJson<String>(endTime),
+      'recurrenceRules': serializer.toJson<String>(recurrenceRules),
+      'timezonePolicy': serializer.toJson<String>(timezonePolicy),
+    };
+  }
+
+  LocalScheduleTemplate copyWith({
+    String? id,
+    String? name,
+    Value<String?> dateKey = const Value.absent(),
+    Value<String?> taskId = const Value.absent(),
+    String? startTime,
+    String? endTime,
+    String? recurrenceRules,
+    String? timezonePolicy,
+  }) => LocalScheduleTemplate(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    dateKey: dateKey.present ? dateKey.value : this.dateKey,
+    taskId: taskId.present ? taskId.value : this.taskId,
+    startTime: startTime ?? this.startTime,
+    endTime: endTime ?? this.endTime,
+    recurrenceRules: recurrenceRules ?? this.recurrenceRules,
+    timezonePolicy: timezonePolicy ?? this.timezonePolicy,
+  );
+  LocalScheduleTemplate copyWithCompanion(
+    LocalScheduleTemplatesCompanion data,
+  ) {
+    return LocalScheduleTemplate(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      startTime: data.startTime.present ? data.startTime.value : this.startTime,
+      endTime: data.endTime.present ? data.endTime.value : this.endTime,
+      recurrenceRules: data.recurrenceRules.present
+          ? data.recurrenceRules.value
+          : this.recurrenceRules,
+      timezonePolicy: data.timezonePolicy.present
+          ? data.timezonePolicy.value
+          : this.timezonePolicy,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalScheduleTemplate(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('taskId: $taskId, ')
+          ..write('startTime: $startTime, ')
+          ..write('endTime: $endTime, ')
+          ..write('recurrenceRules: $recurrenceRules, ')
+          ..write('timezonePolicy: $timezonePolicy')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    dateKey,
+    taskId,
+    startTime,
+    endTime,
+    recurrenceRules,
+    timezonePolicy,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalScheduleTemplate &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.dateKey == this.dateKey &&
+          other.taskId == this.taskId &&
+          other.startTime == this.startTime &&
+          other.endTime == this.endTime &&
+          other.recurrenceRules == this.recurrenceRules &&
+          other.timezonePolicy == this.timezonePolicy);
+}
+
+class LocalScheduleTemplatesCompanion
+    extends UpdateCompanion<LocalScheduleTemplate> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String?> dateKey;
+  final Value<String?> taskId;
+  final Value<String> startTime;
+  final Value<String> endTime;
+  final Value<String> recurrenceRules;
+  final Value<String> timezonePolicy;
+  final Value<int> rowid;
+  const LocalScheduleTemplatesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.startTime = const Value.absent(),
+    this.endTime = const Value.absent(),
+    this.recurrenceRules = const Value.absent(),
+    this.timezonePolicy = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalScheduleTemplatesCompanion.insert({
+    required String id,
+    this.name = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.taskId = const Value.absent(),
+    required String startTime,
+    required String endTime,
+    required String recurrenceRules,
+    required String timezonePolicy,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       startTime = Value(startTime),
+       endTime = Value(endTime),
+       recurrenceRules = Value(recurrenceRules),
+       timezonePolicy = Value(timezonePolicy);
+  static Insertable<LocalScheduleTemplate> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? dateKey,
+    Expression<String>? taskId,
+    Expression<String>? startTime,
+    Expression<String>? endTime,
+    Expression<String>? recurrenceRules,
+    Expression<String>? timezonePolicy,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (dateKey != null) 'date_key': dateKey,
+      if (taskId != null) 'task_id': taskId,
+      if (startTime != null) 'start_time': startTime,
+      if (endTime != null) 'end_time': endTime,
+      if (recurrenceRules != null) 'recurrence_rules': recurrenceRules,
+      if (timezonePolicy != null) 'timezone_policy': timezonePolicy,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalScheduleTemplatesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String?>? dateKey,
+    Value<String?>? taskId,
+    Value<String>? startTime,
+    Value<String>? endTime,
+    Value<String>? recurrenceRules,
+    Value<String>? timezonePolicy,
+    Value<int>? rowid,
+  }) {
+    return LocalScheduleTemplatesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      dateKey: dateKey ?? this.dateKey,
+      taskId: taskId ?? this.taskId,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      recurrenceRules: recurrenceRules ?? this.recurrenceRules,
+      timezonePolicy: timezonePolicy ?? this.timezonePolicy,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (startTime.present) {
+      map['start_time'] = Variable<String>(startTime.value);
+    }
+    if (endTime.present) {
+      map['end_time'] = Variable<String>(endTime.value);
+    }
+    if (recurrenceRules.present) {
+      map['recurrence_rules'] = Variable<String>(recurrenceRules.value);
+    }
+    if (timezonePolicy.present) {
+      map['timezone_policy'] = Variable<String>(timezonePolicy.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalScheduleTemplatesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('taskId: $taskId, ')
+          ..write('startTime: $startTime, ')
+          ..write('endTime: $endTime, ')
+          ..write('recurrenceRules: $recurrenceRules, ')
+          ..write('timezonePolicy: $timezonePolicy, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $LocalTasksTable extends LocalTasks
     with TableInfo<$LocalTasksTable, LocalTask> {
   @override
@@ -639,6 +1164,20 @@ class $LocalTasksTable extends LocalTasks
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _templateIdMeta = const VerificationMeta(
+    'templateId',
+  );
+  @override
+  late final GeneratedColumn<String> templateId = GeneratedColumn<String>(
+    'template_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES local_schedule_templates (id)',
+    ),
   );
   static const VerificationMeta _dailyScheduleIdMeta = const VerificationMeta(
     'dailyScheduleId',
@@ -827,6 +1366,7 @@ class $LocalTasksTable extends LocalTasks
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    templateId,
     dailyScheduleId,
     title,
     description,
@@ -859,6 +1399,12 @@ class $LocalTasksTable extends LocalTasks
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('template_id')) {
+      context.handle(
+        _templateIdMeta,
+        templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
+      );
     }
     if (data.containsKey('daily_schedule_id')) {
       context.handle(
@@ -993,6 +1539,10 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      templateId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_id'],
+      ),
       dailyScheduleId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}daily_schedule_id'],
@@ -1064,6 +1614,7 @@ class $LocalTasksTable extends LocalTasks
 
 class LocalTask extends DataClass implements Insertable<LocalTask> {
   final String id;
+  final String? templateId;
   final String? dailyScheduleId;
   final String title;
   final String description;
@@ -1081,6 +1632,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final DateTime updatedAt;
   const LocalTask({
     required this.id,
+    this.templateId,
     this.dailyScheduleId,
     required this.title,
     required this.description,
@@ -1101,6 +1653,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    if (!nullToAbsent || templateId != null) {
+      map['template_id'] = Variable<String>(templateId);
+    }
     if (!nullToAbsent || dailyScheduleId != null) {
       map['daily_schedule_id'] = Variable<String>(dailyScheduleId);
     }
@@ -1132,6 +1687,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   LocalTasksCompanion toCompanion(bool nullToAbsent) {
     return LocalTasksCompanion(
       id: Value(id),
+      templateId: templateId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(templateId),
       dailyScheduleId: dailyScheduleId == null && nullToAbsent
           ? const Value.absent()
           : Value(dailyScheduleId),
@@ -1167,6 +1725,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return LocalTask(
       id: serializer.fromJson<String>(json['id']),
+      templateId: serializer.fromJson<String?>(json['templateId']),
       dailyScheduleId: serializer.fromJson<String?>(json['dailyScheduleId']),
       title: serializer.fromJson<String>(json['title']),
       description: serializer.fromJson<String>(json['description']),
@@ -1189,6 +1748,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'templateId': serializer.toJson<String?>(templateId),
       'dailyScheduleId': serializer.toJson<String?>(dailyScheduleId),
       'title': serializer.toJson<String>(title),
       'description': serializer.toJson<String>(description),
@@ -1209,6 +1769,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
 
   LocalTask copyWith({
     String? id,
+    Value<String?> templateId = const Value.absent(),
     Value<String?> dailyScheduleId = const Value.absent(),
     String? title,
     String? description,
@@ -1226,6 +1787,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     DateTime? updatedAt,
   }) => LocalTask(
     id: id ?? this.id,
+    templateId: templateId.present ? templateId.value : this.templateId,
     dailyScheduleId: dailyScheduleId.present
         ? dailyScheduleId.value
         : this.dailyScheduleId,
@@ -1251,6 +1813,9 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   LocalTask copyWithCompanion(LocalTasksCompanion data) {
     return LocalTask(
       id: data.id.present ? data.id.value : this.id,
+      templateId: data.templateId.present
+          ? data.templateId.value
+          : this.templateId,
       dailyScheduleId: data.dailyScheduleId.present
           ? data.dailyScheduleId.value
           : this.dailyScheduleId,
@@ -1291,6 +1856,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   String toString() {
     return (StringBuffer('LocalTask(')
           ..write('id: $id, ')
+          ..write('templateId: $templateId, ')
           ..write('dailyScheduleId: $dailyScheduleId, ')
           ..write('title: $title, ')
           ..write('description: $description, ')
@@ -1313,6 +1879,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   @override
   int get hashCode => Object.hash(
     id,
+    templateId,
     dailyScheduleId,
     title,
     description,
@@ -1334,6 +1901,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       identical(this, other) ||
       (other is LocalTask &&
           other.id == this.id &&
+          other.templateId == this.templateId &&
           other.dailyScheduleId == this.dailyScheduleId &&
           other.title == this.title &&
           other.description == this.description &&
@@ -1353,6 +1921,7 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
 
 class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<String> id;
+  final Value<String?> templateId;
   final Value<String?> dailyScheduleId;
   final Value<String> title;
   final Value<String> description;
@@ -1371,6 +1940,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<int> rowid;
   const LocalTasksCompanion({
     this.id = const Value.absent(),
+    this.templateId = const Value.absent(),
     this.dailyScheduleId = const Value.absent(),
     this.title = const Value.absent(),
     this.description = const Value.absent(),
@@ -1390,6 +1960,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   });
   LocalTasksCompanion.insert({
     required String id,
+    this.templateId = const Value.absent(),
     this.dailyScheduleId = const Value.absent(),
     required String title,
     this.description = const Value.absent(),
@@ -1412,6 +1983,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
        updatedAt = Value(updatedAt);
   static Insertable<LocalTask> custom({
     Expression<String>? id,
+    Expression<String>? templateId,
     Expression<String>? dailyScheduleId,
     Expression<String>? title,
     Expression<String>? description,
@@ -1431,6 +2003,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (templateId != null) 'template_id': templateId,
       if (dailyScheduleId != null) 'daily_schedule_id': dailyScheduleId,
       if (title != null) 'title': title,
       if (description != null) 'description': description,
@@ -1452,6 +2025,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
 
   LocalTasksCompanion copyWith({
     Value<String>? id,
+    Value<String?>? templateId,
     Value<String?>? dailyScheduleId,
     Value<String>? title,
     Value<String>? description,
@@ -1471,6 +2045,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   }) {
     return LocalTasksCompanion(
       id: id ?? this.id,
+      templateId: templateId ?? this.templateId,
       dailyScheduleId: dailyScheduleId ?? this.dailyScheduleId,
       title: title ?? this.title,
       description: description ?? this.description,
@@ -1495,6 +2070,9 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (templateId.present) {
+      map['template_id'] = Variable<String>(templateId.value);
     }
     if (dailyScheduleId.present) {
       map['daily_schedule_id'] = Variable<String>(dailyScheduleId.value);
@@ -1551,6 +2129,7 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   String toString() {
     return (StringBuffer('LocalTasksCompanion(')
           ..write('id: $id, ')
+          ..write('templateId: $templateId, ')
           ..write('dailyScheduleId: $dailyScheduleId, ')
           ..write('title: $title, ')
           ..write('description: $description, ')
@@ -1875,437 +2454,6 @@ class LocalOverridesCompanion extends UpdateCompanion<LocalOverride> {
           ..write('taskId: $taskId, ')
           ..write('reason: $reason, ')
           ..write('createdAt: $createdAt, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $LocalScheduleTemplatesTable extends LocalScheduleTemplates
-    with TableInfo<$LocalScheduleTemplatesTable, LocalScheduleTemplate> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $LocalScheduleTemplatesTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<String> id = GeneratedColumn<String>(
-    'id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
-  @override
-  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
-    'task_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES local_tasks (id)',
-    ),
-  );
-  static const VerificationMeta _startTimeMeta = const VerificationMeta(
-    'startTime',
-  );
-  @override
-  late final GeneratedColumn<String> startTime = GeneratedColumn<String>(
-    'start_time',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _endTimeMeta = const VerificationMeta(
-    'endTime',
-  );
-  @override
-  late final GeneratedColumn<String> endTime = GeneratedColumn<String>(
-    'end_time',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _recurrenceRulesMeta = const VerificationMeta(
-    'recurrenceRules',
-  );
-  @override
-  late final GeneratedColumn<String> recurrenceRules = GeneratedColumn<String>(
-    'recurrence_rules',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _timezonePolicyMeta = const VerificationMeta(
-    'timezonePolicy',
-  );
-  @override
-  late final GeneratedColumn<String> timezonePolicy = GeneratedColumn<String>(
-    'timezone_policy',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    id,
-    taskId,
-    startTime,
-    endTime,
-    recurrenceRules,
-    timezonePolicy,
-  ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'local_schedule_templates';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<LocalScheduleTemplate> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    } else if (isInserting) {
-      context.missing(_idMeta);
-    }
-    if (data.containsKey('task_id')) {
-      context.handle(
-        _taskIdMeta,
-        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_taskIdMeta);
-    }
-    if (data.containsKey('start_time')) {
-      context.handle(
-        _startTimeMeta,
-        startTime.isAcceptableOrUnknown(data['start_time']!, _startTimeMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_startTimeMeta);
-    }
-    if (data.containsKey('end_time')) {
-      context.handle(
-        _endTimeMeta,
-        endTime.isAcceptableOrUnknown(data['end_time']!, _endTimeMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_endTimeMeta);
-    }
-    if (data.containsKey('recurrence_rules')) {
-      context.handle(
-        _recurrenceRulesMeta,
-        recurrenceRules.isAcceptableOrUnknown(
-          data['recurrence_rules']!,
-          _recurrenceRulesMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_recurrenceRulesMeta);
-    }
-    if (data.containsKey('timezone_policy')) {
-      context.handle(
-        _timezonePolicyMeta,
-        timezonePolicy.isAcceptableOrUnknown(
-          data['timezone_policy']!,
-          _timezonePolicyMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_timezonePolicyMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  LocalScheduleTemplate map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return LocalScheduleTemplate(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}id'],
-      )!,
-      taskId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}task_id'],
-      )!,
-      startTime: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}start_time'],
-      )!,
-      endTime: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}end_time'],
-      )!,
-      recurrenceRules: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}recurrence_rules'],
-      )!,
-      timezonePolicy: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}timezone_policy'],
-      )!,
-    );
-  }
-
-  @override
-  $LocalScheduleTemplatesTable createAlias(String alias) {
-    return $LocalScheduleTemplatesTable(attachedDatabase, alias);
-  }
-}
-
-class LocalScheduleTemplate extends DataClass
-    implements Insertable<LocalScheduleTemplate> {
-  final String id;
-  final String taskId;
-  final String startTime;
-  final String endTime;
-  final String recurrenceRules;
-  final String timezonePolicy;
-  const LocalScheduleTemplate({
-    required this.id,
-    required this.taskId,
-    required this.startTime,
-    required this.endTime,
-    required this.recurrenceRules,
-    required this.timezonePolicy,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<String>(id);
-    map['task_id'] = Variable<String>(taskId);
-    map['start_time'] = Variable<String>(startTime);
-    map['end_time'] = Variable<String>(endTime);
-    map['recurrence_rules'] = Variable<String>(recurrenceRules);
-    map['timezone_policy'] = Variable<String>(timezonePolicy);
-    return map;
-  }
-
-  LocalScheduleTemplatesCompanion toCompanion(bool nullToAbsent) {
-    return LocalScheduleTemplatesCompanion(
-      id: Value(id),
-      taskId: Value(taskId),
-      startTime: Value(startTime),
-      endTime: Value(endTime),
-      recurrenceRules: Value(recurrenceRules),
-      timezonePolicy: Value(timezonePolicy),
-    );
-  }
-
-  factory LocalScheduleTemplate.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return LocalScheduleTemplate(
-      id: serializer.fromJson<String>(json['id']),
-      taskId: serializer.fromJson<String>(json['taskId']),
-      startTime: serializer.fromJson<String>(json['startTime']),
-      endTime: serializer.fromJson<String>(json['endTime']),
-      recurrenceRules: serializer.fromJson<String>(json['recurrenceRules']),
-      timezonePolicy: serializer.fromJson<String>(json['timezonePolicy']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<String>(id),
-      'taskId': serializer.toJson<String>(taskId),
-      'startTime': serializer.toJson<String>(startTime),
-      'endTime': serializer.toJson<String>(endTime),
-      'recurrenceRules': serializer.toJson<String>(recurrenceRules),
-      'timezonePolicy': serializer.toJson<String>(timezonePolicy),
-    };
-  }
-
-  LocalScheduleTemplate copyWith({
-    String? id,
-    String? taskId,
-    String? startTime,
-    String? endTime,
-    String? recurrenceRules,
-    String? timezonePolicy,
-  }) => LocalScheduleTemplate(
-    id: id ?? this.id,
-    taskId: taskId ?? this.taskId,
-    startTime: startTime ?? this.startTime,
-    endTime: endTime ?? this.endTime,
-    recurrenceRules: recurrenceRules ?? this.recurrenceRules,
-    timezonePolicy: timezonePolicy ?? this.timezonePolicy,
-  );
-  LocalScheduleTemplate copyWithCompanion(
-    LocalScheduleTemplatesCompanion data,
-  ) {
-    return LocalScheduleTemplate(
-      id: data.id.present ? data.id.value : this.id,
-      taskId: data.taskId.present ? data.taskId.value : this.taskId,
-      startTime: data.startTime.present ? data.startTime.value : this.startTime,
-      endTime: data.endTime.present ? data.endTime.value : this.endTime,
-      recurrenceRules: data.recurrenceRules.present
-          ? data.recurrenceRules.value
-          : this.recurrenceRules,
-      timezonePolicy: data.timezonePolicy.present
-          ? data.timezonePolicy.value
-          : this.timezonePolicy,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('LocalScheduleTemplate(')
-          ..write('id: $id, ')
-          ..write('taskId: $taskId, ')
-          ..write('startTime: $startTime, ')
-          ..write('endTime: $endTime, ')
-          ..write('recurrenceRules: $recurrenceRules, ')
-          ..write('timezonePolicy: $timezonePolicy')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    id,
-    taskId,
-    startTime,
-    endTime,
-    recurrenceRules,
-    timezonePolicy,
-  );
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is LocalScheduleTemplate &&
-          other.id == this.id &&
-          other.taskId == this.taskId &&
-          other.startTime == this.startTime &&
-          other.endTime == this.endTime &&
-          other.recurrenceRules == this.recurrenceRules &&
-          other.timezonePolicy == this.timezonePolicy);
-}
-
-class LocalScheduleTemplatesCompanion
-    extends UpdateCompanion<LocalScheduleTemplate> {
-  final Value<String> id;
-  final Value<String> taskId;
-  final Value<String> startTime;
-  final Value<String> endTime;
-  final Value<String> recurrenceRules;
-  final Value<String> timezonePolicy;
-  final Value<int> rowid;
-  const LocalScheduleTemplatesCompanion({
-    this.id = const Value.absent(),
-    this.taskId = const Value.absent(),
-    this.startTime = const Value.absent(),
-    this.endTime = const Value.absent(),
-    this.recurrenceRules = const Value.absent(),
-    this.timezonePolicy = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  LocalScheduleTemplatesCompanion.insert({
-    required String id,
-    required String taskId,
-    required String startTime,
-    required String endTime,
-    required String recurrenceRules,
-    required String timezonePolicy,
-    this.rowid = const Value.absent(),
-  }) : id = Value(id),
-       taskId = Value(taskId),
-       startTime = Value(startTime),
-       endTime = Value(endTime),
-       recurrenceRules = Value(recurrenceRules),
-       timezonePolicy = Value(timezonePolicy);
-  static Insertable<LocalScheduleTemplate> custom({
-    Expression<String>? id,
-    Expression<String>? taskId,
-    Expression<String>? startTime,
-    Expression<String>? endTime,
-    Expression<String>? recurrenceRules,
-    Expression<String>? timezonePolicy,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (taskId != null) 'task_id': taskId,
-      if (startTime != null) 'start_time': startTime,
-      if (endTime != null) 'end_time': endTime,
-      if (recurrenceRules != null) 'recurrence_rules': recurrenceRules,
-      if (timezonePolicy != null) 'timezone_policy': timezonePolicy,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  LocalScheduleTemplatesCompanion copyWith({
-    Value<String>? id,
-    Value<String>? taskId,
-    Value<String>? startTime,
-    Value<String>? endTime,
-    Value<String>? recurrenceRules,
-    Value<String>? timezonePolicy,
-    Value<int>? rowid,
-  }) {
-    return LocalScheduleTemplatesCompanion(
-      id: id ?? this.id,
-      taskId: taskId ?? this.taskId,
-      startTime: startTime ?? this.startTime,
-      endTime: endTime ?? this.endTime,
-      recurrenceRules: recurrenceRules ?? this.recurrenceRules,
-      timezonePolicy: timezonePolicy ?? this.timezonePolicy,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<String>(id.value);
-    }
-    if (taskId.present) {
-      map['task_id'] = Variable<String>(taskId.value);
-    }
-    if (startTime.present) {
-      map['start_time'] = Variable<String>(startTime.value);
-    }
-    if (endTime.present) {
-      map['end_time'] = Variable<String>(endTime.value);
-    }
-    if (recurrenceRules.present) {
-      map['recurrence_rules'] = Variable<String>(recurrenceRules.value);
-    }
-    if (timezonePolicy.present) {
-      map['timezone_policy'] = Variable<String>(timezonePolicy.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('LocalScheduleTemplatesCompanion(')
-          ..write('id: $id, ')
-          ..write('taskId: $taskId, ')
-          ..write('startTime: $startTime, ')
-          ..write('endTime: $endTime, ')
-          ..write('recurrenceRules: $recurrenceRules, ')
-          ..write('timezonePolicy: $timezonePolicy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4185,10 +4333,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AppPreferencesTable appPreferences = $AppPreferencesTable(this);
   late final $LocalDailySchedulesTable localDailySchedules =
       $LocalDailySchedulesTable(this);
-  late final $LocalTasksTable localTasks = $LocalTasksTable(this);
-  late final $LocalOverridesTable localOverrides = $LocalOverridesTable(this);
   late final $LocalScheduleTemplatesTable localScheduleTemplates =
       $LocalScheduleTemplatesTable(this);
+  late final $LocalTasksTable localTasks = $LocalTasksTable(this);
+  late final $LocalOverridesTable localOverrides = $LocalOverridesTable(this);
   late final $LocalScheduleOccurrencesTable localScheduleOccurrences =
       $LocalScheduleOccurrencesTable(this);
   late final $LocalCompletionRecordsTable localCompletionRecords =
@@ -4203,9 +4351,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     appPreferences,
     localDailySchedules,
+    localScheduleTemplates,
     localTasks,
     localOverrides,
-    localScheduleTemplates,
     localScheduleOccurrences,
     localCompletionRecords,
     localOverrideRecords,
@@ -4704,8 +4852,621 @@ typedef $$LocalDailySchedulesTableProcessedTableManager =
       LocalDailySchedule,
       PrefetchHooks Function({bool localTasksRefs})
     >;
+typedef $$LocalScheduleTemplatesTableCreateCompanionBuilder =
+    LocalScheduleTemplatesCompanion Function({
+      required String id,
+      Value<String> name,
+      Value<String?> dateKey,
+      Value<String?> taskId,
+      required String startTime,
+      required String endTime,
+      required String recurrenceRules,
+      required String timezonePolicy,
+      Value<int> rowid,
+    });
+typedef $$LocalScheduleTemplatesTableUpdateCompanionBuilder =
+    LocalScheduleTemplatesCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String?> dateKey,
+      Value<String?> taskId,
+      Value<String> startTime,
+      Value<String> endTime,
+      Value<String> recurrenceRules,
+      Value<String> timezonePolicy,
+      Value<int> rowid,
+    });
+
+final class $$LocalScheduleTemplatesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $LocalScheduleTemplatesTable,
+          LocalScheduleTemplate
+        > {
+  $$LocalScheduleTemplatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $LocalTasksTable _taskIdTable(_$AppDatabase db) => db.localTasks
+      .createAlias('local_schedule_templates__task_id__local_tasks__id');
+
+  $$LocalTasksTableProcessedTableManager? get taskId {
+    final $_column = $_itemColumn<String>('task_id');
+    if ($_column == null) return null;
+    final manager = $$LocalTasksTableTableManager(
+      $_db,
+      $_db.localTasks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_taskIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$LocalTasksTable, List<LocalTask>>
+  _localTasksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.localTasks,
+    aliasName: 'local_schedule_templates__id__local_tasks__template_id',
+  );
+
+  $$LocalTasksTableProcessedTableManager get localTasksRefs {
+    final manager = $$LocalTasksTableTableManager(
+      $_db,
+      $_db.localTasks,
+    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_localTasksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $LocalScheduleOccurrencesTable,
+    List<LocalScheduleOccurrence>
+  >
+  _localScheduleOccurrencesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.localScheduleOccurrences,
+    aliasName:
+        'local_schedule_templates__id__local_schedule_occurrences__template_id',
+  );
+
+  $$LocalScheduleOccurrencesTableProcessedTableManager
+  get localScheduleOccurrencesRefs {
+    final manager = $$LocalScheduleOccurrencesTableTableManager(
+      $_db,
+      $_db.localScheduleOccurrences,
+    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _localScheduleOccurrencesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$LocalScheduleTemplatesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalScheduleTemplatesTable> {
+  $$LocalScheduleTemplatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get startTime => $composableBuilder(
+    column: $table.startTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get endTime => $composableBuilder(
+    column: $table.endTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrenceRules => $composableBuilder(
+    column: $table.recurrenceRules,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get timezonePolicy => $composableBuilder(
+    column: $table.timezonePolicy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$LocalTasksTableFilterComposer get taskId {
+    final $$LocalTasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableFilterComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> localTasksRefs(
+    Expression<bool> Function($$LocalTasksTableFilterComposer f) f,
+  ) {
+    final $$LocalTasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableFilterComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> localScheduleOccurrencesRefs(
+    Expression<bool> Function($$LocalScheduleOccurrencesTableFilterComposer f)
+    f,
+  ) {
+    final $$LocalScheduleOccurrencesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.localScheduleOccurrences,
+          getReferencedColumn: (t) => t.templateId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalScheduleOccurrencesTableFilterComposer(
+                $db: $db,
+                $table: $db.localScheduleOccurrences,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$LocalScheduleTemplatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalScheduleTemplatesTable> {
+  $$LocalScheduleTemplatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get startTime => $composableBuilder(
+    column: $table.startTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get endTime => $composableBuilder(
+    column: $table.endTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recurrenceRules => $composableBuilder(
+    column: $table.recurrenceRules,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get timezonePolicy => $composableBuilder(
+    column: $table.timezonePolicy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$LocalTasksTableOrderingComposer get taskId {
+    final $$LocalTasksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableOrderingComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LocalScheduleTemplatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalScheduleTemplatesTable> {
+  $$LocalScheduleTemplatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<String> get startTime =>
+      $composableBuilder(column: $table.startTime, builder: (column) => column);
+
+  GeneratedColumn<String> get endTime =>
+      $composableBuilder(column: $table.endTime, builder: (column) => column);
+
+  GeneratedColumn<String> get recurrenceRules => $composableBuilder(
+    column: $table.recurrenceRules,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get timezonePolicy => $composableBuilder(
+    column: $table.timezonePolicy,
+    builder: (column) => column,
+  );
+
+  $$LocalTasksTableAnnotationComposer get taskId {
+    final $$LocalTasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> localTasksRefs<T extends Object>(
+    Expression<T> Function($$LocalTasksTableAnnotationComposer a) f,
+  ) {
+    final $$LocalTasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localTasks,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalTasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> localScheduleOccurrencesRefs<T extends Object>(
+    Expression<T> Function($$LocalScheduleOccurrencesTableAnnotationComposer a)
+    f,
+  ) {
+    final $$LocalScheduleOccurrencesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.localScheduleOccurrences,
+          getReferencedColumn: (t) => t.templateId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalScheduleOccurrencesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.localScheduleOccurrences,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$LocalScheduleTemplatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalScheduleTemplatesTable,
+          LocalScheduleTemplate,
+          $$LocalScheduleTemplatesTableFilterComposer,
+          $$LocalScheduleTemplatesTableOrderingComposer,
+          $$LocalScheduleTemplatesTableAnnotationComposer,
+          $$LocalScheduleTemplatesTableCreateCompanionBuilder,
+          $$LocalScheduleTemplatesTableUpdateCompanionBuilder,
+          (LocalScheduleTemplate, $$LocalScheduleTemplatesTableReferences),
+          LocalScheduleTemplate,
+          PrefetchHooks Function({
+            bool taskId,
+            bool localTasksRefs,
+            bool localScheduleOccurrencesRefs,
+          })
+        > {
+  $$LocalScheduleTemplatesTableTableManager(
+    _$AppDatabase db,
+    $LocalScheduleTemplatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalScheduleTemplatesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LocalScheduleTemplatesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalScheduleTemplatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> dateKey = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
+                Value<String> startTime = const Value.absent(),
+                Value<String> endTime = const Value.absent(),
+                Value<String> recurrenceRules = const Value.absent(),
+                Value<String> timezonePolicy = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalScheduleTemplatesCompanion(
+                id: id,
+                name: name,
+                dateKey: dateKey,
+                taskId: taskId,
+                startTime: startTime,
+                endTime: endTime,
+                recurrenceRules: recurrenceRules,
+                timezonePolicy: timezonePolicy,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> name = const Value.absent(),
+                Value<String?> dateKey = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
+                required String startTime,
+                required String endTime,
+                required String recurrenceRules,
+                required String timezonePolicy,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalScheduleTemplatesCompanion.insert(
+                id: id,
+                name: name,
+                dateKey: dateKey,
+                taskId: taskId,
+                startTime: startTime,
+                endTime: endTime,
+                recurrenceRules: recurrenceRules,
+                timezonePolicy: timezonePolicy,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalScheduleTemplatesTable,
+                    LocalScheduleTemplate
+                  >(table),
+                  $$LocalScheduleTemplatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                taskId = false,
+                localTasksRefs = false,
+                localScheduleOccurrencesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (localTasksRefs) db.localTasks,
+                    if (localScheduleOccurrencesRefs)
+                      db.localScheduleOccurrences,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (taskId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.taskId,
+                            referencedTable:
+                                $$LocalScheduleTemplatesTableReferences
+                                    ._taskIdTable(db),
+                            referencedColumn:
+                                $$LocalScheduleTemplatesTableReferences
+                                    ._taskIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (localTasksRefs)
+                        await $_getPrefetchedData<
+                          LocalScheduleTemplate,
+                          $LocalScheduleTemplatesTable,
+                          LocalTask
+                        >(
+                          currentTable: table,
+                          referencedTable:
+                              $$LocalScheduleTemplatesTableReferences
+                                  ._localTasksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LocalScheduleTemplatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).localTasksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.templateId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (localScheduleOccurrencesRefs)
+                        await $_getPrefetchedData<
+                          LocalScheduleTemplate,
+                          $LocalScheduleTemplatesTable,
+                          LocalScheduleOccurrence
+                        >(
+                          currentTable: table,
+                          referencedTable:
+                              $$LocalScheduleTemplatesTableReferences
+                                  ._localScheduleOccurrencesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LocalScheduleTemplatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).localScheduleOccurrencesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.templateId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$LocalScheduleTemplatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalScheduleTemplatesTable,
+      LocalScheduleTemplate,
+      $$LocalScheduleTemplatesTableFilterComposer,
+      $$LocalScheduleTemplatesTableOrderingComposer,
+      $$LocalScheduleTemplatesTableAnnotationComposer,
+      $$LocalScheduleTemplatesTableCreateCompanionBuilder,
+      $$LocalScheduleTemplatesTableUpdateCompanionBuilder,
+      (LocalScheduleTemplate, $$LocalScheduleTemplatesTableReferences),
+      LocalScheduleTemplate,
+      PrefetchHooks Function({
+        bool taskId,
+        bool localTasksRefs,
+        bool localScheduleOccurrencesRefs,
+      })
+    >;
 typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
   required String id,
+  Value<String?> templateId,
   Value<String?> dailyScheduleId,
   required String title,
   Value<String> description,
@@ -4725,6 +5486,7 @@ typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
 });
 typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
   Value<String> id,
+  Value<String?> templateId,
   Value<String?> dailyScheduleId,
   Value<String> title,
   Value<String> description,
@@ -4747,6 +5509,24 @@ final class $$LocalTasksTableReferences
     extends BaseReferences<_$AppDatabase, $LocalTasksTable, LocalTask> {
   $$LocalTasksTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
+  static $LocalScheduleTemplatesTable _templateIdTable(_$AppDatabase db) => db
+      .localScheduleTemplates
+      .createAlias('local_tasks__template_id__local_schedule_templates__id');
+
+  $$LocalScheduleTemplatesTableProcessedTableManager? get templateId {
+    final $_column = $_itemColumn<String>('template_id');
+    if ($_column == null) return null;
+    final manager = $$LocalScheduleTemplatesTableTableManager(
+      $_db,
+      $_db.localScheduleTemplates,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_templateIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
   static $LocalDailySchedulesTable _dailyScheduleIdTable(_$AppDatabase db) => db
       .localDailySchedules
       .createAlias('local_tasks__daily_schedule_id__local_daily_schedules__id');
@@ -4762,24 +5542,6 @@ final class $$LocalTasksTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static MultiTypedResultKey<$LocalOverridesTable, List<LocalOverride>>
-  _localOverridesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.localOverrides,
-    aliasName: 'local_tasks__id__local_overrides__task_id',
-  );
-
-  $$LocalOverridesTableProcessedTableManager get localOverridesRefs {
-    final manager = $$LocalOverridesTableTableManager(
-      $_db,
-      $_db.localOverrides,
-    ).filter((f) => f.taskId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_localOverridesRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 
@@ -4803,6 +5565,24 @@ final class $$LocalTasksTableReferences
     final cache = $_typedResult.readTableOrNull(
       _localScheduleTemplatesRefsTable($_db),
     );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$LocalOverridesTable, List<LocalOverride>>
+  _localOverridesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.localOverrides,
+    aliasName: 'local_tasks__id__local_overrides__task_id',
+  );
+
+  $$LocalOverridesTableProcessedTableManager get localOverridesRefs {
+    final manager = $$LocalOverridesTableTableManager(
+      $_db,
+      $_db.localOverrides,
+    ).filter((f) => f.taskId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_localOverridesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4893,6 +5673,30 @@ class $$LocalTasksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  $$LocalScheduleTemplatesTableFilterComposer get templateId {
+    final $$LocalScheduleTemplatesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.localScheduleTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalScheduleTemplatesTableFilterComposer(
+                $db: $db,
+                $table: $db.localScheduleTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
   $$LocalDailySchedulesTableFilterComposer get dailyScheduleId {
     final $$LocalDailySchedulesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -4914,31 +5718,6 @@ class $$LocalTasksTableFilterComposer
           ),
     );
     return composer;
-  }
-
-  Expression<bool> localOverridesRefs(
-    Expression<bool> Function($$LocalOverridesTableFilterComposer f) f,
-  ) {
-    final $$LocalOverridesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.localOverrides,
-      getReferencedColumn: (t) => t.taskId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalOverridesTableFilterComposer(
-            $db: $db,
-            $table: $db.localOverrides,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
   }
 
   Expression<bool> localScheduleTemplatesRefs(
@@ -4964,6 +5743,31 @@ class $$LocalTasksTableFilterComposer
                     $removeJoinBuilderFromRootComposer,
               ),
         );
+    return f(composer);
+  }
+
+  Expression<bool> localOverridesRefs(
+    Expression<bool> Function($$LocalOverridesTableFilterComposer f) f,
+  ) {
+    final $$LocalOverridesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localOverrides,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOverridesTableFilterComposer(
+            $db: $db,
+            $table: $db.localOverrides,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
     return f(composer);
   }
 }
@@ -5051,6 +5855,30 @@ class $$LocalTasksTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$LocalScheduleTemplatesTableOrderingComposer get templateId {
+    final $$LocalScheduleTemplatesTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.localScheduleTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalScheduleTemplatesTableOrderingComposer(
+                $db: $db,
+                $table: $db.localScheduleTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
 
   $$LocalDailySchedulesTableOrderingComposer get dailyScheduleId {
     final $$LocalDailySchedulesTableOrderingComposer composer =
@@ -5147,6 +5975,30 @@ class $$LocalTasksTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  $$LocalScheduleTemplatesTableAnnotationComposer get templateId {
+    final $$LocalScheduleTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.localScheduleTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$LocalScheduleTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.localScheduleTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
   $$LocalDailySchedulesTableAnnotationComposer get dailyScheduleId {
     final $$LocalDailySchedulesTableAnnotationComposer composer =
         $composerBuilder(
@@ -5169,31 +6021,6 @@ class $$LocalTasksTableAnnotationComposer
               ),
         );
     return composer;
-  }
-
-  Expression<T> localOverridesRefs<T extends Object>(
-    Expression<T> Function($$LocalOverridesTableAnnotationComposer a) f,
-  ) {
-    final $$LocalOverridesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.localOverrides,
-      getReferencedColumn: (t) => t.taskId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalOverridesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.localOverrides,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
   }
 
   Expression<T> localScheduleTemplatesRefs<T extends Object>(
@@ -5221,6 +6048,31 @@ class $$LocalTasksTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> localOverridesRefs<T extends Object>(
+    Expression<T> Function($$LocalOverridesTableAnnotationComposer a) f,
+  ) {
+    final $$LocalOverridesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.localOverrides,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOverridesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localOverrides,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$LocalTasksTableTableManager
@@ -5237,9 +6089,10 @@ class $$LocalTasksTableTableManager
           (LocalTask, $$LocalTasksTableReferences),
           LocalTask,
           PrefetchHooks Function({
+            bool templateId,
             bool dailyScheduleId,
-            bool localOverridesRefs,
             bool localScheduleTemplatesRefs,
+            bool localOverridesRefs,
           })
         > {
   $$LocalTasksTableTableManager(_$AppDatabase db, $LocalTasksTable table)
@@ -5256,6 +6109,7 @@ class $$LocalTasksTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String?> templateId = const Value.absent(),
                 Value<String?> dailyScheduleId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String> description = const Value.absent(),
@@ -5274,6 +6128,7 @@ class $$LocalTasksTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => LocalTasksCompanion(
                 id: id,
+                templateId: templateId,
                 dailyScheduleId: dailyScheduleId,
                 title: title,
                 description: description,
@@ -5294,6 +6149,7 @@ class $$LocalTasksTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String?> templateId = const Value.absent(),
                 Value<String?> dailyScheduleId = const Value.absent(),
                 required String title,
                 Value<String> description = const Value.absent(),
@@ -5312,6 +6168,7 @@ class $$LocalTasksTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => LocalTasksCompanion.insert(
                 id: id,
+                templateId: templateId,
                 dailyScheduleId: dailyScheduleId,
                 title: title,
                 description: description,
@@ -5339,15 +6196,16 @@ class $$LocalTasksTableTableManager
               .toList(),
           prefetchHooksCallback:
               ({
+                templateId = false,
                 dailyScheduleId = false,
-                localOverridesRefs = false,
                 localScheduleTemplatesRefs = false,
+                localOverridesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
-                    if (localOverridesRefs) db.localOverrides,
                     if (localScheduleTemplatesRefs) db.localScheduleTemplates,
+                    if (localOverridesRefs) db.localOverrides,
                   ],
                   addJoins:
                       <
@@ -5365,6 +6223,17 @@ class $$LocalTasksTableTableManager
                           dynamic
                         >
                       >(state) {
+                        if (templateId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.templateId,
+                            referencedTable: $$LocalTasksTableReferences
+                                ._templateIdTable(db),
+                            referencedColumn: $$LocalTasksTableReferences
+                                ._templateIdTable(db)
+                                .id,
+                          ) as T;
+                        }
                         if (dailyScheduleId) {
                           state = state.withJoin(
                             currentTable: table,
@@ -5381,27 +6250,6 @@ class $$LocalTasksTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
-                      if (localOverridesRefs)
-                        await $_getPrefetchedData<
-                          LocalTask,
-                          $LocalTasksTable,
-                          LocalOverride
-                        >(
-                          currentTable: table,
-                          referencedTable: $$LocalTasksTableReferences
-                              ._localOverridesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$LocalTasksTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).localOverridesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.taskId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
                       if (localScheduleTemplatesRefs)
                         await $_getPrefetchedData<
                           LocalTask,
@@ -5417,6 +6265,27 @@ class $$LocalTasksTableTableManager
                                 table,
                                 p0,
                               ).localScheduleTemplatesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.taskId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (localOverridesRefs)
+                        await $_getPrefetchedData<
+                          LocalTask,
+                          $LocalTasksTable,
+                          LocalOverride
+                        >(
+                          currentTable: table,
+                          referencedTable: $$LocalTasksTableReferences
+                              ._localOverridesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LocalTasksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).localOverridesRefs,
                           referencedItemsForCurrentItem:
                               (item, referencedItems) => referencedItems.where(
                                 (e) => e.taskId == item.id,
@@ -5444,9 +6313,10 @@ typedef $$LocalTasksTableProcessedTableManager =
       (LocalTask, $$LocalTasksTableReferences),
       LocalTask,
       PrefetchHooks Function({
+        bool templateId,
         bool dailyScheduleId,
-        bool localOverridesRefs,
         bool localScheduleTemplatesRefs,
+        bool localOverridesRefs,
       })
     >;
 typedef $$LocalOverridesTableCreateCompanionBuilder =
@@ -5750,480 +6620,6 @@ typedef $$LocalOverridesTableProcessedTableManager =
       (LocalOverride, $$LocalOverridesTableReferences),
       LocalOverride,
       PrefetchHooks Function({bool taskId})
-    >;
-typedef $$LocalScheduleTemplatesTableCreateCompanionBuilder =
-    LocalScheduleTemplatesCompanion Function({
-      required String id,
-      required String taskId,
-      required String startTime,
-      required String endTime,
-      required String recurrenceRules,
-      required String timezonePolicy,
-      Value<int> rowid,
-    });
-typedef $$LocalScheduleTemplatesTableUpdateCompanionBuilder =
-    LocalScheduleTemplatesCompanion Function({
-      Value<String> id,
-      Value<String> taskId,
-      Value<String> startTime,
-      Value<String> endTime,
-      Value<String> recurrenceRules,
-      Value<String> timezonePolicy,
-      Value<int> rowid,
-    });
-
-final class $$LocalScheduleTemplatesTableReferences
-    extends
-        BaseReferences<
-          _$AppDatabase,
-          $LocalScheduleTemplatesTable,
-          LocalScheduleTemplate
-        > {
-  $$LocalScheduleTemplatesTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $LocalTasksTable _taskIdTable(_$AppDatabase db) => db.localTasks
-      .createAlias('local_schedule_templates__task_id__local_tasks__id');
-
-  $$LocalTasksTableProcessedTableManager get taskId {
-    final $_column = $_itemColumn<String>('task_id')!;
-
-    final manager = $$LocalTasksTableTableManager(
-      $_db,
-      $_db.localTasks,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_taskIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $LocalScheduleOccurrencesTable,
-    List<LocalScheduleOccurrence>
-  >
-  _localScheduleOccurrencesRefsTable(
-    _$AppDatabase db,
-  ) => MultiTypedResultKey.fromTable(
-    db.localScheduleOccurrences,
-    aliasName:
-        'local_schedule_templates__id__local_schedule_occurrences__template_id',
-  );
-
-  $$LocalScheduleOccurrencesTableProcessedTableManager
-  get localScheduleOccurrencesRefs {
-    final manager = $$LocalScheduleOccurrencesTableTableManager(
-      $_db,
-      $_db.localScheduleOccurrences,
-    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _localScheduleOccurrencesRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
-
-class $$LocalScheduleTemplatesTableFilterComposer
-    extends Composer<_$AppDatabase, $LocalScheduleTemplatesTable> {
-  $$LocalScheduleTemplatesTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get startTime => $composableBuilder(
-    column: $table.startTime,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get endTime => $composableBuilder(
-    column: $table.endTime,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get recurrenceRules => $composableBuilder(
-    column: $table.recurrenceRules,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get timezonePolicy => $composableBuilder(
-    column: $table.timezonePolicy,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  $$LocalTasksTableFilterComposer get taskId {
-    final $$LocalTasksTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.taskId,
-      referencedTable: $db.localTasks,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalTasksTableFilterComposer(
-            $db: $db,
-            $table: $db.localTasks,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<bool> localScheduleOccurrencesRefs(
-    Expression<bool> Function($$LocalScheduleOccurrencesTableFilterComposer f)
-    f,
-  ) {
-    final $$LocalScheduleOccurrencesTableFilterComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.localScheduleOccurrences,
-          getReferencedColumn: (t) => t.templateId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$LocalScheduleOccurrencesTableFilterComposer(
-                $db: $db,
-                $table: $db.localScheduleOccurrences,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-}
-
-class $$LocalScheduleTemplatesTableOrderingComposer
-    extends Composer<_$AppDatabase, $LocalScheduleTemplatesTable> {
-  $$LocalScheduleTemplatesTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get startTime => $composableBuilder(
-    column: $table.startTime,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get endTime => $composableBuilder(
-    column: $table.endTime,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get recurrenceRules => $composableBuilder(
-    column: $table.recurrenceRules,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get timezonePolicy => $composableBuilder(
-    column: $table.timezonePolicy,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  $$LocalTasksTableOrderingComposer get taskId {
-    final $$LocalTasksTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.taskId,
-      referencedTable: $db.localTasks,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalTasksTableOrderingComposer(
-            $db: $db,
-            $table: $db.localTasks,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-}
-
-class $$LocalScheduleTemplatesTableAnnotationComposer
-    extends Composer<_$AppDatabase, $LocalScheduleTemplatesTable> {
-  $$LocalScheduleTemplatesTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get startTime =>
-      $composableBuilder(column: $table.startTime, builder: (column) => column);
-
-  GeneratedColumn<String> get endTime =>
-      $composableBuilder(column: $table.endTime, builder: (column) => column);
-
-  GeneratedColumn<String> get recurrenceRules => $composableBuilder(
-    column: $table.recurrenceRules,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get timezonePolicy => $composableBuilder(
-    column: $table.timezonePolicy,
-    builder: (column) => column,
-  );
-
-  $$LocalTasksTableAnnotationComposer get taskId {
-    final $$LocalTasksTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.taskId,
-      referencedTable: $db.localTasks,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalTasksTableAnnotationComposer(
-            $db: $db,
-            $table: $db.localTasks,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<T> localScheduleOccurrencesRefs<T extends Object>(
-    Expression<T> Function($$LocalScheduleOccurrencesTableAnnotationComposer a)
-    f,
-  ) {
-    final $$LocalScheduleOccurrencesTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.localScheduleOccurrences,
-          getReferencedColumn: (t) => t.templateId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$LocalScheduleOccurrencesTableAnnotationComposer(
-                $db: $db,
-                $table: $db.localScheduleOccurrences,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-}
-
-class $$LocalScheduleTemplatesTableTableManager
-    extends
-        RootTableManager<
-          _$AppDatabase,
-          $LocalScheduleTemplatesTable,
-          LocalScheduleTemplate,
-          $$LocalScheduleTemplatesTableFilterComposer,
-          $$LocalScheduleTemplatesTableOrderingComposer,
-          $$LocalScheduleTemplatesTableAnnotationComposer,
-          $$LocalScheduleTemplatesTableCreateCompanionBuilder,
-          $$LocalScheduleTemplatesTableUpdateCompanionBuilder,
-          (LocalScheduleTemplate, $$LocalScheduleTemplatesTableReferences),
-          LocalScheduleTemplate,
-          PrefetchHooks Function({
-            bool taskId,
-            bool localScheduleOccurrencesRefs,
-          })
-        > {
-  $$LocalScheduleTemplatesTableTableManager(
-    _$AppDatabase db,
-    $LocalScheduleTemplatesTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$LocalScheduleTemplatesTableFilterComposer(
-                $db: db,
-                $table: table,
-              ),
-          createOrderingComposer: () =>
-              $$LocalScheduleTemplatesTableOrderingComposer(
-                $db: db,
-                $table: table,
-              ),
-          createComputedFieldComposer: () =>
-              $$LocalScheduleTemplatesTableAnnotationComposer(
-                $db: db,
-                $table: table,
-              ),
-          updateCompanionCallback:
-              ({
-                Value<String> id = const Value.absent(),
-                Value<String> taskId = const Value.absent(),
-                Value<String> startTime = const Value.absent(),
-                Value<String> endTime = const Value.absent(),
-                Value<String> recurrenceRules = const Value.absent(),
-                Value<String> timezonePolicy = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => LocalScheduleTemplatesCompanion(
-                id: id,
-                taskId: taskId,
-                startTime: startTime,
-                endTime: endTime,
-                recurrenceRules: recurrenceRules,
-                timezonePolicy: timezonePolicy,
-                rowid: rowid,
-              ),
-          createCompanionCallback:
-              ({
-                required String id,
-                required String taskId,
-                required String startTime,
-                required String endTime,
-                required String recurrenceRules,
-                required String timezonePolicy,
-                Value<int> rowid = const Value.absent(),
-              }) => LocalScheduleTemplatesCompanion.insert(
-                id: id,
-                taskId: taskId,
-                startTime: startTime,
-                endTime: endTime,
-                recurrenceRules: recurrenceRules,
-                timezonePolicy: timezonePolicy,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<
-                    $LocalScheduleTemplatesTable,
-                    LocalScheduleTemplate
-                  >(table),
-                  $$LocalScheduleTemplatesTableReferences(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback:
-              ({taskId = false, localScheduleOccurrencesRefs = false}) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (localScheduleOccurrencesRefs)
-                      db.localScheduleOccurrences,
-                  ],
-                  addJoins:
-                      <
-                        T extends TableManagerState<
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic
-                        >
-                      >(state) {
-                        if (taskId) {
-                          state = state.withJoin(
-                            currentTable: table,
-                            currentColumn: table.taskId,
-                            referencedTable:
-                                $$LocalScheduleTemplatesTableReferences
-                                    ._taskIdTable(db),
-                            referencedColumn:
-                                $$LocalScheduleTemplatesTableReferences
-                                    ._taskIdTable(db)
-                                    .id,
-                          ) as T;
-                        }
-
-                        return state;
-                      },
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (localScheduleOccurrencesRefs)
-                        await $_getPrefetchedData<
-                          LocalScheduleTemplate,
-                          $LocalScheduleTemplatesTable,
-                          LocalScheduleOccurrence
-                        >(
-                          currentTable: table,
-                          referencedTable:
-                              $$LocalScheduleTemplatesTableReferences
-                                  ._localScheduleOccurrencesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$LocalScheduleTemplatesTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).localScheduleOccurrencesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.templateId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
-        ),
-      );
-}
-
-typedef $$LocalScheduleTemplatesTableProcessedTableManager =
-    ProcessedTableManager<
-      _$AppDatabase,
-      $LocalScheduleTemplatesTable,
-      LocalScheduleTemplate,
-      $$LocalScheduleTemplatesTableFilterComposer,
-      $$LocalScheduleTemplatesTableOrderingComposer,
-      $$LocalScheduleTemplatesTableAnnotationComposer,
-      $$LocalScheduleTemplatesTableCreateCompanionBuilder,
-      $$LocalScheduleTemplatesTableUpdateCompanionBuilder,
-      (LocalScheduleTemplate, $$LocalScheduleTemplatesTableReferences),
-      LocalScheduleTemplate,
-      PrefetchHooks Function({bool taskId, bool localScheduleOccurrencesRefs})
     >;
 typedef $$LocalScheduleOccurrencesTableCreateCompanionBuilder =
     LocalScheduleOccurrencesCompanion Function({
@@ -7624,15 +8020,15 @@ class $AppDatabaseManager {
       $$AppPreferencesTableTableManager(_db, _db.appPreferences);
   $$LocalDailySchedulesTableTableManager get localDailySchedules =>
       $$LocalDailySchedulesTableTableManager(_db, _db.localDailySchedules);
-  $$LocalTasksTableTableManager get localTasks =>
-      $$LocalTasksTableTableManager(_db, _db.localTasks);
-  $$LocalOverridesTableTableManager get localOverrides =>
-      $$LocalOverridesTableTableManager(_db, _db.localOverrides);
   $$LocalScheduleTemplatesTableTableManager get localScheduleTemplates =>
       $$LocalScheduleTemplatesTableTableManager(
         _db,
         _db.localScheduleTemplates,
       );
+  $$LocalTasksTableTableManager get localTasks =>
+      $$LocalTasksTableTableManager(_db, _db.localTasks);
+  $$LocalOverridesTableTableManager get localOverrides =>
+      $$LocalOverridesTableTableManager(_db, _db.localOverrides);
   $$LocalScheduleOccurrencesTableTableManager get localScheduleOccurrences =>
       $$LocalScheduleOccurrencesTableTableManager(
         _db,

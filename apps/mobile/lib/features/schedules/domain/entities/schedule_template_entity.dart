@@ -1,6 +1,8 @@
 /// Pure Dart domain entity representing recurring scheduling rules for a task.
 class ScheduleTemplateEntity {
   final String id;
+  final String name;
+  final String? dateKey;
   final String taskId;
   final String startTime;
   final String endTime;
@@ -9,7 +11,9 @@ class ScheduleTemplateEntity {
 
   const ScheduleTemplateEntity({
     required this.id,
-    required this.taskId,
+    this.name = '',
+    this.dateKey,
+    this.taskId = '',
     required this.startTime,
     required this.endTime,
     required this.recurrenceRules,
@@ -19,6 +23,8 @@ class ScheduleTemplateEntity {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'name': name,
+      'dateKey': dateKey,
       'taskId': taskId,
       'startTime': startTime,
       'endTime': endTime,
@@ -30,7 +36,9 @@ class ScheduleTemplateEntity {
   factory ScheduleTemplateEntity.fromMap(Map<String, dynamic> map) {
     return ScheduleTemplateEntity(
       id: map['id'] as String,
-      taskId: map['taskId'] as String,
+      name: map['name'] as String? ?? '',
+      dateKey: map['dateKey'] as String?,
+      taskId: map['taskId'] as String? ?? '',
       startTime: map['startTime'] as String,
       endTime: map['endTime'] as String,
       recurrenceRules: List<int>.from(map['recurrenceRules'] as List),
@@ -40,6 +48,8 @@ class ScheduleTemplateEntity {
 
   ScheduleTemplateEntity copyWith({
     String? id,
+    String? name,
+    String? dateKey,
     String? taskId,
     String? startTime,
     String? endTime,
@@ -48,6 +58,8 @@ class ScheduleTemplateEntity {
   }) {
     return ScheduleTemplateEntity(
       id: id ?? this.id,
+      name: name ?? this.name,
+      dateKey: dateKey ?? this.dateKey,
       taskId: taskId ?? this.taskId,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
@@ -62,6 +74,8 @@ class ScheduleTemplateEntity {
       other is ScheduleTemplateEntity &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          name == other.name &&
+          dateKey == other.dateKey &&
           taskId == other.taskId &&
           startTime == other.startTime &&
           endTime == other.endTime &&
@@ -71,6 +85,8 @@ class ScheduleTemplateEntity {
   @override
   int get hashCode =>
       id.hashCode ^
+      name.hashCode ^
+      (dateKey?.hashCode ?? 0) ^
       taskId.hashCode ^
       startTime.hashCode ^
       endTime.hashCode ^

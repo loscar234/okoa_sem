@@ -49,8 +49,8 @@ void main() {
   );
 
   const initialDeadline = PlanningDeadlineConfig(
-    time: TimeOfDay(hour: 20, minute: 0),
-    timezonePolicy: 'Africa/Nairobi',
+    time: TimeOfDay(hour: 7, minute: 0),
+    timezonePolicy: 'Local Device Time',
   );
 
   setUpAll(() {
@@ -150,31 +150,14 @@ void main() {
 
   group('Settings & Diagnostics Safety Regression Tests', () {
     testWidgets(
-      '1. Deadline settings controller updates deadline and persists through PreferencesRepository',
+      '1. Deadline settings displays strict 7:00 AM non-editable deadline',
       (tester) async {
         await tester.pumpWidget(buildSubject());
         await tester.pumpAndSettle();
 
-        // Initial deadline rendered (24-hour format: 20:00)
-        expect(find.text('20:00'), findsOneWidget);
-        expect(find.text('Timezone: Africa/Nairobi'), findsOneWidget);
-
-        // Update deadline via controller
-        final container = ProviderScope.containerOf(
-          tester.element(find.byType(SettingsScreen)),
-        );
-        const newTime = TimeOfDay(hour: 22, minute: 30);
-
-        await container
-            .read(deadlineSettingsControllerProvider.notifier)
-            .updateDeadline(newTime);
-        await tester.pumpAndSettle();
-
-        // Verified persisted to PreferencesRepository
-        final saved = await preferencesRepository.getDailyPlanningDeadline();
-        expect(saved?.time.hour, 22);
-        expect(saved?.time.minute, 30);
-        expect(find.text('22:30'), findsOneWidget);
+        // Strict 7:00 AM deadline rendered (Fixed and non-editable)
+        expect(find.text('07:00 AM (Fixed)'), findsOneWidget);
+        expect(find.textContaining('Non-editable'), findsOneWidget);
       },
     );
 

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/repository_providers.dart';
 
-/// Watches the clock and database to enforce the 7:00 AM planning rule.
+/// Watches the clock and database to enforce the strict 7:00 AM planning rule.
 class LockdownController extends AsyncNotifier<bool> {
   // Communication channel to native Android Kotlin code
   static const _platform = MethodChannel('com.okoasem.mobile/lockdown');
@@ -25,35 +25,41 @@ class LockdownController extends AsyncNotifier<bool> {
     final now = DateTime.now();
 
     // 1. If it's before 7:00 AM, no lockdown
-    // (Keep your temporary test rule here if you want to test: now.hour < 0)
     if (now.hour < 7) {
       return false;
     }
 
-    // 2. Check if the user has ANY tasks scheduled for today.
-    // We use the existing TaskRepository to fetch tasks and verify the date.
-    final taskRepository = ref.read(taskRepositoryProvider);
-    final allTasks = await taskRepository.getAllTasks();
+    // 2. Check if the user has a ScheduleTemplate for today.
+    final scheduleRepository = ref.read(scheduleRepositoryProvider);
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    final dateKey = '$y-$m-$d';
 
-    // Get the exact start time of today (Midnight)
-    final startOfDay = DateTime(now.year, now.month, now.day);
+    final allTemplates = await scheduleRepository.getAllTemplates();
+    final todayWeekday = now.weekday; // 1 = Monday, 7 = Sunday
 
-    // Check if any task was created today
-    final hasTaskToday = allTasks.any((task) {
-      // Task entity saves in UTC, so we convert it back to local time to compare
-      final localCreatedAt = task.createdAt.toLocal();
-      return localCreatedAt.isAfter(startOfDay) ||
-          localCreatedAt.isAtSameMomentAs(startOfDay);
+    final hasTemplateToday = allTemplates.any((t) {
+      if (t.dateKey == dateKey) return true;
+      if (t.recurrenceRules.contains(todayWeekday)) return true;
+      return false;
     });
 
-    if (!hasTaskToday) {
-      return true; // No tasks created today -> TOTAL LOCKDOWN CONTINUES
+    if (hasTemplateToday) {
+      return false; // Day is planned -> unlock!
     }
 
-    return false; // A task was created today -> UNLOCK THE PHONE!
+    // Also verify if any active occurrences exist for today
+    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(now);
+    if (occurrencesToday.isNotEmpty) {
+      return false;
+    }
+
+    // Passed 7:00 AM and NO schedule template for today -> LOCKDOWN
+    return true;
   }
 
-  /// Call this after the user creates a task to immediately remove the lock
+  /// Call this after the user creates a schedule/task to immediately remove the lock
   Future<void> reevaluate() async {
     try {
       if (!ref.mounted) return;

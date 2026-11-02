@@ -26,31 +26,13 @@ export class ScheduleTemplatesService {
   }
 
   async create(userId: string, dto: CreateScheduleTemplateDto) {
-    // 1. If taskId is provided, verify it belongs to this tenant and is active
-    if (dto.taskId) {
-      const task = await this.prisma.task.findFirst({
-        where: {
-          id: dto.taskId,
-          userId,
-          deletedAt: null,
-        },
-      });
-
-      if (!task) {
-        throw new NotFoundException(
-          `Referenced task with ID ${dto.taskId} not found or access denied`,
-        );
-      }
-    }
-
-    // 2. Double-check logical time order
+    // 1. Double-check logical time order
     this.validateTimeSequence(dto.startTime, dto.endTime);
 
-    // 3. Create schedule template with version = 1
+    // 2. Create schedule template with version = 1
     return this.prisma.scheduleTemplate.create({
       data: {
         userId,
-        taskId: dto.taskId,
         name: dto.name.trim(),
         startTime: dto.startTime,
         endTime: dto.endTime,
@@ -60,7 +42,7 @@ export class ScheduleTemplatesService {
         version: 1,
       },
       include: {
-        task: true,
+        tasks: true,
       },
     });
   }
@@ -72,7 +54,7 @@ export class ScheduleTemplatesService {
         deletedAt: null,
       },
       include: {
-        task: true,
+        tasks: true,
       },
       orderBy: {
         createdAt: 'desc',
@@ -88,7 +70,7 @@ export class ScheduleTemplatesService {
         deletedAt: null,
       },
       include: {
-        task: true,
+        tasks: true,
       },
     });
 
@@ -120,34 +102,16 @@ export class ScheduleTemplatesService {
       );
     }
 
-    // 3. Validate new taskId if changed
-    if (dto.taskId !== undefined && dto.taskId !== null) {
-      const task = await this.prisma.task.findFirst({
-        where: {
-          id: dto.taskId,
-          userId,
-          deletedAt: null,
-        },
-      });
-
-      if (!task) {
-        throw new NotFoundException(
-          `Referenced task with ID ${dto.taskId} not found or access denied`,
-        );
-      }
-    }
-
-    // 4. Validate combined start/end times if either is updated
+    // 3. Validate combined start/end times if either is updated
     const effectiveStart = dto.startTime ?? existing.startTime;
     const effectiveEnd = dto.endTime ?? existing.endTime;
     this.validateTimeSequence(effectiveStart, effectiveEnd);
 
-    // 5. Update and increment version
+    // 4. Update and increment version
     return this.prisma.scheduleTemplate.update({
       where: { id },
       data: {
         name: dto.name !== undefined ? dto.name.trim() : undefined,
-        taskId: dto.taskId !== undefined ? dto.taskId : undefined,
         startTime: dto.startTime,
         endTime: dto.endTime,
         daysOfWeek: dto.daysOfWeek,
@@ -156,7 +120,7 @@ export class ScheduleTemplatesService {
         version: existing.version + 1,
       },
       include: {
-        task: true,
+        tasks: true,
       },
     });
   }

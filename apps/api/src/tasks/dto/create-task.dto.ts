@@ -12,6 +12,10 @@ import {
 export class CreateTaskDto {
   @IsString()
   @IsNotEmpty()
+  templateId!: string;
+
+  @IsString()
+  @IsNotEmpty()
   title!: string;
 
   @IsString()

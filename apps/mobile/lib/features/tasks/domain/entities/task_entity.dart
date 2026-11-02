@@ -17,6 +17,7 @@ enum TaskType {
 /// Pure Dart domain entity representing a schedulable student task.
 class TaskEntity {
   final String id;
+  final String? templateId;
   final String title;
   final String description;
   final TaskType taskType;
@@ -33,6 +34,7 @@ class TaskEntity {
 
   const TaskEntity({
     required this.id,
+    this.templateId,
     required this.title,
     required this.description,
     required this.taskType,
@@ -51,6 +53,7 @@ class TaskEntity {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'templateId': templateId,
       'title': title,
       'description': description,
       'taskType': taskType.name,
@@ -70,6 +73,7 @@ class TaskEntity {
   factory TaskEntity.fromMap(Map<String, dynamic> map) {
     return TaskEntity(
       id: map['id'] as String,
+      templateId: map['templateId'] as String?,
       title: map['title'] as String,
       description: map['description'] as String? ?? '',
       taskType: TaskType.fromString(map['taskType'] as String),
@@ -100,6 +104,7 @@ class TaskEntity {
 
   TaskEntity copyWith({
     String? id,
+    String? templateId,
     String? title,
     String? description,
     TaskType? taskType,
@@ -116,6 +121,7 @@ class TaskEntity {
   }) {
     return TaskEntity(
       id: id ?? this.id,
+      templateId: templateId ?? this.templateId,
       title: title ?? this.title,
       description: description ?? this.description,
       taskType: taskType ?? this.taskType,
@@ -138,6 +144,7 @@ class TaskEntity {
       other is TaskEntity &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          templateId == other.templateId &&
           title == other.title &&
           description == other.description &&
           taskType == other.taskType &&
@@ -155,6 +162,7 @@ class TaskEntity {
   @override
   int get hashCode =>
       id.hashCode ^
+      templateId.hashCode ^
       title.hashCode ^
       description.hashCode ^
       taskType.hashCode ^

@@ -158,6 +158,7 @@ export class SyncService {
                   await tx.task.update({
                     where: { id: localId },
                     data: {
+                      templateId: payload.templateId ?? existing.templateId,
                       title:
                         payload.title !== undefined
                           ? payload.title
@@ -169,7 +170,7 @@ export class SyncService {
                       taskType: payload.taskType ?? existing.taskType,
                       targetDurationMinutes:
                         payload.targetDurationMinutes ??
-                        existing.targetDurationMinutes,
+                          existing.targetDurationMinutes,
                       targetStepCount:
                         payload.targetStepCount ?? existing.targetStepCount,
                       allowedPackages:
@@ -186,6 +187,7 @@ export class SyncService {
                     data: {
                       id: localId,
                       userId,
+                      templateId: payload.templateId,
                       title: payload.title ?? 'Untitled Task',
                       description: payload.description,
                       taskType: payload.taskType ?? 'TIME',
@@ -221,10 +223,6 @@ export class SyncService {
                     where: { id: localId },
                     data: {
                       name: payload.name ?? existing.name,
-                      taskId:
-                        payload.taskId !== undefined
-                          ? payload.taskId
-                          : existing.taskId,
                       startTime: payload.startTime ?? existing.startTime,
                       endTime: payload.endTime ?? existing.endTime,
                       daysOfWeek: payload.daysOfWeek ?? existing.daysOfWeek,
@@ -242,7 +240,6 @@ export class SyncService {
                     data: {
                       id: localId,
                       userId,
-                      taskId: payload.taskId,
                       name: payload.name ?? 'Untitled Schedule',
                       startTime: payload.startTime ?? '08:00',
                       endTime: payload.endTime ?? '17:00',
@@ -395,7 +392,7 @@ export class SyncService {
               userId,
               deletedAt: null,
             },
-        include: { task: true },
+        include: { tasks: true },
         orderBy: { updatedAt: 'asc' },
       }),
       scheduleOccurrences: await this.prisma.scheduleOccurrence.findMany({

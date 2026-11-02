@@ -35,6 +35,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     String title,
     String description,
     TaskType type, {
+    String? templateId,
     List<String> restrictedApps = const [],
     List<String> permittedApps = const [],
     MovementTaskConfiguration? movementConfig,
@@ -48,9 +49,26 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     }
 
     final repository = ref.read(taskRepositoryProvider);
+    final scheduleRepository = ref.read(scheduleRepositoryProvider);
+
+    // If templateId is not provided, ensure/get today's daily ScheduleTemplate folder
+    String effectiveTemplateId;
+    if (templateId != null && templateId.isNotEmpty) {
+      effectiveTemplateId = templateId;
+    } else {
+      try {
+        final dailyTemplate =
+            await scheduleRepository.getOrCreateDailyScheduleTemplate(DateTime.now());
+        effectiveTemplateId = dailyTemplate.id;
+      } catch (_) {
+        effectiveTemplateId = 'default-folder';
+      }
+    }
+
     final now = DateTime.now().toUtc();
     final newTask = TaskEntity(
       id: const Uuid().v4(),
+      templateId: effectiveTemplateId,
       title: title.trim(),
       description: description.trim(),
       taskType: type,

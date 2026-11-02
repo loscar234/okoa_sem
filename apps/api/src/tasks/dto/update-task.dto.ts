@@ -14,6 +14,11 @@ export class UpdateTaskDto {
   @IsString()
   @IsNotEmpty()
   @IsOptional()
+  templateId?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsOptional()
   title?: string;
 
   @IsString()

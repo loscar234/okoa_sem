@@ -429,7 +429,7 @@ void main() {
           .insert(
             LocalScheduleTemplatesCompanion.insert(
               id: templateId,
-              taskId: taskId,
+              taskId: const Value(taskId),
               startTime: '09:00',
               endTime: '11:00',
               recurrenceRules: jsonEncode([currentTime.weekday]),

@@ -5,12 +5,16 @@ import 'package:mobile/core/errors/exceptions.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
+import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
 
 class MockTaskRepository extends Mock implements TaskRepository {}
+class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
 void main() {
   late MockTaskRepository mockRepository;
+  late MockScheduleRepository mockScheduleRepository;
   late ProviderContainer container;
 
   final testDate = DateTime.utc(2026, 10, 18, 12, 0, 0);
@@ -41,6 +45,19 @@ void main() {
 
   setUp(() {
     mockRepository = MockTaskRepository();
+    mockScheduleRepository = MockScheduleRepository();
+    when(() => mockScheduleRepository.getOrCreateDailyScheduleTemplate(any()))
+        .thenAnswer(
+      (_) async => const ScheduleTemplateEntity(
+        id: 'template-test-1',
+        name: '1 2026-11-03',
+        dateKey: '2026-11-03',
+        startTime: '08:00',
+        endTime: '17:00',
+        recurrenceRules: [1, 2, 3, 4, 5],
+        timezonePolicy: 'UTC',
+      ),
+    );
   });
 
   tearDown(() {
@@ -55,7 +72,10 @@ void main() {
             .thenAnswer((_) async => [sampleTask]);
 
         container = ProviderContainer(
-          overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          ],
         );
 
         final states = <AsyncValue<List<TaskEntity>>>[];
@@ -86,7 +106,10 @@ void main() {
 
       container = ProviderContainer(
         retry: (_, _) => null,
-        overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
       );
 
       final states = <AsyncValue<List<TaskEntity>>>[];
@@ -126,7 +149,10 @@ void main() {
         when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
 
         container = ProviderContainer(
-          overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          ],
         );
 
         // Await initial build
@@ -175,7 +201,10 @@ void main() {
             .thenAnswer((_) async => [sampleTask]);
 
         container = ProviderContainer(
-          overrides: [taskRepositoryProvider.overrideWithValue(mockRepository)],
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          ],
         );
 
         await container.read(taskListControllerProvider.future);

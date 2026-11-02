@@ -33,6 +33,10 @@ class LocalDailySchedules extends Table {
 class LocalTasks extends Table {
   TextColumn get id => text()();
 
+  // Foreign key linking a task to its parent schedule template (Folder)
+  TextColumn get templateId =>
+      text().nullable().references(LocalScheduleTemplates, #id)();
+
   // NEW: Foreign key linking a task to its daily parent schedule
   TextColumn get dailyScheduleId =>
       text().nullable().references(LocalDailySchedules, #id)();
@@ -74,7 +78,9 @@ class LocalOverrides extends Table {
 /// Recurring schedule templates defining recurrence rules and active time windows for tasks.
 class LocalScheduleTemplates extends Table {
   TextColumn get id => text()();
-  TextColumn get taskId => text().references(LocalTasks, #id)();
+  TextColumn get name => text().withDefault(const Constant(''))();
+  TextColumn get dateKey => text().nullable()();
+  TextColumn get taskId => text().nullable()();
   TextColumn get startTime => text()();
   TextColumn get endTime => text()();
   TextColumn get recurrenceRules => text()(); // JSON array of ints
@@ -167,9 +173,9 @@ LazyDatabase _openConnection() {
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
-  // Bumping schema to version 9 for the new 7:00 AM Enforcement tables
+  // Bumping schema to version 10 for Folder-File Architecture
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -209,6 +215,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 9) {
         await m.createTable(localDailySchedules);
         await m.addColumn(localTasks, localTasks.dailyScheduleId);
+      }
+      if (from < 10) {
+        await m.addColumn(localTasks, localTasks.templateId);
+        await m.addColumn(localScheduleTemplates, localScheduleTemplates.name);
+        await m.addColumn(localScheduleTemplates, localScheduleTemplates.dateKey);
       }
     },
     beforeOpen: (OpeningDetails details) async {

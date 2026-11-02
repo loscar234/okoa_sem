@@ -203,21 +203,21 @@ void main() {
     });
 
     testWidgets(
-      '3. Deadline section accurately reflects configured time and policy',
+      '3. Deadline section accurately reflects fixed deadline and non-editable policy',
       (tester) async {
         await tester.pumpWidget(
           createSubject(
             deadlineOverride: const PlanningDeadlineConfig(
-              time: TimeOfDay(hour: 22, minute: 15),
-              timezonePolicy: 'Africa/Nairobi',
+              time: TimeOfDay(hour: 7, minute: 0),
+              timezonePolicy: 'Local Device Time',
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('22:15'), findsOneWidget);
-        expect(find.text('Timezone: Africa/Nairobi'), findsOneWidget);
-        expect(find.byKey(const Key('change_deadline_button')), findsOneWidget);
+        expect(find.textContaining('07:00'), findsOneWidget);
+        expect(find.textContaining('Non-editable'), findsOneWidget);
+        expect(find.byKey(const Key('change_deadline_button')), findsNothing);
       },
     );
 

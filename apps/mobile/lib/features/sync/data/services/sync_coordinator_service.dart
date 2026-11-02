@@ -271,7 +271,7 @@ class SyncCoordinatorService {
             .insertOnConflictUpdate(
               LocalScheduleTemplatesCompanion.insert(
                 id: id,
-                taskId: taskId,
+                taskId: Value(taskId),
                 startTime: tmpl['startTime'] as String? ?? '08:00',
                 endTime: tmpl['endTime'] as String? ?? '17:00',
                 recurrenceRules: recurrenceJson,
@@ -297,7 +297,7 @@ class SyncCoordinatorService {
               .insertOnConflictUpdate(
                 LocalScheduleTemplatesCompanion.insert(
                   id: templateId,
-                  taskId: 'placeholder-task',
+                  taskId: const Value('placeholder-task'),
                   startTime: '08:00',
                   endTime: '17:00',
                   recurrenceRules: jsonEncode([1, 2, 3, 4, 5]),

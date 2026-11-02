@@ -20,10 +20,6 @@ export class UpdateScheduleTemplateDto {
   @IsOptional()
   name?: string;
 
-  @IsUUID('4', { message: 'taskId must be a valid UUID' })
-  @IsOptional()
-  taskId?: string;
-
   @IsString()
   @Matches(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, {
     message: 'startTime must be in HH:mm 24-hour format (e.g. 08:30)',

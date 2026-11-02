@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
@@ -91,6 +92,60 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     }
   }
 
+  @override
+  Future<List<ScheduleTemplateEntity>> getAllTemplates() async {
+    try {
+      final rows = await database.select(database.localScheduleTemplates).get();
+      return rows.map((r) => r.toDomain()).toList();
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException('Failed to retrieve all templates', e);
+    }
+  }
+
+  @override
+  Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(DateTime date) async {
+    try {
+      final y = date.year.toString().padLeft(4, '0');
+      final m = date.month.toString().padLeft(2, '0');
+      final d = date.day.toString().padLeft(2, '0');
+      final dateKey = '$y-$m-$d';
+
+      final existing = await (database.select(database.localScheduleTemplates)
+            ..where((tbl) => tbl.dateKey.equals(dateKey)))
+          .getSingleOrNull();
+
+      if (existing != null) {
+        return existing.toDomain();
+      }
+
+      final allTemplates = await database.select(database.localScheduleTemplates).get();
+      final scheduleNum = allTemplates.length + 1;
+      final title = '$scheduleNum $dateKey';
+
+      final templateId = const Uuid().v4();
+      final newTemplate = ScheduleTemplateEntity(
+        id: templateId,
+        name: title,
+        dateKey: dateKey,
+        startTime: '07:00',
+        endTime: '22:00',
+        recurrenceRules: const [],
+        timezonePolicy: date.timeZoneName.isNotEmpty ? date.timeZoneName : 'UTC',
+      );
+
+      await database
+          .into(database.localScheduleTemplates)
+          .insert(newTemplate.toCompanion());
+      return newTemplate;
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to get or create daily schedule template for $date',
+        e,
+      );
+    }
+  }
   @override
   Future<ScheduleTemplateEntity> getTemplateById(String id) async {
     try {

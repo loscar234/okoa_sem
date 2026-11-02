@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_heading.dart';
 import 'controllers/deadline_settings_controller.dart';
 
-/// Settings UI component allowing users to configure and persist their daily planning deadline.
+/// Settings UI component displaying the fixed 7:00 AM daily planning deadline.
 class DeadlineSettingsSection extends ConsumerWidget {
   const DeadlineSettingsSection({super.key});
 
@@ -20,6 +18,8 @@ class DeadlineSettingsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final deadlineAsync = ref.watch(deadlineSettingsControllerProvider);
 
     return AppCard(
@@ -31,7 +31,7 @@ class DeadlineSettingsSection extends ConsumerWidget {
           const SectionHeading(
             title: 'Daily Planning Deadline',
             description:
-                'Evening cutoff time to finalize next-day study commitments',
+                'Strict 7:00 AM cutoff to finalize daily schedule commitments',
           ),
           const SizedBox(height: AppSpacing.md),
           deadlineAsync.when(
@@ -43,7 +43,7 @@ class DeadlineSettingsSection extends ConsumerWidget {
             ),
             error: (error, _) => Text(
               'Failed to load deadline: $error',
-              style: const TextStyle(color: AppColors.error),
+              style: TextStyle(color: colorScheme.error),
             ),
             data: (config) {
               if (config == null) return const SizedBox.shrink();
@@ -58,13 +58,13 @@ class DeadlineSettingsSection extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.all(AppSpacing.sm),
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceElevated,
+                          color: colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(
-                          Icons.alarm_outlined,
+                        child: Icon(
+                          Icons.lock_clock,
                           size: 28,
-                          color: AppColors.accent,
+                          color: colorScheme.primary,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.md),
@@ -73,44 +73,27 @@ class DeadlineSettingsSection extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              timeFormatted,
+                              '$timeFormatted AM (Fixed)',
                               key: const Key('deadline_time_text'),
-                              style: const TextStyle(
-                                fontSize: 24,
+                              style: TextStyle(
+                                fontSize: 20,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Timezone: ${config.timezonePolicy}',
+                              'Timezone: ${config.timezonePolicy} • Non-editable',
                               key: const Key('deadline_timezone_text'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppColors.textSecondary,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton.primary(
-                    key: const Key('change_deadline_button'),
-                    label: 'Change Deadline',
-                    icon: const Icon(Icons.edit_calendar_outlined, size: 18),
-                    onPressed: () async {
-                      final picked = await showTimePicker(
-                        context: context,
-                        initialTime: config.time,
-                      );
-                      if (picked != null) {
-                        await ref
-                            .read(deadlineSettingsControllerProvider.notifier)
-                            .updateDeadline(picked);
-                      }
-                    },
                   ),
                 ],
               );

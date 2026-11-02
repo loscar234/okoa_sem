@@ -101,7 +101,7 @@ void main() {
           .insert(
             LocalScheduleTemplatesCompanion.insert(
               id: 'template-v3-1',
-              taskId: 'v1-task-1',
+              taskId: const Value('v1-task-1'),
               startTime: '08:00',
               endTime: '10:00',
               recurrenceRules: '[1,2,3,4,5]',
@@ -216,7 +216,7 @@ void main() {
           .insert(
             LocalScheduleTemplatesCompanion.insert(
               id: 'template-v3-from-v2',
-              taskId: 'v2-task-1',
+              taskId: const Value('v2-task-1'),
               startTime: '09:00',
               endTime: '11:00',
               recurrenceRules: '[2,4]',
