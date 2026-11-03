@@ -50,7 +50,9 @@ class LockdownController extends AsyncNotifier<bool> {
     }
 
     // Also verify if any active occurrences exist for today
-    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(now);
+    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(
+      now,
+    );
     if (occurrencesToday.isNotEmpty) {
       return false;
     }

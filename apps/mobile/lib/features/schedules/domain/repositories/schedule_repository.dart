@@ -35,7 +35,9 @@ abstract class ScheduleRepository {
   Future<List<ScheduleTemplateEntity>> getAllTemplates();
 
   /// Retrieves or systematically auto-generates the daily ScheduleTemplate folder for [date] formatted as '[N] [YYYY-MM-DD]'.
-  Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(DateTime date);
+  Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(
+    DateTime date,
+  );
 
   /// Retrieves a schedule occurrence by its unique [id].
   Future<ScheduleOccurrenceEntity> getOccurrenceById(String id);

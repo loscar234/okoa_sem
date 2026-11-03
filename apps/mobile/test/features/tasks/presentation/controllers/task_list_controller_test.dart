@@ -10,6 +10,7 @@ import 'package:mobile/features/schedules/domain/repositories/schedule_repositor
 import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
 
 class MockTaskRepository extends Mock implements TaskRepository {}
+
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
 void main() {
@@ -48,16 +49,16 @@ void main() {
     mockScheduleRepository = MockScheduleRepository();
     when(() => mockScheduleRepository.getOrCreateDailyScheduleTemplate(any()))
         .thenAnswer(
-      (_) async => const ScheduleTemplateEntity(
-        id: 'template-test-1',
-        name: '1 2026-11-03',
-        dateKey: '2026-11-03',
-        startTime: '08:00',
-        endTime: '17:00',
-        recurrenceRules: [1, 2, 3, 4, 5],
-        timezonePolicy: 'UTC',
-      ),
-    );
+          (_) async => const ScheduleTemplateEntity(
+            id: 'template-test-1',
+            name: '1 2026-11-03',
+            dateKey: '2026-11-03',
+            startTime: '08:00',
+            endTime: '17:00',
+            recurrenceRules: [1, 2, 3, 4, 5],
+            timezonePolicy: 'UTC',
+          ),
+        );
   });
 
   tearDown(() {
@@ -74,7 +75,9 @@ void main() {
         container = ProviderContainer(
           overrides: [
             taskRepositoryProvider.overrideWithValue(mockRepository),
-            scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
           ],
         );
 
@@ -151,7 +154,9 @@ void main() {
         container = ProviderContainer(
           overrides: [
             taskRepositoryProvider.overrideWithValue(mockRepository),
-            scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
           ],
         );
 
@@ -203,7 +208,9 @@ void main() {
         container = ProviderContainer(
           overrides: [
             taskRepositoryProvider.overrideWithValue(mockRepository),
-            scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
           ],
         );
 

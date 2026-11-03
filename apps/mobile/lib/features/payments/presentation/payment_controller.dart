@@ -1,24 +1,60 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/providers/network_providers.dart';
 import '../data/payment_repository_impl.dart';
 import '../domain/entities/payment_transaction.dart';
 import '../domain/repositories/payment_repository.dart';
 
-final paymentRepositoryProvider = Provider<PaymentRepository>((ref) => PaymentRepositoryImpl(ref.watch(dioProvider)));
+final paymentRepositoryProvider = Provider<PaymentRepository>(
+  (ref) => PaymentRepositoryImpl(ref.watch(dioProvider)),
+);
 
-sealed class PaymentState { const PaymentState(); }
-final class PaymentIdle extends PaymentState { const PaymentIdle(); }
-final class PaymentBusy extends PaymentState { const PaymentBusy(); }
-final class PaymentPending extends PaymentState { final PaymentTransaction transaction; const PaymentPending(this.transaction); }
-final class PaymentPaidAvailable extends PaymentState { final PaymentTransaction transaction; const PaymentPaidAvailable(this.transaction); }
-final class PaymentStillChecking extends PaymentState { final PaymentTransaction transaction; const PaymentStillChecking(this.transaction); }
-final class PaymentUncertain extends PaymentState { final PaymentTransaction transaction; const PaymentUncertain(this.transaction); }
-final class PaymentConsumed extends PaymentState { const PaymentConsumed(); }
-final class PaymentFailed extends PaymentState { final String message; const PaymentFailed(this.message); }
+sealed class PaymentState {
+  const PaymentState();
+}
 
-final paymentControllerProvider = NotifierProvider<PaymentController, PaymentState>(PaymentController.new);
+final class PaymentIdle extends PaymentState {
+  const PaymentIdle();
+}
+
+final class PaymentBusy extends PaymentState {
+  const PaymentBusy();
+}
+
+final class PaymentPending extends PaymentState {
+  final PaymentTransaction transaction;
+  const PaymentPending(this.transaction);
+}
+
+final class PaymentPaidAvailable extends PaymentState {
+  final PaymentTransaction transaction;
+  const PaymentPaidAvailable(this.transaction);
+}
+
+final class PaymentStillChecking extends PaymentState {
+  final PaymentTransaction transaction;
+  const PaymentStillChecking(this.transaction);
+}
+
+final class PaymentUncertain extends PaymentState {
+  final PaymentTransaction transaction;
+  const PaymentUncertain(this.transaction);
+}
+
+final class PaymentConsumed extends PaymentState {
+  const PaymentConsumed();
+}
+
+final class PaymentFailed extends PaymentState {
+  final String message;
+  const PaymentFailed(this.message);
+}
+
+final paymentControllerProvider =
+    NotifierProvider<PaymentController, PaymentState>(PaymentController.new);
 
 class PaymentController extends Notifier<PaymentState> {
   Timer? _timer;
@@ -32,7 +68,10 @@ class PaymentController extends Notifier<PaymentState> {
 
   @override
   PaymentState build() {
-    ref.onDispose(() { _generation++; _timer?.cancel(); });
+    ref.onDispose(() {
+      _generation++;
+      _timer?.cancel();
+    });
     return const PaymentIdle();
   }
 
@@ -44,14 +83,23 @@ class PaymentController extends Notifier<PaymentState> {
     state = const PaymentBusy();
     final result = await _repository.activeForOccurrence(occurrenceId);
     if (generation != _generation) return;
-    result.when(onSuccess: (transaction) {
-      if (transaction == null) { state = const PaymentIdle(); return; }
-      _transactionId = transaction.id;
-      _evaluate(transaction, generation);
-    }, onFailure: (failure) => state = PaymentFailed(failure.message));
+    result.when(
+      onSuccess: (transaction) {
+        if (transaction == null) {
+          state = const PaymentIdle();
+          return;
+        }
+        _transactionId = transaction.id;
+        _evaluate(transaction, generation);
+      },
+      onFailure: (failure) => state = PaymentFailed(failure.message),
+    );
   }
 
-  Future<void> initiate({required String occurrenceId, required String phoneNumber}) async {
+  Future<void> initiate({
+    required String occurrenceId,
+    required String phoneNumber,
+  }) async {
     if (state is PaymentBusy || state is PaymentPending) return;
     final generation = ++_generation;
     _timer?.cancel();
@@ -59,9 +107,19 @@ class PaymentController extends Notifier<PaymentState> {
     _occurrenceId = occurrenceId;
     _idempotencyKey ??= const Uuid().v4();
     state = const PaymentBusy();
-    final result = await _repository.initiate(occurrenceId: occurrenceId, phoneNumber: phoneNumber.trim(), idempotencyKey: _idempotencyKey!);
+    final result = await _repository.initiate(
+      occurrenceId: occurrenceId,
+      phoneNumber: phoneNumber.trim(),
+      idempotencyKey: _idempotencyKey!,
+    );
     if (generation != _generation) return;
-    result.when(onSuccess: (transaction) { _transactionId = transaction.id; _evaluate(transaction, generation); }, onFailure: (failure) => state = PaymentFailed(failure.message));
+    result.when(
+      onSuccess: (transaction) {
+        _transactionId = transaction.id;
+        _evaluate(transaction, generation);
+      },
+      onFailure: (failure) => state = PaymentFailed(failure.message),
+    );
   }
 
   Future<void> refreshStatus() async {
@@ -72,22 +130,43 @@ class PaymentController extends Notifier<PaymentState> {
     final result = await _repository.refresh(transactionId);
     _requestInFlight = false;
     if (generation != _generation) return;
-    result.when(onSuccess: (transaction) => _evaluate(transaction, generation), onFailure: (failure) { if (state is! PaymentStillChecking) state = PaymentFailed(failure.message); });
+    result.when(
+      onSuccess: (transaction) => _evaluate(transaction, generation),
+      onFailure: (failure) {
+        if (state is! PaymentStillChecking)
+          state = PaymentFailed(failure.message);
+      },
+    );
   }
 
   Future<void> consumeFull() => _consume(PaidOverrideType.full);
-  Future<void> consumePartial(DateTime startTime) => _consume(PaidOverrideType.partial, startTime);
+  Future<void> consumePartial(DateTime startTime) =>
+      _consume(PaidOverrideType.partial, startTime);
 
   Future<void> _consume(PaidOverrideType type, [DateTime? startTime]) async {
     final transactionId = _transactionId;
-    if (transactionId == null || state is! PaymentPaidAvailable || _requestInFlight) return;
+    if (transactionId == null ||
+        state is! PaymentPaidAvailable ||
+        _requestInFlight)
+      return;
     final generation = _generation;
     _requestInFlight = true;
     state = const PaymentBusy();
-    final result = await _repository.consume(transactionId: transactionId, type: type, newStartTime: startTime);
+    final result = await _repository.consume(
+      transactionId: transactionId,
+      type: type,
+      newStartTime: startTime,
+    );
     _requestInFlight = false;
     if (generation != _generation) return;
-    result.when(onSuccess: (_) { _timer?.cancel(); _idempotencyKey = null; state = const PaymentConsumed(); }, onFailure: (failure) => state = PaymentFailed(failure.message));
+    result.when(
+      onSuccess: (_) {
+        _timer?.cancel();
+        _idempotencyKey = null;
+        state = const PaymentConsumed();
+      },
+      onFailure: (failure) => state = PaymentFailed(failure.message),
+    );
   }
 
   void _evaluate(PaymentTransaction transaction, int generation) {
@@ -95,15 +174,27 @@ class PaymentController extends Notifier<PaymentState> {
     _transactionId = transaction.id;
     switch (transaction.status) {
       case PaymentStatus.paidAvailable:
-        _timer?.cancel(); state = PaymentPaidAvailable(transaction);
+        _timer?.cancel();
+        state = PaymentPaidAvailable(transaction);
       case PaymentStatus.failed:
-        _timer?.cancel(); _idempotencyKey = null; state = PaymentFailed(transaction.resultDescription ?? 'Payment failed.');
+        _timer?.cancel();
+        _idempotencyKey = null;
+        state = PaymentFailed(
+          transaction.resultDescription ?? 'Payment failed.',
+        );
       case PaymentStatus.dispatchUncertain:
-        _timer?.cancel(); state = PaymentUncertain(transaction);
+        _timer?.cancel();
+        state = PaymentUncertain(transaction);
       case PaymentStatus.consumed:
-        _timer?.cancel(); _idempotencyKey = null; state = const PaymentConsumed();
-      case PaymentStatus.dispatching || PaymentStatus.pendingUserInput || PaymentStatus.pendingGatewayVerification || PaymentStatus.pendingPaymentEvidence:
-        state = PaymentPending(transaction); _startPolling(generation);
+        _timer?.cancel();
+        _idempotencyKey = null;
+        state = const PaymentConsumed();
+      case PaymentStatus.dispatching ||
+          PaymentStatus.pendingUserInput ||
+          PaymentStatus.pendingGatewayVerification ||
+          PaymentStatus.pendingPaymentEvidence:
+        state = PaymentPending(transaction);
+        _startPolling(generation);
     }
   }
 
@@ -115,7 +206,8 @@ class PaymentController extends Notifier<PaymentState> {
       if (DateTime.now().difference(_pollingStartedAt!).inSeconds >= 60) {
         _timer?.cancel();
         final current = state;
-        if (current is PaymentPending) state = PaymentStillChecking(current.transaction);
+        if (current is PaymentPending)
+          state = PaymentStillChecking(current.transaction);
         return;
       }
       await refreshStatus();

@@ -16,6 +16,7 @@ class MockPlatformCapabilityService extends Mock
     implements PlatformCapabilityService {}
 
 class MockTaskRepository extends Mock implements TaskRepository {}
+
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
 void main() {
@@ -54,16 +55,16 @@ void main() {
         .thenAnswer((_) async => sampleInstalledApps);
     when(() => mockScheduleRepository.getOrCreateDailyScheduleTemplate(any()))
         .thenAnswer(
-      (_) async => const ScheduleTemplateEntity(
-        id: 'test-folder-app',
-        name: '1 2026-11-03',
-        dateKey: '2026-11-03',
-        startTime: '08:00',
-        endTime: '17:00',
-        recurrenceRules: [1, 2, 3, 4, 5],
-        timezonePolicy: 'UTC',
-      ),
-    );
+          (_) async => const ScheduleTemplateEntity(
+            id: 'test-folder-app',
+            name: '1 2026-11-03',
+            dateKey: '2026-11-03',
+            startTime: '08:00',
+            endTime: '17:00',
+            recurrenceRules: [1, 2, 3, 4, 5],
+            timezonePolicy: 'UTC',
+          ),
+        );
   });
 
   Widget buildSelectorHarness({
@@ -272,7 +273,9 @@ void main() {
           ProviderScope(
             overrides: [
               taskRepositoryProvider.overrideWithValue(mockTaskRepository),
-              scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+              scheduleRepositoryProvider.overrideWithValue(
+                mockScheduleRepository,
+              ),
               platformCapabilityServiceProvider.overrideWithValue(
                 mockCapabilityService,
               ),

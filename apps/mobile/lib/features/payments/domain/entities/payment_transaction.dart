@@ -43,15 +43,20 @@ class PaymentTransaction {
     this.consumedAt,
   });
 
-  factory PaymentTransaction.fromJson(Map<String, dynamic> json) => PaymentTransaction(
-    id: json['id'] as String,
-    occurrenceId: json['occurrenceId'] as String,
-    amount: (json['amount'] as num).toDouble(),
-    status: paymentStatusFromJson(json['status']),
-    phoneNumber: json['phoneNumber'] as String? ?? '',
-    resultDescription: json['resultDescription'] as String?,
-    receiptNumber: json['mpesaReceiptNumber'] as String?,
-    partialStartTime: json['partialStartTime'] == null ? null : DateTime.parse(json['partialStartTime'] as String),
-    consumedAt: json['consumedAt'] == null ? null : DateTime.parse(json['consumedAt'] as String),
-  );
+  factory PaymentTransaction.fromJson(Map<String, dynamic> json) =>
+      PaymentTransaction(
+        id: json['id'] as String,
+        occurrenceId: json['occurrenceId'] as String,
+        amount: (json['amount'] as num).toDouble(),
+        status: paymentStatusFromJson(json['status']),
+        phoneNumber: json['phoneNumber'] as String? ?? '',
+        resultDescription: json['resultDescription'] as String?,
+        receiptNumber: json['mpesaReceiptNumber'] as String?,
+        partialStartTime: json['partialStartTime'] == null
+            ? null
+            : DateTime.parse(json['partialStartTime'] as String),
+        consumedAt: json['consumedAt'] == null
+            ? null
+            : DateTime.parse(json['consumedAt'] as String),
+      );
 }

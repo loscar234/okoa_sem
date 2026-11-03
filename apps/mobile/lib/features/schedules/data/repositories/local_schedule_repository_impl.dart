@@ -104,22 +104,26 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   }
 
   @override
-  Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(DateTime date) async {
+  Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(
+    DateTime date,
+  ) async {
     try {
       final y = date.year.toString().padLeft(4, '0');
       final m = date.month.toString().padLeft(2, '0');
       final d = date.day.toString().padLeft(2, '0');
       final dateKey = '$y-$m-$d';
 
-      final existing = await (database.select(database.localScheduleTemplates)
-            ..where((tbl) => tbl.dateKey.equals(dateKey)))
-          .getSingleOrNull();
+      final existing = await (database.select(
+        database.localScheduleTemplates,
+      )..where((tbl) => tbl.dateKey.equals(dateKey))).getSingleOrNull();
 
       if (existing != null) {
         return existing.toDomain();
       }
 
-      final allTemplates = await database.select(database.localScheduleTemplates).get();
+      final allTemplates = await database
+          .select(database.localScheduleTemplates)
+          .get();
       final scheduleNum = allTemplates.length + 1;
       final title = '$scheduleNum $dateKey';
 
@@ -131,7 +135,9 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         startTime: '07:00',
         endTime: '22:00',
         recurrenceRules: const [],
-        timezonePolicy: date.timeZoneName.isNotEmpty ? date.timeZoneName : 'UTC',
+        timezonePolicy: date.timeZoneName.isNotEmpty
+            ? date.timeZoneName
+            : 'UTC',
       );
 
       await database
@@ -146,6 +152,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       );
     }
   }
+
   @override
   Future<ScheduleTemplateEntity> getTemplateById(String id) async {
     try {

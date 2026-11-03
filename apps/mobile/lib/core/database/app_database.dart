@@ -219,7 +219,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 10) {
         await m.addColumn(localTasks, localTasks.templateId);
         await m.addColumn(localScheduleTemplates, localScheduleTemplates.name);
-        await m.addColumn(localScheduleTemplates, localScheduleTemplates.dateKey);
+        await m.addColumn(
+          localScheduleTemplates,
+          localScheduleTemplates.dateKey,
+        );
       }
     },
     beforeOpen: (OpeningDetails details) async {

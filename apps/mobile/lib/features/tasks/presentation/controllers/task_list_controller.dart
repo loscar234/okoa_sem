@@ -57,8 +57,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       effectiveTemplateId = templateId;
     } else {
       try {
-        final dailyTemplate =
-            await scheduleRepository.getOrCreateDailyScheduleTemplate(DateTime.now());
+        final dailyTemplate = await scheduleRepository
+            .getOrCreateDailyScheduleTemplate(DateTime.now());
         effectiveTemplateId = dailyTemplate.id;
       } catch (_) {
         effectiveTemplateId = 'default-folder';

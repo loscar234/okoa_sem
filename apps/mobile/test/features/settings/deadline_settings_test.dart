@@ -145,30 +145,31 @@ void main() {
       expect(initial.time.minute, equals(0));
     });
 
-    testWidgets('DeadlineSettingsSection renders fixed 7:00 AM non-editable deadline', (
-      tester,
-    ) async {
-      final container = ProviderContainer(
-        overrides: [
-          preferencesRepositoryProvider.overrideWithValue(repository),
-        ],
-      );
-      addTearDown(container.dispose);
+    testWidgets(
+      'DeadlineSettingsSection renders fixed 7:00 AM non-editable deadline',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            preferencesRepositoryProvider.overrideWithValue(repository),
+          ],
+        );
+        addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: Scaffold(body: DeadlineSettingsSection()),
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: Scaffold(body: DeadlineSettingsSection()),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('deadline_settings_card')), findsOneWidget);
-      expect(find.byKey(const Key('deadline_time_text')), findsOneWidget);
-      expect(find.text('07:00 AM (Fixed)'), findsOneWidget);
-      expect(find.byKey(const Key('change_deadline_button')), findsNothing);
-    });
+        expect(find.byKey(const Key('deadline_settings_card')), findsOneWidget);
+        expect(find.byKey(const Key('deadline_time_text')), findsOneWidget);
+        expect(find.text('07:00 AM (Fixed)'), findsOneWidget);
+        expect(find.byKey(const Key('change_deadline_button')), findsNothing);
+      },
+    );
   });
 }

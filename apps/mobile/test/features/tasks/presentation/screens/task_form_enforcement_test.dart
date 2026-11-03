@@ -10,6 +10,7 @@ import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
 import 'package:mobile/features/tasks/presentation/screens/task_form_screen.dart';
 
 class MockTaskRepository extends Mock implements TaskRepository {}
+
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
 void main() {
@@ -41,16 +42,16 @@ void main() {
     mockScheduleRepo = MockScheduleRepository();
     when(() => mockScheduleRepo.getOrCreateDailyScheduleTemplate(any()))
         .thenAnswer(
-      (_) async => const ScheduleTemplateEntity(
-        id: 'test-folder-1',
-        name: '1 2026-11-03',
-        dateKey: '2026-11-03',
-        startTime: '08:00',
-        endTime: '17:00',
-        recurrenceRules: [1, 2, 3, 4, 5],
-        timezonePolicy: 'UTC',
-      ),
-    );
+          (_) async => const ScheduleTemplateEntity(
+            id: 'test-folder-1',
+            name: '1 2026-11-03',
+            dateKey: '2026-11-03',
+            startTime: '08:00',
+            endTime: '17:00',
+            recurrenceRules: [1, 2, 3, 4, 5],
+            timezonePolicy: 'UTC',
+          ),
+        );
   });
 
   Widget buildTaskFormScreen({String? taskId}) {

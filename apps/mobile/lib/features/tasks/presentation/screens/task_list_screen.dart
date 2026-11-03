@@ -15,9 +15,9 @@ import '../controllers/task_list_controller.dart';
 /// Provider fetching all schedule template folders.
 final scheduleFoldersProvider =
     FutureProvider.autoDispose<List<ScheduleTemplateEntity>>((ref) async {
-  final scheduleRepo = ref.watch(scheduleRepositoryProvider);
-  return scheduleRepo.getAllTemplates();
-});
+      final scheduleRepo = ref.watch(scheduleRepositoryProvider);
+      return scheduleRepo.getAllTemplates();
+    });
 
 /// Screen displaying tasks organized in a Folder (Schedule) -> File (Task) hierarchy.
 class TaskListScreen extends ConsumerWidget {
@@ -61,7 +61,10 @@ class TaskListScreen extends ConsumerWidget {
         actions: [
           IconButton(
             key: const Key('open_one_time_schedule_button'),
-            icon: Icon(Icons.calendar_month_outlined, color: colorScheme.onSurface),
+            icon: Icon(
+              Icons.calendar_month_outlined,
+              color: colorScheme.onSurface,
+            ),
             tooltip: 'Schedule Session',
             onPressed: () => context.push('/schedules/new/one-time'),
           ),
@@ -73,7 +76,10 @@ class TaskListScreen extends ConsumerWidget {
           ),
           IconButton(
             key: const Key('open_agenda_button'),
-            icon: Icon(Icons.view_agenda_outlined, color: colorScheme.onSurface),
+            icon: Icon(
+              Icons.view_agenda_outlined,
+              color: colorScheme.onSurface,
+            ),
             tooltip: 'View Agenda',
             onPressed: () => context.push('/agenda'),
           ),
@@ -123,8 +129,11 @@ class TaskListScreen extends ConsumerWidget {
               final unassignedTasks = <TaskEntity>[];
 
               for (final task in activeTasks) {
-                if (task.templateId != null && folderMap.containsKey(task.templateId)) {
-                  tasksByFolder.putIfAbsent(task.templateId!, () => []).add(task);
+                if (task.templateId != null &&
+                    folderMap.containsKey(task.templateId)) {
+                  tasksByFolder
+                      .putIfAbsent(task.templateId!, () => [])
+                      .add(task);
                 } else {
                   unassignedTasks.add(task);
                 }
@@ -135,8 +144,7 @@ class TaskListScreen extends ConsumerWidget {
               if (hasNoContent) {
                 return AppEmptyState(
                   title: 'No Active Tasks',
-                  message:
-                      'Create a study task or schedule to begin active focus sessions.',
+                  message: 'Create a study task or schedule to begin active focus sessions.',
                   actionLabel: 'Create Task',
                   onAction: () => context.push('/tasks/new'),
                 );
@@ -254,7 +262,9 @@ class TaskListScreen extends ConsumerWidget {
             child: Icon(
               Icons.folder_outlined,
               size: 24,
-              color: isToday ? colorScheme.onPrimaryContainer : colorScheme.primary,
+              color: isToday
+                  ? colorScheme.onPrimaryContainer
+                  : colorScheme.primary,
             ),
           ),
           title: Row(
@@ -271,7 +281,10 @@ class TaskListScreen extends ConsumerWidget {
               ),
               if (isToday)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.primary,
                     borderRadius: BorderRadius.circular(12),
@@ -289,10 +302,7 @@ class TaskListScreen extends ConsumerWidget {
           ),
           subtitle: Text(
             '${tasks.length} file${tasks.length == 1 ? '' : 's'} • ${folder.startTime} - ${folder.endTime}',
-            style: TextStyle(
-              fontSize: 13,
-              color: colorScheme.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
           ),
           children: [
             if (tasks.isEmpty)
@@ -309,11 +319,7 @@ class TaskListScreen extends ConsumerWidget {
               )
             else
               for (final task in tasks)
-                _buildTaskFileItem(
-                  context: context,
-                  ref: ref,
-                  task: task,
-                ),
+                _buildTaskFileItem(context: context, ref: ref, task: task),
           ],
         ),
       ),

@@ -90,16 +90,16 @@ void main() {
         .thenAnswer((_) async => []);
     when(() => mockScheduleRepository.getOrCreateDailyScheduleTemplate(any()))
         .thenAnswer(
-      (_) async => const ScheduleTemplateEntity(
-        id: 'test-folder-1',
-        name: '1 2026-11-03',
-        dateKey: '2026-11-03',
-        startTime: '08:00',
-        endTime: '17:00',
-        recurrenceRules: [1, 2, 3, 4, 5],
-        timezonePolicy: 'UTC',
-      ),
-    );
+          (_) async => const ScheduleTemplateEntity(
+            id: 'test-folder-1',
+            name: '1 2026-11-03',
+            dateKey: '2026-11-03',
+            startTime: '08:00',
+            endTime: '17:00',
+            recurrenceRules: [1, 2, 3, 4, 5],
+            timezonePolicy: 'UTC',
+          ),
+        );
   });
 
   Widget buildTaskListScreen({List<TaskEntity>? tasks}) {

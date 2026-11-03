@@ -171,9 +171,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/payments/:occurrenceId',
-        builder: (context, state) => PaymentScreen(
-          occurrenceId: state.pathParameters['occurrenceId']!,
-        ),
+        builder: (context, state) =>
+            PaymentScreen(occurrenceId: state.pathParameters['occurrenceId']!),
       ),
       GoRoute(
         path: '/restricted',
@@ -222,7 +221,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           location == '/reset-password';
 
       // Exception: The user must be able to create a task to escape the lock
-      final isEscapeRoute = location.startsWith('/tasks') || location.startsWith('/schedules') || location == '/planning' || location == '/locked';
+      final isEscapeRoute =
+          location.startsWith('/tasks') ||
+          location.startsWith('/schedules') ||
+          location == '/planning' ||
+          location == '/locked';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {
