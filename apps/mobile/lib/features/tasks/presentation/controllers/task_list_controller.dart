@@ -52,7 +52,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
 
     // If templateId is not provided, ensure/get today's daily ScheduleTemplate folder
-    String effectiveTemplateId;
+    String? effectiveTemplateId;
     if (templateId != null && templateId.isNotEmpty) {
       effectiveTemplateId = templateId;
     } else {
@@ -61,7 +61,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
             .getOrCreateDailyScheduleTemplate(DateTime.now());
         effectiveTemplateId = dailyTemplate.id;
       } catch (_) {
-        effectiveTemplateId = 'default-folder';
+        effectiveTemplateId = null;
       }
     }
 
@@ -87,11 +87,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.createTask(newTask);
-      final refreshed = await _fetchTasks();
-      if (refreshed.any((task) => task.id == newTask.id)) {
-        return refreshed;
-      }
-      return [...refreshed, newTask];
+      return _fetchTasks();
     });
 
     // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
