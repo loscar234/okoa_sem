@@ -11,6 +11,7 @@ import { SchedulesModule } from './schedules/schedules.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { UsersModule } from './users/users.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module.js';
     SchedulesModule,
     SyncModule,
     HealthModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [

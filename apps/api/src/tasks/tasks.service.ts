@@ -13,18 +13,15 @@ export class TasksService {
 
   async create(userId: string, dto: CreateTaskDto) {
     // 1. Verify that referenced ScheduleTemplate belongs to user
-    const template = await this.prisma.scheduleTemplate.findFirst({
-      where: {
-        id: dto.templateId,
-        userId,
-        deletedAt: null,
-      },
-    });
-
-    if (!template) {
-      throw new NotFoundException(
-        `Referenced schedule template with ID ${dto.templateId} not found or access denied`,
-      );
+    if (dto.templateId) {
+      const template = await this.prisma.scheduleTemplate.findFirst({
+        where: { id: dto.templateId, userId, deletedAt: null },
+      });
+      if (!template) {
+        throw new NotFoundException(
+          `Referenced schedule template with ID ${dto.templateId} not found or access denied`,
+        );
+      }
     }
 
     // 2. Create the Task as a direct child of the ScheduleTemplate

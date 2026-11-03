@@ -30,6 +30,22 @@ enum OverrideRecordStatus {
   CANCELLED
 }
 
+enum PaymentTransactionStatus {
+  DISPATCHING
+  PENDING_USER_INPUT
+  PENDING_GATEWAY_VERIFICATION
+  PENDING_PAYMENT_EVIDENCE
+  PAID_AVAILABLE
+  CONSUMED
+  FAILED
+  DISPATCH_UNCERTAIN
+}
+
+enum PaidOverrideType {
+  FULL
+  PARTIAL
+}
+
 model User {
   id                  String               @id @default(uuid())
   email               String               @unique
@@ -45,6 +61,7 @@ model User {
   scheduleOccurrences ScheduleOccurrence[]
   completionRecords   CompletionRecord[]
   overrideRecords     OverrideRecord[]
+  paymentTransactions PaymentTransaction[]
   auditLogs           AuditLog[]
 
   @@map("users")
@@ -64,24 +81,25 @@ model RefreshToken {
 }
 
 model Task {
-  id                    String              @id @default(uuid())
+  id                    String               @id @default(uuid())
   userId                String
-  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  templateId            String
-  template              ScheduleTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId            String?
+  template              ScheduleTemplate?    @relation(fields: [templateId], references: [id], onDelete: Cascade)
   title                 String
   description           String?
   taskType              TaskType
   targetDurationMinutes Int?
   targetStepCount       Int?
-  allowedPackages       String[]            @default([])
-  isArchived            Boolean             @default(false)
-  version               Int                 @default(1)
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  allowedPackages       String[]             @default([])
+  isArchived            Boolean              @default(false)
+  version               Int                  @default(1)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
   deletedAt             DateTime?
   completionRecords     CompletionRecord[]
   overrideRecords       OverrideRecord[]
+  paymentTransactions   PaymentTransaction[]
 
   @@index([userId])
   @@index([templateId])
@@ -95,9 +113,9 @@ model ScheduleTemplate {
   userId         String
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   name           String
-  startTime      String               // HH:mm format
-  endTime        String               // HH:mm format
-  daysOfWeek     Int[]                // e.g., [1, 2, 3, 4, 5] for Mon-Fri
+  startTime      String // HH:mm format
+  endTime        String // HH:mm format
+  daysOfWeek     Int[] // e.g., [1, 2, 3, 4, 5] for Mon-Fri
   recurrenceType String               @default("daily")
   isActive       Boolean              @default(true)
   version        Int                  @default(1)
@@ -114,18 +132,21 @@ model ScheduleTemplate {
 }
 
 model ScheduleOccurrence {
-  id                String             @id @default(uuid())
-  templateId        String
-  template          ScheduleTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  userId            String
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scheduledDate     String             // YYYY-MM-DD
-  status            OccurrenceStatus   @default(PENDING)
-  version           Int                @default(1)
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  completionRecords CompletionRecord[]
-  overrideRecords   OverrideRecord[]
+  id                  String               @id @default(uuid())
+  templateId          String
+  template            ScheduleTemplate     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledDate       String // YYYY-MM-DD
+  actualStartTime     DateTime?
+  actualEndTime       DateTime?
+  status              OccurrenceStatus     @default(PENDING)
+  version             Int                  @default(1)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  completionRecords   CompletionRecord[]
+  overrideRecords     OverrideRecord[]
+  paymentTransactions PaymentTransaction[]
 
   @@index([userId])
   @@index([userId, updatedAt])
@@ -133,6 +154,37 @@ model ScheduleOccurrence {
   @@index([userId, scheduledDate])
   @@index([userId, status])
   @@map("schedule_occurrences")
+}
+
+model PaymentTransaction {
+  id                 String                   @id @default(uuid())
+  userId             String
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurrenceId       String
+  occurrence         ScheduleOccurrence       @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+  idempotencyKey     String
+  phoneNumber        String
+  amount             Decimal                  @db.Decimal(10, 2)
+  status             PaymentTransactionStatus @default(DISPATCHING)
+  merchantRequestId  String?
+  checkoutRequestId  String?                  @unique
+  mpesaReceiptNumber String?
+  resultCode         Int?
+  resultDescription  String?
+  callbackPayload    Json?
+  overrideType       PaidOverrideType?
+  partialStartTime   DateTime?
+  consumedAt         DateTime?
+  overrideRecord     OverrideRecord?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  task               Task?                    @relation(fields: [taskId], references: [id])
+  taskId             String?
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, occurrenceId, status])
+  @@index([merchantRequestId])
+  @@map("payment_transactions")
 }
 
 model CompletionRecord {
@@ -157,21 +209,23 @@ model CompletionRecord {
 }
 
 model OverrideRecord {
-  id           String               @id @default(uuid())
-  userId       String
-  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  occurrenceId String?
-  occurrence   ScheduleOccurrence?  @relation(fields: [occurrenceId], references: [id], onDelete: SetNull)
-  taskId       String?
-  task         Task?                @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  createdAt    DateTime             @default(now())
-  expiresAt    DateTime
-  localDayKey  String               // YYYY-MM-DD
-  status       OverrideRecordStatus @default(ACTIVE)
-  isEmergency  Boolean              @default(false)
-  reason       String
-  version      Int                  @default(1)
-  updatedAt    DateTime             @updatedAt
+  id                   String               @id @default(uuid())
+  userId               String
+  user                 User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurrenceId         String?
+  occurrence           ScheduleOccurrence?  @relation(fields: [occurrenceId], references: [id], onDelete: SetNull)
+  taskId               String?
+  task                 Task?                @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  createdAt            DateTime             @default(now())
+  expiresAt            DateTime
+  localDayKey          String // YYYY-MM-DD
+  status               OverrideRecordStatus @default(ACTIVE)
+  isEmergency          Boolean              @default(false)
+  reason               String
+  paymentTransactionId String?              @unique
+  paymentTransaction   PaymentTransaction?  @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+  version              Int                  @default(1)
+  updatedAt            DateTime             @updatedAt
 
   @@index([userId])
   @@index([userId, updatedAt])

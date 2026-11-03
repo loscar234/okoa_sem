@@ -12,7 +12,8 @@ import {
 export class CreateTaskDto {
   @IsString()
   @IsNotEmpty()
-  templateId!: string;
+  @IsOptional()
+  templateId?: string;
 
   @IsString()
   @IsNotEmpty()

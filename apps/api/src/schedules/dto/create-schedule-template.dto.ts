@@ -16,6 +16,10 @@ import { IsAfterTime } from './is-after-time.decorator.js';
 
 export class CreateScheduleTemplateDto {
   @IsString()
+  @IsOptional()
+  taskId?: string;
+
+  @IsString()
   @IsNotEmpty()
   name!: string;
 

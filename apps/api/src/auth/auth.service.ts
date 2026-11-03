@@ -174,14 +174,15 @@ export class AuthService {
       return { message: 'If an account exists, a recovery code has been sent.' };
     }
 
-    // Generate a secure 6-digit random code
-    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate a cryptographically secure 6-digit code and store only its hash.
+    const resetCode = crypto.randomInt(100000, 1000000).toString();
+    const resetCodeHash = this.hashToken(resetCode);
     const resetCodeExpires = new Date(Date.now() + 15 * 60 * 1000); // Expires in 15 mins
 
     // Save code to database
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { resetCode, resetCodeExpires },
+      data: { resetCode: resetCodeHash, resetCodeExpires },
     });
 
     // Send email using production-ready HTTP API (Port 443 - Bypasses ISP SMTP Blocks)
@@ -194,9 +195,9 @@ export class AuthService {
           'Accept': 'application/json'
         },
         body: JSON.stringify({
-          sender: { 
-            name: 'OKOA SEM Support', 
-            email: 'carlosnduva254@gmail.com' 
+          sender: {
+            name: process.env.EMAIL_SENDER_NAME || 'OKOA SEM Support',
+            email: process.env.EMAIL_SENDER_EMAIL || 'no-reply@example.invalid',
           },
           to: [{ email: user.email, name: user.displayName }],
           subject: 'Your OKOA SEM Password Reset Code',
@@ -205,8 +206,7 @@ export class AuthService {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        console.error('Email API Error:', errorData);
+        console.error('Email API request failed with status:', response.status);
       }
     } catch (error) {
       console.error('Failed to execute HTTP Email Request:', error);
@@ -219,7 +219,11 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
     
     // Check if user exists, code matches, and code is not expired
-    if (!user || user.resetCode !== dto.code || !user.resetCodeExpires || user.resetCodeExpires < new Date()) {
+    const suppliedCodeHash = this.hashToken(dto.code.trim());
+    const codeMatches = user?.resetCode && user.resetCode.length === suppliedCodeHash.length
+      ? crypto.timingSafeEqual(Buffer.from(user.resetCode), Buffer.from(suppliedCodeHash))
+      : false;
+    if (!user || !codeMatches || !user.resetCodeExpires || user.resetCodeExpires < new Date()) {
       throw new BadRequestException('Invalid or expired recovery code');
     }
 

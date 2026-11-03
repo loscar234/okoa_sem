@@ -194,6 +194,17 @@ class ScheduleDetailScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
 
+                if (occurrence.status.toLowerCase() == 'pending' ||
+                    occurrence.status.toLowerCase() == 'active') ...[
+                  AppButton.primary(
+                    key: const Key('open_paid_resolution_button'),
+                    label: 'Resolve with M-Pesa (KES 20)',
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                    onPressed: () => context.push('/payments/${occurrence.id}'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
                 // Technical Identifiers Card
                 AppCard(
                   key: const Key('detail_identifiers_card'),

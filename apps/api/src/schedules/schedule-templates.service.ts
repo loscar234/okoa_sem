@@ -28,6 +28,16 @@ export class ScheduleTemplatesService {
   async create(userId: string, dto: CreateScheduleTemplateDto) {
     // 1. Double-check logical time order
     this.validateTimeSequence(dto.startTime, dto.endTime);
+    if (dto.taskId) {
+      const task = await this.prisma.task.findFirst({
+        where: { id: dto.taskId, userId, deletedAt: null },
+      });
+      if (!task) {
+        throw new NotFoundException(
+          `Referenced task with ID ${dto.taskId} not found or access denied`,
+        );
+      }
+    }
 
     // 2. Create schedule template with version = 1
     return this.prisma.scheduleTemplate.create({
@@ -40,6 +50,7 @@ export class ScheduleTemplatesService {
         recurrenceType: dto.recurrenceType ?? 'daily',
         isActive: dto.isActive ?? true,
         version: 1,
+        tasks: dto.taskId ? { connect: { id: dto.taskId } } : undefined,
       },
       include: {
         tasks: true,

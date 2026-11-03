@@ -17,6 +17,7 @@ import '../../features/onboarding/presentation/controllers/onboarding_controller
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/permissions/presentation/screens/permission_education_screen.dart';
 import '../../features/planning/presentation/screens/daily_planning_screen.dart';
+import '../../features/payments/presentation/payment_screen.dart';
 import '../../features/schedules/presentation/screens/agenda_screen.dart';
 import '../../features/schedules/presentation/screens/one_time_schedule_screen.dart';
 import '../../features/schedules/presentation/screens/recurring_schedule_screen.dart';
@@ -169,6 +170,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ScheduleDetailScreen(occurrenceId: state.pathParameters['id']!),
       ),
       GoRoute(
+        path: '/payments/:occurrenceId',
+        builder: (context, state) => PaymentScreen(
+          occurrenceId: state.pathParameters['occurrenceId']!,
+        ),
+      ),
+      GoRoute(
         path: '/restricted',
         builder: (context, state) {
           final packageName =
@@ -215,7 +222,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           location == '/reset-password';
 
       // Exception: The user must be able to create a task to escape the lock
-      final isEscapeRoute = location == '/tasks/new' || location == '/locked';
+      final isEscapeRoute = location.startsWith('/tasks') || location.startsWith('/schedules') || location == '/planning' || location == '/locked';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {
