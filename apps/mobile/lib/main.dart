@@ -322,15 +322,17 @@ class _Phase3IntegrationScreenState
             ),
             ElevatedButton(
               key: const Key('dialog_save_task_button'),
-              onPressed: () {
+              onPressed: () async {
                 final title = titleController.text.trim();
                 final description = descriptionController.text.trim();
                 if (title.isNotEmpty) {
-                  ref
+                  await ref
                       .read(taskListControllerProvider.notifier)
                       .addTask(title, description, TaskType.time);
                 }
-                Navigator.of(dialogContext).pop();
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
               },
               child: const Text('Save'),
             ),

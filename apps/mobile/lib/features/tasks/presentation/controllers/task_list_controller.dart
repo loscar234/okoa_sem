@@ -87,7 +87,11 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.createTask(newTask);
-      return _fetchTasks();
+      final refreshed = await _fetchTasks();
+      if (refreshed.any((task) => task.id == newTask.id)) {
+        return refreshed;
+      }
+      return [...refreshed, newTask];
     });
 
     // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
