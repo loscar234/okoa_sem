@@ -1,4 +1,4 @@
-import '../../../core/utilities/result.dart';
+import '../../../../core/utilities/result.dart';
 import '../entities/payment_transaction.dart';
 
 enum PaidOverrideType { full, partial }

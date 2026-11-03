@@ -84,33 +84,37 @@ class PaymentRepositoryImpl implements PaymentRepository {
       final message = body is Map<String, dynamic> && body['message'] is String
           ? body['message'] as String
           : null;
-      if (status == 401)
+      if (status == 401) {
         return Result.failure(
           AuthFailure(message ?? 'Your session has expired.', error),
         );
-      if (status == 409)
+      }
+      if (status == 409) {
         return Result.failure(
           ValidationFailure(
             message ?? 'This payment action conflicts with the current transaction state.',
             error,
           ),
         );
-      if (status == 400)
+      }
+      if (status == 400) {
         return Result.failure(
           ValidationFailure(
             message ?? 'Payment details were not accepted.',
             error,
           ),
         );
+      }
       if (error.type == DioExceptionType.connectionError ||
           error.type == DioExceptionType.connectionTimeout ||
-          (status != null && status >= 500))
+          (status != null && status >= 500)) {
         return Result.failure(
           NetworkFailure(
             message ?? 'Payment service is temporarily unavailable.',
             error,
           ),
         );
+      }
       return Result.failure(
         UnexpectedFailure(message ?? 'Payment request failed.', error),
       );

@@ -58,7 +58,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
       context: context,
       initialTime: TimeOfDay.now(),
     );
-    if (time == null || !mounted) return;
+    if (time == null || !mounted) {
+      return;
+    }
     final now = DateTime.now();
     await ref
         .read(paymentControllerProvider.notifier)
@@ -108,7 +110,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
       'M-Pesa request sent',
       'Enter your PIN on ${transaction.phoneNumber}. We will verify the result automatically.',
     ),
-    PaymentStillChecking(:final transaction) => Column(
+    PaymentStillChecking() => Column(
       children: [
         _statusCard(
           'Still checking',

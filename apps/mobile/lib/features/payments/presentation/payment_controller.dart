@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/errors/failures.dart';
 import '../../../core/providers/network_providers.dart';
 import '../data/payment_repository_impl.dart';
 import '../domain/entities/payment_transaction.dart';
@@ -59,7 +60,6 @@ final paymentControllerProvider =
 class PaymentController extends Notifier<PaymentState> {
   Timer? _timer;
   PaymentRepository get _repository => ref.read(paymentRepositoryProvider);
-  String? _occurrenceId;
   String? _transactionId;
   String? _idempotencyKey;
   int _generation = 0;
@@ -79,12 +79,11 @@ class PaymentController extends Notifier<PaymentState> {
     final generation = ++_generation;
     _timer?.cancel();
     _pollingStartedAt = null;
-    _occurrenceId = occurrenceId;
     state = const PaymentBusy();
     final result = await _repository.activeForOccurrence(occurrenceId);
     if (generation != _generation) return;
     result.when(
-      onSuccess: (transaction) {
+      onSuccess: (PaymentTransaction? transaction) {
         if (transaction == null) {
           state = const PaymentIdle();
           return;
@@ -92,7 +91,7 @@ class PaymentController extends Notifier<PaymentState> {
         _transactionId = transaction.id;
         _evaluate(transaction, generation);
       },
-      onFailure: (failure) => state = PaymentFailed(failure.message),
+      onFailure: (Failure failure) => state = PaymentFailed(failure.message),
     );
   }
 
@@ -104,7 +103,6 @@ class PaymentController extends Notifier<PaymentState> {
     final generation = ++_generation;
     _timer?.cancel();
     _pollingStartedAt = null;
-    _occurrenceId = occurrenceId;
     _idempotencyKey ??= const Uuid().v4();
     state = const PaymentBusy();
     final result = await _repository.initiate(
@@ -114,11 +112,11 @@ class PaymentController extends Notifier<PaymentState> {
     );
     if (generation != _generation) return;
     result.when(
-      onSuccess: (transaction) {
+      onSuccess: (PaymentTransaction transaction) {
         _transactionId = transaction.id;
         _evaluate(transaction, generation);
       },
-      onFailure: (failure) => state = PaymentFailed(failure.message),
+      onFailure: (Failure failure) => state = PaymentFailed(failure.message),
     );
   }
 
@@ -131,15 +129,18 @@ class PaymentController extends Notifier<PaymentState> {
     _requestInFlight = false;
     if (generation != _generation) return;
     result.when(
-      onSuccess: (transaction) => _evaluate(transaction, generation),
-      onFailure: (failure) {
-        if (state is! PaymentStillChecking)
+      onSuccess: (PaymentTransaction transaction) =>
+          _evaluate(transaction, generation),
+      onFailure: (Failure failure) {
+        if (state is! PaymentStillChecking) {
           state = PaymentFailed(failure.message);
+        }
       },
     );
   }
 
   Future<void> consumeFull() => _consume(PaidOverrideType.full);
+
   Future<void> consumePartial(DateTime startTime) =>
       _consume(PaidOverrideType.partial, startTime);
 
@@ -147,8 +148,9 @@ class PaymentController extends Notifier<PaymentState> {
     final transactionId = _transactionId;
     if (transactionId == null ||
         state is! PaymentPaidAvailable ||
-        _requestInFlight)
+        _requestInFlight) {
       return;
+    }
     final generation = _generation;
     _requestInFlight = true;
     state = const PaymentBusy();
@@ -165,7 +167,7 @@ class PaymentController extends Notifier<PaymentState> {
         _idempotencyKey = null;
         state = const PaymentConsumed();
       },
-      onFailure: (failure) => state = PaymentFailed(failure.message),
+      onFailure: (Failure failure) => state = PaymentFailed(failure.message),
     );
   }
 
@@ -206,8 +208,9 @@ class PaymentController extends Notifier<PaymentState> {
       if (DateTime.now().difference(_pollingStartedAt!).inSeconds >= 60) {
         _timer?.cancel();
         final current = state;
-        if (current is PaymentPending)
+        if (current is PaymentPending) {
           state = PaymentStillChecking(current.transaction);
+        }
         return;
       }
       await refreshStatus();
