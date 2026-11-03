@@ -30,8 +30,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed)
+    if (state == AppLifecycleState.resumed) {
       ref.read(paymentControllerProvider.notifier).refreshStatus();
+    }
   }
 
   @override
