@@ -112,7 +112,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
           final actualEndTime = actualStartTime.add(
             Duration(minutes: durationMinutes),
           );
-          final endMinutesTotal = startHour * 60 + startMinute + durationMinutes;
+          final endMinutesTotal =
+              startHour * 60 + startMinute + durationMinutes;
           final endHour = (endMinutesTotal ~/ 60) % 24;
           final endMin = endMinutesTotal % 60;
           final endFormatted =
@@ -131,8 +132,9 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
             startTime: startTime,
             endTime: endFormatted,
             recurrenceRules: const [],
-            timezonePolicy:
-                localNow.timeZoneName.isNotEmpty ? localNow.timeZoneName : 'UTC',
+            timezonePolicy: localNow.timeZoneName.isNotEmpty
+                ? localNow.timeZoneName
+                : 'UTC',
           );
 
           final occurrence = ScheduleOccurrenceEntity(
@@ -145,8 +147,13 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
           );
 
           try {
-            await scheduleRepository.createOneTimeSchedule(template, occurrence);
-            await repository.updateTask(newTask.copyWith(templateId: taskTemplateId));
+            await scheduleRepository.createOneTimeSchedule(
+              template,
+              occurrence,
+            );
+            await repository.updateTask(
+              newTask.copyWith(templateId: taskTemplateId),
+            );
           } catch (e, st) {
             AppLogger.instance.error(
               'Failed to create schedule for task: $e',
@@ -249,10 +256,9 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
                 startTime: taskToSave.startTime!,
                 endTime: endFormatted,
                 recurrenceRules: const [],
-                timezonePolicy:
-                    localNow.timeZoneName.isNotEmpty
-                        ? localNow.timeZoneName
-                        : 'UTC',
+                timezonePolicy: localNow.timeZoneName.isNotEmpty
+                    ? localNow.timeZoneName
+                    : 'UTC',
               );
               final occurrence = ScheduleOccurrenceEntity(
                 id: const Uuid().v4(),

@@ -203,19 +203,15 @@ void main() {
       },
     );
 
-    testWidgets(
-      'renders fallback title when no active task title is passed',
-      (tester) async {
-        await tester.pumpWidget(createTestWidget(blockedPackage: 'com.tiktok'));
-        await tester.pumpAndSettle();
+    testWidgets('renders fallback title when no active task title is passed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createTestWidget(blockedPackage: 'com.tiktok'));
+      await tester.pumpAndSettle();
 
-        expect(find.text('com.tiktok'), findsOneWidget);
-        expect(find.text('Scheduled Focus Session'), findsOneWidget);
-        expect(
-          find.byKey(const Key('request_override_button')),
-          findsOneWidget,
-        );
-      },
-    );
+      expect(find.text('com.tiktok'), findsOneWidget);
+      expect(find.text('Scheduled Focus Session'), findsOneWidget);
+      expect(find.byKey(const Key('request_override_button')), findsOneWidget);
+    });
   });
 }

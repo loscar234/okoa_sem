@@ -159,4 +159,3 @@ class AuthInterceptor extends QueuedInterceptor {
     }
   }
 }
-

@@ -103,18 +103,20 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       final activeTask = _resolveTask();
       final activeOccurrence = controller.currentActiveOccurrence;
 
-      ref.read(enforcementAuditServiceProvider).recordEvent(
-        EnforcementAuditEvent(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          eventCategory: 'app_blocked',
-          timestamp: DateTime.now().toUtc(),
-          packageIdentifier: widget.blockedPackage,
-          taskId: activeTask?.id,
-          occurrenceId: activeOccurrence?.id,
-          outcome: 'blocked',
-          serviceOperational: health.isOperational,
-        ),
-      );
+      ref
+          .read(enforcementAuditServiceProvider)
+          .recordEvent(
+            EnforcementAuditEvent(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              eventCategory: 'app_blocked',
+              timestamp: DateTime.now().toUtc(),
+              packageIdentifier: widget.blockedPackage,
+              taskId: activeTask?.id,
+              occurrenceId: activeOccurrence?.id,
+              outcome: 'blocked',
+              serviceOperational: health.isOperational,
+            ),
+          );
     } catch (_) {
       // Diagnostic telemetry failure should never crash the UI
     }
@@ -131,7 +133,10 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     final tasks = ref.read(taskListControllerProvider).value ?? [];
     if (widget.activeTaskTitle != null && widget.activeTaskTitle!.isNotEmpty) {
       final match = tasks
-          .where((t) => t.title.toLowerCase() == widget.activeTaskTitle!.toLowerCase())
+          .where(
+            (t) =>
+                t.title.toLowerCase() == widget.activeTaskTitle!.toLowerCase(),
+          )
           .firstOrNull;
       if (match != null) return match;
     }
@@ -139,8 +144,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     final appMatch = tasks
         .where(
           (t) =>
-              !t.isArchived &&
-              t.restrictedApps.contains(widget.blockedPackage),
+              !t.isArchived && t.restrictedApps.contains(widget.blockedPackage),
         )
         .firstOrNull;
     if (appMatch != null) return appMatch;
@@ -159,9 +163,8 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  ({String startTime, String endTime, int? remainingMinutes}) _resolveTimeWindow(
-    TaskEntity? task,
-  ) {
+  ({String startTime, String endTime, int? remainingMinutes})
+  _resolveTimeWindow(TaskEntity? task) {
     final now = ref.read(timeServiceProvider).now();
     final controller = ref.read(enforcementControllerProvider.notifier);
     final activeOccurrence = controller.currentActiveOccurrence;
@@ -216,7 +219,11 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     }
 
     endStr ??= '--:--';
-    return (startTime: startStr ?? '--:--', endTime: endStr, remainingMinutes: remainingMin);
+    return (
+      startTime: startStr ?? '--:--',
+      endTime: endStr,
+      remainingMinutes: remainingMin,
+    );
   }
 
   String? occurrenceStartTime(dynamic occurrence) {
@@ -384,7 +391,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     );
 
     if (confirmed == true && mounted) {
-      await ref.read(overrideUiControllerProvider.notifier).cancelActiveOverride();
+      await ref
+          .read(overrideUiControllerProvider.notifier)
+          .cancelActiveOverride();
     }
   }
 
@@ -409,8 +418,8 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     // 4. List of Restricted Applications
     final restrictedApps =
         (task?.restrictedApps != null && task!.restrictedApps.isNotEmpty)
-            ? task.restrictedApps
-            : [widget.blockedPackage];
+        ? task.restrictedApps
+        : [widget.blockedPackage];
 
     // 5. Movement Task Details
     final isMovementTask =
@@ -541,7 +550,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                           ),
                           Text(
                             'Scheduled until ${timeWindow.endTime}',
-                            key: const Key('restricted_scheduled_end_time_text'),
+                            key: const Key(
+                              'restricted_scheduled_end_time_text',
+                            ),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
