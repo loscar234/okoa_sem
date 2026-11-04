@@ -49,15 +49,28 @@ class LockdownController extends AsyncNotifier<bool> {
       return false; // Day is planned -> unlock!
     }
 
-    // Also verify if any active occurrences exist for today
-    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(
-      now,
-    );
+    // 3. Check if any active occurrences exist for today
+    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(now);
     if (occurrencesToday.isNotEmpty) {
       return false;
     }
 
-    // Passed 7:00 AM and NO schedule template for today -> LOCKDOWN
+    // 4. NEW FIX: Check if the user has manually created ANY tasks today.
+    // This ensures the wall drops immediately even if template creation is delayed.
+    final taskRepository = ref.read(taskRepositoryProvider);
+    final allTasks = await taskRepository.getAllTasks();
+    final hasTaskToday = allTasks.any((t) {
+      final localCreated = t.createdAt.toLocal();
+      return localCreated.year == now.year &&
+             localCreated.month == now.month &&
+             localCreated.day == now.day;
+    });
+
+    if (hasTaskToday) {
+      return false; // User created a task today -> unlock!
+    }
+
+    // Passed 7:00 AM and NO schedule/task for today -> LOCKDOWN
     return true;
   }
 

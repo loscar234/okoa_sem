@@ -228,7 +228,7 @@ class MainActivity : FlutterActivity() {
         if (EnforcementAccessibilityService.isTotalLockdownActive) {
             // The exact millisecond the user presses Home, bounce them back!
             val lockIntent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             }
             startActivity(lockIntent)
         }
@@ -239,7 +239,7 @@ class MainActivity : FlutterActivity() {
         if (!hasFocus && EnforcementAccessibilityService.isTotalLockdownActive) {
             // If they try to pull down the notification shade or open Recent Apps, pull focus back!
             val lockIntent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             }
             startActivity(lockIntent)
         }
@@ -252,3 +252,4 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 }
+
