@@ -229,5 +229,58 @@ void main() {
         ).called(1);
       },
     );
+
+    testWidgets(
+      'Application type displays restricted apps and time enforcement fields, saving both',
+      (tester) async {
+        await tester.pumpWidget(buildTaskFormScreen());
+        await tester.pumpAndSettle();
+
+        // Enter title
+        await tester.enterText(
+          find.byKey(const Key('task_title_input')),
+          'Deep Study Session',
+        );
+
+        // Select 'App' type
+        await tester.tap(find.text('App'));
+        await tester.pumpAndSettle();
+
+        // Verify Restricted Apps and Time Enforcement UI elements are both present
+        expect(find.text('Restricted Applications'), findsOneWidget);
+        expect(find.text('Enforcement Time Schedule'), findsOneWidget);
+        expect(
+          find.byKey(const Key('task_start_time_selector')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('task_duration_input')), findsOneWidget);
+        expect(find.byKey(const Key('task_end_time_display')), findsOneWidget);
+
+        // Enter duration 60 minutes
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '60',
+        );
+        await tester.pumpAndSettle();
+
+        // Save task
+        await tester.ensureVisible(find.byKey(const Key('save_task_button')));
+        await tester.tap(find.byKey(const Key('save_task_button')));
+        await tester.pumpAndSettle();
+
+        // Verify repository received task with application type, startTime and durationMinutes
+        verify(
+          () => mockRepository.createTask(
+            any(
+              that: isA<TaskEntity>()
+                  .having((t) => t.title, 'title', 'Deep Study Session')
+                  .having((t) => t.taskType, 'taskType', TaskType.application)
+                  .having((t) => t.startTime, 'startTime', '09:00')
+                  .having((t) => t.durationMinutes, 'durationMinutes', 60),
+            ),
+          ),
+        ).called(1);
+      },
+    );
   });
 }

@@ -23,6 +23,7 @@ import '../../features/schedules/presentation/screens/one_time_schedule_screen.d
 import '../../features/schedules/presentation/screens/recurring_schedule_screen.dart';
 import '../../features/schedules/presentation/screens/schedule_detail_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/tasks/domain/entities/task_entity.dart';
 import '../../features/tasks/presentation/screens/task_form_screen.dart';
 import '../../features/tasks/presentation/screens/task_list_screen.dart';
 import '../../main.dart';
@@ -177,12 +178,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/restricted',
         builder: (context, state) {
+          final extraTask = state.extra as TaskEntity?;
           final packageName =
               state.uri.queryParameters['package'] ?? 'Application';
-          final taskTitle = state.uri.queryParameters['task'];
+          final taskTitle =
+              state.uri.queryParameters['task'] ?? extraTask?.title;
           return RestrictionScreen(
             blockedPackage: packageName,
             activeTaskTitle: taskTitle,
+            activeTask: extraTask,
           );
         },
       ),
@@ -220,12 +224,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           location == '/forgot-password' ||
           location == '/reset-password';
 
-      // Exception: The user must be able to create a task to escape the lock
+      // Exception: The user must be able to create a task to escape the lock, or view restrictions
       final isEscapeRoute =
           location.startsWith('/tasks') ||
           location.startsWith('/schedules') ||
           location == '/planning' ||
-          location == '/locked';
+          location == '/locked' ||
+          location == '/restricted';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {

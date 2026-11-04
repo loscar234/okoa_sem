@@ -9,6 +9,8 @@ import 'package:mobile/core/utilities/time_service.dart';
 import 'package:mobile/features/enforcement/data/enforcement_platform_service.dart';
 import 'package:mobile/features/enforcement/domain/repositories/override_repository.dart';
 import 'package:mobile/features/enforcement/presentation/screens/restriction_screen.dart';
+import 'package:mobile/features/movement/domain/entities/movement_task_configuration.dart';
+import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockOverrideRepository extends Mock implements OverrideRepository {}
@@ -56,6 +58,7 @@ void main() {
     Widget createTestWidget({
       required String blockedPackage,
       String? activeTaskTitle,
+      TaskEntity? activeTask,
     }) {
       return ProviderScope(
         overrides: [
@@ -70,60 +73,146 @@ void main() {
           home: RestrictionScreen(
             blockedPackage: blockedPackage,
             activeTaskTitle: activeTaskTitle,
+            activeTask: activeTask,
           ),
         ),
       );
     }
 
     testWidgets(
-      'renders restriction warning, package name, active task context, and action buttons',
+      'renders approved fields: task title, description, time window, restricted apps list, and override button',
       (tester) async {
+        final task = TaskEntity(
+          id: 'test-task-1',
+          title: 'Deep Study Phase',
+          description: 'Focus on algorithms and system design',
+          taskType: TaskType.application,
+          restrictedApps: const [
+            'com.instagram.android',
+            'com.facebook.katana',
+            'com.tiktok',
+          ],
+          startTime: '14:00',
+          durationMinutes: 45,
+          createdAt: DateTime(2026, 10, 19, 13, 0),
+          updatedAt: DateTime(2026, 10, 19, 13, 0),
+        );
+
         await tester.pumpWidget(
           createTestWidget(
             blockedPackage: 'com.instagram.android',
-            activeTaskTitle: 'Deep Study Phase',
+            activeTask: task,
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Application Restricted'), findsOneWidget);
+        // 1. Task Title
+        expect(find.byKey(const Key('restriction_task_title')), findsOneWidget);
+        expect(find.text('Deep Study Phase'), findsOneWidget);
+
+        // 2. Task Description
         expect(
-          find.byKey(const Key('restricted_package_name_text')),
+          find.byKey(const Key('restriction_task_description')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Focus on algorithms and system design'),
+          findsOneWidget,
+        );
+
+        // 3. Start Time and Calculated End Time (14:00 + 45m = 14:45)
+        expect(
+          find.byKey(const Key('restriction_start_time_text')),
+          findsOneWidget,
+        );
+        expect(find.text('Start: 14:00'), findsOneWidget);
+        expect(
+          find.byKey(const Key('restricted_scheduled_end_time_text')),
+          findsOneWidget,
+        );
+        expect(find.text('Scheduled until 14:45'), findsOneWidget);
+
+        // 4. List of Restricted Applications
+        expect(
+          find.byKey(const Key('restriction_apps_list_wrap')),
           findsOneWidget,
         );
         expect(find.text('com.instagram.android'), findsOneWidget);
+        expect(find.text('com.facebook.katana'), findsOneWidget);
+        expect(find.text('com.tiktok'), findsOneWidget);
 
+        // 5. Override Button
         expect(
-          find.byKey(const Key('restricted_task_context_text')),
+          find.byKey(const Key('request_override_button')),
           findsOneWidget,
         );
-        expect(
-          find.text('Restricted during active session: Deep Study Phase'),
-          findsOneWidget,
+        expect(find.text('Override Session'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders movement task expected goal (steps & estimated km) when taskType is movement',
+      (tester) async {
+        final movementTask = TaskEntity(
+          id: 'movement-task-1',
+          title: 'Campus Cardio Walk',
+          description: 'Afternoon brisk walking exercise',
+          taskType: TaskType.movement,
+          targetSteps: 4000,
+          movementConfig: const MovementTaskConfiguration(targetSteps: 4000),
+          restrictedApps: const ['com.youtube.android'],
+          startTime: '15:00',
+          durationMinutes: 30,
+          createdAt: DateTime(2026, 10, 19, 13, 0),
+          updatedAt: DateTime(2026, 10, 19, 13, 0),
         );
 
+        await tester.pumpWidget(
+          createTestWidget(
+            blockedPackage: 'com.youtube.android',
+            activeTask: movementTask,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Title and description
+        expect(find.text('Campus Cardio Walk'), findsOneWidget);
+        expect(find.text('Afternoon brisk walking exercise'), findsOneWidget);
+
+        // Movement goal: 4000 steps (~3.0 km)
         expect(
-          find.byKey(const Key('restriction_return_home_button')),
+          find.byKey(const Key('restriction_movement_goal_section')),
           findsOneWidget,
         );
         expect(
-          find.byKey(const Key('restriction_view_agenda_button')),
+          find.byKey(const Key('restriction_movement_goal_text')),
+          findsOneWidget,
+        );
+        expect(find.text('4000 steps (~3.0 km)'), findsOneWidget);
+
+        // Start and calculated end time: 15:00 - 15:30
+        expect(find.text('Start: 15:00'), findsOneWidget);
+        expect(find.text('Scheduled until 15:30'), findsOneWidget);
+
+        // Restricted apps & Override button
+        expect(find.text('com.youtube.android'), findsOneWidget);
+        expect(
+          find.byKey(const Key('request_override_button')),
           findsOneWidget,
         );
       },
     );
 
     testWidgets(
-      'renders fallback message when no active task title is passed',
+      'renders fallback title when no active task title is passed',
       (tester) async {
         await tester.pumpWidget(createTestWidget(blockedPackage: 'com.tiktok'));
         await tester.pumpAndSettle();
 
         expect(find.text('com.tiktok'), findsOneWidget);
+        expect(find.text('Scheduled Focus Session'), findsOneWidget);
         expect(
-          find.text(
-            'Restricted during active session: Scheduled Focus Session',
-          ),
+          find.byKey(const Key('request_override_button')),
           findsOneWidget,
         );
       },

@@ -118,6 +118,7 @@ class OkoaSemApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(enforcementControllerProvider);
     final themeAsync = ref.watch(themeControllerProvider);
     final authAsync = ref.watch(authControllerProvider);
     final onboardingAsync = ref.watch(onboardingControllerProvider);

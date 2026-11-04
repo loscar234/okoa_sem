@@ -102,6 +102,22 @@ class TaskEntity {
     );
   }
 
+/// Checks if the task is within 30 minutes of starting, or already past its start time.
+bool get isLockedForEditing {
+if (startTime == null || startTime!.isEmpty) return false;
+try {
+  final now = DateTime.now();
+  final parts = startTime!.split(':');
+  if (parts.length != 2) return false;
+  final startHour = int.parse(parts[0]);
+  final startMinute = int.parse(parts[1]);
+  final scheduledTime = DateTime(now.year, now.month, now.day, startHour, startMinute);
+  final difference = scheduledTime.difference(now);
+  return difference.inMinutes <= 30;
+} catch (e) {
+  return false;
+}
+}
   TaskEntity copyWith({
     String? id,
     String? templateId,
@@ -199,3 +215,4 @@ class TaskEntity {
         'movementConfig: $movementConfig, isArchived: $isArchived)';
   }
 }
+

@@ -1,7 +1,7 @@
 import {
   ConflictException,
   Injectable,
-  NotFoundException,
+  NotFoundException, ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
@@ -83,6 +83,19 @@ export class TasksService {
       throw new NotFoundException(`Task with ID ${id} not found`);
     }
 
+    // --- 30 MINUTE LOCK CHECK ---
+const startTime = (existing as any).startTime || (existing as any).template?.startTime;
+if (startTime) {
+  const now = new Date();
+  const parts = startTime.split(':');
+  if (parts.length === 2) {
+    const scheduledTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
+    const diffMinutes = (scheduledTime.getTime() - now.getTime()) / 60000;
+    if (diffMinutes <= 30) {
+      throw new ForbiddenException('Task is locked. It starts in less than 30 minutes or has already started.');
+    }
+  }
+}
     // 2. Optimistic Concurrency Control (OCC)
     if (existing.version !== dto.version) {
       throw new ConflictException(
@@ -138,6 +151,19 @@ export class TasksService {
       throw new NotFoundException(`Task with ID ${id} not found`);
     }
 
+    // --- 30 MINUTE LOCK CHECK ---
+const startTime = (existing as any).startTime || (existing as any).template?.startTime;
+if (startTime) {
+  const now = new Date();
+  const parts = startTime.split(':');
+  if (parts.length === 2) {
+    const scheduledTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
+    const diffMinutes = (scheduledTime.getTime() - now.getTime()) / 60000;
+    if (diffMinutes <= 30) {
+      throw new ForbiddenException('Task is locked. It starts in less than 30 minutes or has already started.');
+    }
+  }
+}
     // Soft delete
     return this.prisma.task.update({
       where: { id },
@@ -148,3 +174,4 @@ export class TasksService {
     });
   }
 }
+

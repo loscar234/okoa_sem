@@ -171,7 +171,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       bool enforceWithTime = false;
       MovementTaskConfiguration? movementConfig;
 
-      if (_selectedType == TaskType.time) {
+      if (_selectedType == TaskType.time ||
+          _selectedType == TaskType.application) {
         startTime = _selectedStartTime != null
             ? _formatTimeOfDay24(_selectedStartTime!)
             : null;
@@ -624,6 +625,14 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                             }
                           },
                         ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const Divider(color: AppColors.border),
+                        const SizedBox(height: AppSpacing.sm),
+                        const SectionHeading(
+                          title: 'Enforcement Time Schedule',
+                          description: 'Specify the active window and duration when these applications will be restricted.',
+                        ),
+                        _buildTimeEnforcementFields(),
                       ],
                     ],
                   ),

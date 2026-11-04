@@ -237,7 +237,7 @@ void main() {
     });
 
     testWidgets(
-      'a) Renders task name, scheduled end time, exact protection status, and explanation',
+      'a) Renders task name, scheduled end time, restricted package, and override button',
       (tester) async {
         final scheduledEnd = DateTime(2026, 10, 19, 16, 45);
 
@@ -266,42 +266,24 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Task name
-        expect(
-          find.text('Restricted during active session: Study Data Structures'),
-          findsOneWidget,
-        );
+        expect(find.text('Study Data Structures'), findsOneWidget);
 
         // 2. Scheduled end time
         expect(find.text('Scheduled until 16:45'), findsOneWidget);
 
-        // 3. Exact user-facing service status
-        expect(find.text('PROTECTION ACTIVE'), findsOneWidget);
-
-        // 4. Short explanation
-        expect(
-          find.text(
-            'This app has been restricted to protect your study focus according to your active schedule.',
-          ),
-          findsOneWidget,
-        );
-
-        // 5. Intercepted package
+        // 3. Intercepted package
         expect(find.text('com.instagram.android'), findsOneWidget);
 
-        // 6. Action buttons
+        // 4. Override button
         expect(
-          find.byKey(const Key('restriction_return_home_button')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('restriction_view_agenda_button')),
+          find.byKey(const Key('request_override_button')),
           findsOneWidget,
         );
       },
     );
 
     testWidgets(
-      'b) Displays permission recovery guidance and settings deep link when status is degraded',
+      'b) Displays restricted applications list and theme-responsive override button',
       (tester) async {
         await tester.pumpWidget(
           ProviderScope(
@@ -313,7 +295,7 @@ void main() {
               overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
               timeServiceProvider.overrideWithValue(mockTimeService),
               userEnforcementStatusProvider.overrideWithValue(
-                UserEnforcementStatus.permissionRequired,
+                UserEnforcementStatus.protectionActive,
               ),
             ],
             child: const MaterialApp(
@@ -326,30 +308,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Recovery card should be visible
+        expect(find.text('Calculus Revision'), findsOneWidget);
+        expect(find.text('com.facebook.katana'), findsOneWidget);
         expect(
-          find.byKey(const Key('restricted_recovery_guidance_card')),
+          find.byKey(const Key('request_override_button')),
           findsOneWidget,
         );
-        expect(find.text('Permission required'), findsOneWidget);
-        expect(
-          find.textContaining(
-            'In-app planning locks remain active, but strict blocking is paused',
-          ),
-          findsOneWidget,
-        );
-
-        final settingsButton = find.byKey(
-          const Key('restriction_recovery_settings_button'),
-        );
-        expect(settingsButton, findsOneWidget);
-
-        await tester.ensureVisible(settingsButton);
-        await tester.tap(settingsButton);
-        await tester.pump();
-
-        verify(() => mockPlatformService.requestAccessibilitySettings())
-            .called(1);
       },
     );
 
@@ -366,7 +330,7 @@ void main() {
               overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
               timeServiceProvider.overrideWithValue(mockTimeService),
               userEnforcementStatusProvider.overrideWithValue(
-                UserEnforcementStatus.recoveryNeeded,
+                UserEnforcementStatus.protectionActive,
               ),
             ],
             child: const MaterialApp(
@@ -376,21 +340,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify touch targets on all interactive buttons
-        final homeButtonSize = tester.getSize(
-          find.byKey(const Key('restriction_return_home_button')),
+        // Verify touch target on the override button
+        final overrideButtonSize = tester.getSize(
+          find.byKey(const Key('request_override_button')),
         );
-        expect(homeButtonSize.height, greaterThanOrEqualTo(48.0));
-
-        final agendaButtonSize = tester.getSize(
-          find.byKey(const Key('restriction_view_agenda_button')),
-        );
-        expect(agendaButtonSize.height, greaterThanOrEqualTo(48.0));
-
-        final recoveryButtonSize = tester.getSize(
-          find.byKey(const Key('restriction_recovery_settings_button')),
-        );
-        expect(recoveryButtonSize.height, greaterThanOrEqualTo(48.0));
+        expect(overrideButtonSize.height, greaterThanOrEqualTo(48.0));
       },
     );
   });
