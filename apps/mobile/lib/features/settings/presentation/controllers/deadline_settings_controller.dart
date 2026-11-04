@@ -11,7 +11,7 @@ class DeadlineSettingsController
     // 7:00 AM is the absolute default and only threshold.
     final localTz = _resolveLocalTimezone();
     return PlanningDeadlineConfig(
-      time: const TimeOfDay(hour: 3, minute: 0),
+      time: const TimeOfDay(hour: 7, minute: 0),
       timezonePolicy: localTz,
     );
   }
