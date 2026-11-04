@@ -50,7 +50,9 @@ class LockdownController extends AsyncNotifier<bool> {
     }
 
     // 3. Check if any active occurrences exist for today
-    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(now);
+    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(
+      now,
+    );
     if (occurrencesToday.isNotEmpty) {
       return false;
     }
@@ -62,8 +64,8 @@ class LockdownController extends AsyncNotifier<bool> {
     final hasTaskToday = allTasks.any((t) {
       final localCreated = t.createdAt.toLocal();
       return localCreated.year == now.year &&
-             localCreated.month == now.month &&
-             localCreated.day == now.day;
+          localCreated.month == now.month &&
+          localCreated.day == now.day;
     });
 
     if (hasTaskToday) {
