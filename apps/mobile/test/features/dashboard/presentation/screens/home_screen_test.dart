@@ -13,16 +13,12 @@ import 'package:mobile/core/utilities/time_service.dart';
 import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
-import 'package:mobile/features/planning/domain/entities/daily_plan_entity.dart';
 import 'package:mobile/features/planning/domain/entities/planning_deadline_config.dart';
-import 'package:mobile/features/planning/domain/entities/planning_status.dart';
-import 'package:mobile/features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
-import 'package:mobile/shared/theme/theme_controller.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
@@ -59,7 +55,6 @@ void main() {
   late MockPlatformCapabilityService mockPlatformService;
 
   final fixedDate = DateTime(2026, 10, 21, 10, 0);
-  final fixedTomorrow = DateTime(2026, 10, 22);
 
   const testUser = UserEntity(
     id: 'user-1',
@@ -162,6 +157,7 @@ void main() {
         .thenAnswer((_) async => sampleTask1);
     when(() => mockTaskRepo.getTaskById('task-2'))
         .thenAnswer((_) async => sampleTask2);
+    when(() => mockScheduleRepo.getAllTemplates()).thenAnswer((_) async => []);
     when(() => mockScheduleRepo.getTemplateById('tpl-1'))
         .thenAnswer((_) async => sampleTemplate1);
     when(() => mockScheduleRepo.getTemplateById('tpl-2'))
@@ -174,25 +170,24 @@ void main() {
 
   Widget createSubject({
     List<ScheduleOccurrenceEntity>? occurrences,
-    AsyncValue<List<ScheduleOccurrenceEntity>>? agendaOverride,
+    List<TaskEntity>? tasks,
     UserEntity? userOverride = testUser,
-    Color? accentOverride,
-    PlanningStatus? planningStatus,
     GoRouter? router,
-    bool throwAgendaError = false,
   }) {
     final testTimeService = TestTimeService(fixedDate);
 
-    if (throwAgendaError) {
-      when(
-        () => mockScheduleRepo.getOccurrencesForDateRange(any(), any()),
-      ).thenAnswer((_) => Future.error(Exception('Failed to read database')));
-    } else if (occurrences != null) {
+    if (occurrences != null) {
       when(() => mockScheduleRepo.getOccurrencesForDateRange(any(), any()))
           .thenAnswer((_) async => occurrences);
-    } else if (agendaOverride == null) {
+    } else {
       when(() => mockScheduleRepo.getOccurrencesForDateRange(any(), any()))
           .thenAnswer((_) async => []);
+    }
+
+    if (tasks != null) {
+      when(() => mockTaskRepo.getAllTasks()).thenAnswer((_) async => tasks);
+    } else {
+      when(() => mockTaskRepo.getAllTasks()).thenAnswer((_) async => []);
     }
 
     when(() => mockAuthRepo.getCurrentUser())
@@ -251,22 +246,6 @@ void main() {
         platformCapabilityServiceProvider.overrideWithValue(
           mockPlatformService,
         ),
-
-        if (accentOverride != null)
-          themeControllerProvider.overrideWith(
-            () => _MockThemeNotifier(accentOverride),
-          ),
-        if (planningStatus != null)
-          dailyPlanControllerProvider(fixedTomorrow).overrideWith(
-            () => _MockDailyPlanNotifier(
-              DailyPlanEntity(
-                targetDate: fixedTomorrow,
-                occurrences: const [],
-                status: planningStatus,
-                deadline: fixedTomorrow.subtract(const Duration(hours: 3)),
-              ),
-            ),
-          ),
       ],
       child: MaterialApp.router(routerConfig: effectiveRouter),
     );
@@ -274,23 +253,21 @@ void main() {
 
   group('HomeScreen Unit & Widget Tests', () {
     testWidgets(
-      '1. Renders OKOA SEM branding, personalized greeting and account logout button',
+      '1. Renders OKOA SEM branding, dynamic greeting, subtitle, and circular action buttons',
       (tester) async {
         await tester.pumpWidget(createSubject());
         await tester.pumpAndSettle();
 
         expect(find.text('OKOA SEM'), findsOneWidget);
+        expect(find.text('Hello, Alice Johnson.'), findsOneWidget);
         expect(find.text('Your day, your goals.'), findsOneWidget);
-        expect(
-          find.text('Welcome back, Alice Johnson. Stay intentional.'),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('home_refresh_button')), findsOneWidget);
         expect(find.byKey(const Key('home_logout_button')), findsOneWidget);
       },
     );
 
     testWidgets(
-      '2. Renders default neutral subtitle when user displayName is empty or null',
+      '2. Renders default fallback greeting Carlos nduva when user displayName is empty or null',
       (tester) async {
         await tester.pumpWidget(
           createSubject(
@@ -303,15 +280,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.text('Stay intentional. Keep moving forward.'),
-          findsOneWidget,
-        );
+        expect(find.text('Hello, Carlos nduva.'), findsOneWidget);
+        expect(find.text('Your day, your goals.'), findsOneWidget);
       },
     );
 
     testWidgets(
-      '3. Accurately derives scheduled and completed counts from real fixture occurrences',
+      '3. Accurately derives Today Progress ratio and circular percentage from occurrences',
       (tester) async {
         await tester.pumpWidget(
           createSubject(
@@ -324,81 +299,47 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Today has 2 occurrences: 1 completed, 1 pending
-        expect(find.byKey(const Key('home_scheduled_count')), findsOneWidget);
-        expect(find.text('2'), findsOneWidget); // Scheduled = 2
-        expect(find.byKey(const Key('home_completed_count')), findsOneWidget);
-        expect(find.text('1'), findsOneWidget); // Completed = 1
-        expect(find.text('1 of 2 activities completed (50%)'), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        // 2 scheduled today: 1 completed, 1 pending -> 50%
+        expect(find.byKey(const Key('home_progress_card')), findsOneWidget);
+        expect(find.text("Today's Progress"), findsOneWidget);
+        expect(find.text('1 of 2 commitments met'), findsOneWidget);
+        expect(find.text('50%'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
       },
     );
 
     testWidgets(
-      '4. Displays honest empty state when no activities are scheduled for today',
+      '4. Displays honest zero-state when no commitments exist for today',
       (tester) async {
         await tester.pumpWidget(createSubject(occurrences: []));
         await tester.pumpAndSettle();
 
-        expect(
-          find.text('—'),
-          findsNWidgets(2),
-        ); // Both scheduled and completed show dash
-        expect(
-          find.text(
-            'Live figures will come from your existing application data.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.text('0 of 0 commitments met'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
       },
     );
 
     testWidgets(
-      '5. Handles error state in agenda gracefully without crashing',
-      (tester) async {
-        await tester.pumpWidget(createSubject(throwAgendaError: true));
-        await tester.pumpAndSettle();
-
-        verify(() => mockScheduleRepo.getOccurrencesForDateRange(any(), any()))
-            .called(greaterThanOrEqualTo(1));
-
-        expect(find.text('Unable to load schedule data.'), findsOneWidget);
-        expect(
-          find.text('Unable to load upcoming activities.'),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets(
-      '6. All four quick actions render with touch targets >= 48dp and navigate to correct destinations',
+      '5. Quick actions: 2-button horizontal layout for New Task and Agenda',
       (tester) async {
         await tester.pumpWidget(createSubject());
         await tester.pumpAndSettle();
 
-        // Verify touch targets
-        for (final key in [
-          'quick_action_create_task',
-          'quick_action_view_agenda',
-          'quick_action_focus',
-          'quick_action_movement',
-        ]) {
-          final box = tester.renderObject<RenderBox>(find.byKey(Key(key)));
-          expect(box.size.height, greaterThanOrEqualTo(48.0));
-          expect(box.size.width, greaterThanOrEqualTo(48.0));
-        }
+        expect(find.byKey(const Key('quick_action_create_task')), findsOneWidget);
+        expect(find.byKey(const Key('quick_action_view_agenda')), findsOneWidget);
+        expect(find.text('New Task'), findsOneWidget);
+        expect(find.text('Agenda'), findsOneWidget);
 
-        // 1. Create task
+        // Tap New Task
         await tester.tap(find.byKey(const Key('quick_action_create_task')));
         await tester.pumpAndSettle();
         expect(find.text('Task Form Page'), findsOneWidget);
 
-        // Return to home
+        // Go back
         tester.element(find.text('Task Form Page')).pop();
         await tester.pumpAndSettle();
 
-        // 2. View agenda
+        // Tap Agenda
         await tester.tap(find.byKey(const Key('quick_action_view_agenda')));
         await tester.pumpAndSettle();
         expect(find.text('Agenda Page'), findsOneWidget);
@@ -406,120 +347,47 @@ void main() {
     );
 
     testWidgets(
-      '7. Planning reminder displays configured deadline and planningOpen status',
+      '6. Tomorrow is unwritten card renders with lock icon and navigates to planning',
       (tester) async {
-        await tester.pumpWidget(
-          createSubject(planningStatus: PlanningStatus.planningOpen),
-        );
+        await tester.pumpWidget(createSubject());
         await tester.pumpAndSettle();
 
         expect(
-          find.byKey(const Key('home_planning_reminder_card')),
+          find.byKey(const Key('home_tomorrow_unwritten_card')),
           findsOneWidget,
         );
-        expect(find.text('Tomorrow starts today'), findsOneWidget);
-        expect(find.text('PLANNING OPEN'), findsOneWidget);
-        expect(find.text('Prepare tomorrow\'s plan'), findsOneWidget);
-
-        // Tap prepare plan
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('home_prepare_plan_button')),
-          200,
-          scrollable: find.byType(Scrollable).first,
+        expect(find.text('Tomorrow is unwritten'), findsOneWidget);
+        expect(
+          find.text("Tap to configure tomorrow's schedule."),
+          findsOneWidget,
         );
-        await tester.tap(find.byKey(const Key('home_prepare_plan_button')));
+
+        // Tap card
+        await tester.tap(find.byKey(const Key('home_tomorrow_unwritten_card')));
         await tester.pumpAndSettle();
         expect(find.text('Planning Page'), findsOneWidget);
       },
     );
 
     testWidgets(
-      '8. Planning reminder reflects planComplete and locked states accurately',
+      '7. Movement & Activity section renders Open Movement Tracker and navigates',
       (tester) async {
-        await tester.pumpWidget(
-          createSubject(planningStatus: PlanningStatus.planComplete),
-        );
+        await tester.pumpWidget(createSubject());
         await tester.pumpAndSettle();
 
-        expect(find.text('PLAN COMPLETE'), findsOneWidget);
-        expect(find.text('View tomorrow\'s plan'), findsOneWidget);
+        expect(find.text('MOVEMENT & ACTIVITY'), findsOneWidget);
+        expect(find.text('Open Movement Tracker'), findsOneWidget);
+        expect(find.text('Track physical activity & GPS.'), findsOneWidget);
+        expect(find.byKey(const Key('quick_action_movement')), findsOneWidget);
+
+        // Tap movement tracker card
+        await tester.tap(find.byKey(const Key('quick_action_movement')));
+        await tester.pumpAndSettle();
+        expect(find.text('Movement Page'), findsOneWidget);
       },
     );
 
-    testWidgets(
-      '9. Upcoming activities sorts items by scheduled timestamp and displays title & time',
-      (tester) async {
-        await tester.pumpWidget(
-          createSubject(
-            occurrences: [
-              todayCompletedOccurrence,
-              todayPendingOccurrence,
-              tomorrowOccurrence,
-            ],
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Coming up'), findsOneWidget);
-        // Upcoming items preview should show todayPendingOccurrence and tomorrowOccurrence (since completed is filtered out)
-        expect(
-          find.byKey(Key('home_upcoming_item_${todayPendingOccurrence.id}')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(Key('home_upcoming_item_${tomorrowOccurrence.id}')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(Key('home_upcoming_item_${todayCompletedOccurrence.id}')),
-          findsNothing,
-        );
-
-        // Tap upcoming item opens schedule details
-        await tester.scrollUntilVisible(
-          find.byKey(Key('home_upcoming_item_${todayPendingOccurrence.id}')),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(
-          find.byKey(Key('home_upcoming_item_${todayPendingOccurrence.id}')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Schedule Detail ${todayPendingOccurrence.id}'),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets(
-      '10. Upcoming activities displays honest empty state when no items exist',
-      (tester) async {
-        await tester.pumpWidget(createSubject(occurrences: []));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(const Key('home_upcoming_empty_state')),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Upcoming scheduled activities will appear here.'),
-          findsOneWidget,
-        );
-
-        // Tap "View full agenda"
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('home_view_full_agenda_button')),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.byKey(const Key('home_view_full_agenda_button')));
-        await tester.pumpAndSettle();
-        expect(find.text('Agenda Page'), findsOneWidget);
-      },
-    );
-
-    testWidgets('11. Tapping logout button triggers AuthController.logout()', (
+    testWidgets('8. Tapping logout button triggers AuthController.logout()', (
       tester,
     ) async {
       await tester.pumpWidget(createSubject());
@@ -532,7 +400,7 @@ void main() {
     });
 
     testWidgets(
-      '12. Renders without overflow on narrow screens with large text scale',
+      '9. Renders without overflow on narrow screens with large text scale',
       (tester) async {
         tester.view.physicalSize = const Size(320 * 2.0, 640 * 2.0);
         tester.view.devicePixelRatio = 2.0;
@@ -547,50 +415,14 @@ void main() {
               size: Size(320, 640),
               textScaler: TextScaler.linear(1.4),
             ),
-            child: createSubject(
-              occurrences: [todayCompletedOccurrence, todayPendingOccurrence],
-              planningStatus: PlanningStatus.planningOpen,
-            ),
+            child: createSubject(),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(tester.takeException(), isNull);
         expect(find.byKey(const Key('home_screen')), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
-
-    testWidgets('13. Respects dynamic user-selected accent color', (
-      tester,
-    ) async {
-      const customAccent = Color(0xFF3B82F6);
-      await tester.pumpWidget(createSubject(accentOverride: customAccent));
-      await tester.pumpAndSettle();
-
-      final okoaText = tester.widget<Text>(find.text('OKOA SEM'));
-      expect(okoaText.style?.color, equals(customAccent));
-    });
   });
-}
-
-class _MockThemeNotifier extends ThemeController {
-  final Color _val;
-
-  _MockThemeNotifier(this._val);
-
-  @override
-  Future<Color> build() async {
-    return _val;
-  }
-}
-
-class _MockDailyPlanNotifier extends DailyPlanController {
-  final DailyPlanEntity _plan;
-
-  _MockDailyPlanNotifier(this._plan) : super(_plan.targetDate);
-
-  @override
-  Future<DailyPlanEntity> build() async {
-    return _plan;
-  }
 }

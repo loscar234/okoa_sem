@@ -162,7 +162,7 @@ void main() {
 
   group('Dashboard End-to-End Regression Tests', () {
     testWidgets(
-      '1. Honest zero-state: no occurrences presents dash placeholders without fabricated progress',
+      '1. Honest zero-state: no occurrences presents zero progress without fabricated commitments',
       (tester) async {
         await tester.pumpWidget(buildSubject(screen: const HomeScreen()));
         await tester.pumpAndSettle();
@@ -170,18 +170,10 @@ void main() {
         // Greeting is displayed
         expect(find.textContaining('Amina Kimani'), findsOneWidget);
 
-        // Honest dash placeholders
-        expect(find.text('—'), findsNWidgets(2));
-        expect(find.text('0 of 0 activities completed (0%)'), findsNothing);
-        expect(find.byType(LinearProgressIndicator), findsNothing);
-
-        // Empty message guidance
-        expect(
-          find.text(
-            'Live figures will come from your existing application data.',
-          ),
-          findsOneWidget,
-        );
+        // Honest zero-state ratio
+        expect(find.text('0 of 0 commitments met'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
       },
     );
 
@@ -248,8 +240,9 @@ void main() {
         expect(find.text('1'), findsOneWidget); // 1 completed
 
         // Progress text and indicator rendered
-        expect(find.text('1 of 2 activities completed (50%)'), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        expect(find.text('1 of 2 commitments met'), findsOneWidget);
+        expect(find.text('50%'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
       },
     );
 
@@ -287,7 +280,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1 scheduled, 0 completed
-        expect(find.text('0 of 1 activities completed (0%)'), findsOneWidget);
+        expect(find.text('0 of 1 commitments met'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
 
         // Mark occurrence completed in SQLite and refresh agenda
         await (db.update(
@@ -303,19 +297,20 @@ void main() {
         await tester.pumpAndSettle();
 
         // Reactively updates to 100%
-        expect(find.text('1 of 1 activities completed (100%)'), findsOneWidget);
+        expect(find.text('1 of 1 commitments met'), findsOneWidget);
+        expect(find.text('100%'), findsOneWidget);
       },
     );
 
     testWidgets(
-      '4. Quick actions and View Full Agenda links navigate to intended existing workflows',
+      '4. Quick actions navigate to intended existing workflows',
       (tester) async {
         await tester.pumpWidget(buildSubject(screen: const HomeScreen()));
         await tester.pumpAndSettle();
 
         final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
 
-        // 1. Log Task quick action
+        // 1. New Task quick action
         await tester.tap(find.byKey(const Key('quick_action_create_task')));
         await tester.pumpAndSettle();
         expect(find.text('Task Form Screen'), findsOneWidget);
@@ -329,29 +324,12 @@ void main() {
         router.go('/');
         await tester.pumpAndSettle();
 
-        // 3. Focus Dashboard quick action (uses go('/focus'))
-        await tester.tap(find.byKey(const Key('quick_action_focus')));
-        await tester.pumpAndSettle();
-        expect(find.text('Focus Screen'), findsOneWidget);
-        router.go('/');
-        await tester.pumpAndSettle();
-
-        // 4. Movement quick action (uses push('/movement'))
+        // 3. Movement quick action (uses push('/movement'))
         await tester.tap(find.byKey(const Key('quick_action_movement')));
         await tester.pumpAndSettle();
         expect(find.text('Movement Screen'), findsOneWidget);
         router.pop();
         await tester.pumpAndSettle();
-
-        // 5. View Full Agenda button under Upcoming Activities (uses go('/agenda'))
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('home_view_full_agenda_button')),
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.byKey(const Key('home_view_full_agenda_button')));
-        await tester.pumpAndSettle();
-        expect(find.text('Agenda Screen'), findsOneWidget);
       },
     );
   });
