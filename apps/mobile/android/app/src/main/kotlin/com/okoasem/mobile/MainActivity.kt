@@ -36,14 +36,13 @@ private fun handleBlockedPackageIntent(intent: Intent?) {
     val blockedPackage = intent?.getStringExtra("blocked_package")
     if (!blockedPackage.isNullOrEmpty()) {
         intent.removeExtra("blocked_package")
+        pendingBlockedPackage = blockedPackage
         val messenger = flutterEngine?.dartExecutor?.binaryMessenger
         if (messenger != null) {
             MethodChannel(messenger, ENFORCEMENT_CHANNEL).invokeMethod(
                 "onAppBlocked",
                 mapOf("packageName" to blockedPackage)
             )
-        } else {
-            pendingBlockedPackage = blockedPackage
         }
     }
 }
@@ -92,6 +91,11 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                 result.success(null)
             }
             "getRestrictedPackages" -> result.success(EnforcementAccessibilityService.restrictedPackages.toList())
+            "getLatestBlockedPackage" -> {
+                val pkg = pendingBlockedPackage
+                pendingBlockedPackage = null
+                result.success(pkg)
+            }
             "requestAccessibilitySettings" -> {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
                 result.success(null)

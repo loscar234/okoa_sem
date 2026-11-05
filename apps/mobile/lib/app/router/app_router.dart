@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/logging/app_logger.dart';
+import '../../core/providers/platform_providers.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
@@ -46,7 +48,7 @@ class RouterNotifier extends ChangeNotifier {
 final appRouterProvider = Provider<GoRouter>((ref) {
   final notifier = RouterNotifier(ref);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/home',
     refreshListenable: notifier,
     routes: [
@@ -273,4 +275,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
   );
+
+  void navigateToRestriction(String blockedPackage) {
+    if (blockedPackage.isEmpty) return;
+    try {
+      final currentUri = router.routerDelegate.currentConfiguration.uri;
+      if (currentUri.path == '/restricted' &&
+          currentUri.queryParameters['package'] == blockedPackage) {
+        return;
+      }
+      AppLogger.instance.info(
+        'navigateToRestriction: navigating to /restricted?package=$blockedPackage',
+      );
+      router.go('/restricted?package=$blockedPackage');
+    } catch (e, st) {
+      AppLogger.instance.error('Failed to navigate to restriction: $e', e, st);
+    }
+  }
+
+  try {
+    final sub = ref
+        .read(enforcementPlatformServiceProvider)
+        .appBlockedStream
+        .listen((blockedPackage) {
+          navigateToRestriction(blockedPackage);
+        });
+
+    ref.onDispose(() {
+      sub.cancel();
+    });
+  } catch (_) {}
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
+      final pending = await ref
+          .read(enforcementPlatformServiceProvider)
+          .getLatestBlockedPackage();
+      if (pending != null && pending.isNotEmpty) {
+        navigateToRestriction(pending);
+      }
+    } catch (_) {}
+  });
+
+  return router;
 });

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_state_views.dart';
@@ -10,9 +11,10 @@ import '../../../../shared/widgets/confirmation_dialog.dart';
 import '../../../../shared/widgets/status_indicator.dart';
 import '../../../schedules/domain/entities/schedule_template_entity.dart';
 import '../../domain/entities/task_entity.dart';
+import '../controllers/schedule_folder_controller.dart';
 import '../controllers/task_list_controller.dart';
 
-/// Provider fetching all schedule template folders.
+/// Legacy provider alias for backward compatibility with existing tests.
 final scheduleFoldersProvider =
     FutureProvider.autoDispose<List<ScheduleTemplateEntity>>((ref) async {
       final scheduleRepo = ref.watch(scheduleRepositoryProvider);
@@ -31,20 +33,13 @@ class TaskListScreen extends ConsumerWidget {
     };
   }
 
-  String _formatTodayDateKey() {
-    final now = DateTime.now();
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final taskListAsync = ref.watch(taskListControllerProvider);
-    final foldersAsync = ref.watch(scheduleFoldersProvider);
+    final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
+    final unassignedTasks = ref.watch(unassignedTasksProvider);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -88,6 +83,7 @@ class TaskListScreen extends ConsumerWidget {
             icon: Icon(Icons.refresh, color: colorScheme.onSurface),
             tooltip: 'Refresh',
             onPressed: () {
+              ref.invalidate(scheduleFoldersWithTasksProvider);
               ref.invalidate(scheduleFoldersProvider);
               ref.read(taskListControllerProvider.notifier).loadTasks();
             },
@@ -95,6 +91,7 @@ class TaskListScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'task_list_create_task_fab',
         key: const Key('create_task_fab'),
         onPressed: () => context.push('/tasks/new'),
         tooltip: 'Create Task',
@@ -107,38 +104,22 @@ class TaskListScreen extends ConsumerWidget {
         error: (error, _) => AppErrorState(
           errorMessage: error.toString(),
           onRetry: () {
+            ref.invalidate(scheduleFoldersWithTasksProvider);
             ref.invalidate(scheduleFoldersProvider);
             ref.read(taskListControllerProvider.notifier).loadTasks();
           },
         ),
-        data: (allTasks) {
-          final activeTasks = allTasks.where((t) => !t.isArchived).toList();
-
+        data: (_) {
           return foldersAsync.when(
             loading: () => const AppLoadingState(message: 'Loading folders...'),
             error: (err, _) => AppErrorState(
               errorMessage: err.toString(),
-              onRetry: () => ref.invalidate(scheduleFoldersProvider),
+              onRetry: () {
+                ref.invalidate(scheduleFoldersWithTasksProvider);
+                ref.invalidate(scheduleFoldersProvider);
+              },
             ),
             data: (folders) {
-              final todayDateKey = _formatTodayDateKey();
-
-              // Map tasks to their parent schedule template folder
-              final folderMap = {for (final f in folders) f.id: f};
-              final tasksByFolder = <String, List<TaskEntity>>{};
-              final unassignedTasks = <TaskEntity>[];
-
-              for (final task in activeTasks) {
-                if (task.templateId != null &&
-                    folderMap.containsKey(task.templateId)) {
-                  tasksByFolder
-                      .putIfAbsent(task.templateId!, () => [])
-                      .add(task);
-                } else {
-                  unassignedTasks.add(task);
-                }
-              }
-
               final hasNoContent = folders.isEmpty && unassignedTasks.isEmpty;
 
               if (hasNoContent) {
@@ -154,44 +135,64 @@ class TaskListScreen extends ConsumerWidget {
                 padding: AppSpacing.paddingLg,
                 children: [
                   // Section description
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: Text(
-                      'DAILY SCHEDULE FOLDERS',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.1,
-                        color: colorScheme.primary,
+                  if (folders.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.folder_shared_outlined,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'SCHEDULE FOLDERS',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.1,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
 
-                  // Render each ScheduleTemplate as a Folder
-                  for (final folder in folders) ...[
-                    _buildFolderCard(
-                      context: context,
-                      ref: ref,
-                      folder: folder,
-                      tasks: tasksByFolder[folder.id] ?? [],
-                      isToday: folder.dateKey == todayDateKey,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
+                    // Render each ScheduleTemplate as a Folder
+                    for (final folder in folders) ...[
+                      _buildFolderCard(
+                        context: context,
+                        ref: ref,
+                        folder: folder,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                   ],
 
-                  // Unassigned / Legacy Tasks
+                  // Unassigned / Standalone Tasks
                   if (unassignedTasks.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.sm),
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: Text(
-                        'UNASSIGNED TASKS',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.1,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.insert_drive_file_outlined,
+                            size: 16,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'STANDALONE TASKS',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.1,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     AppCard(
@@ -220,15 +221,12 @@ class TaskListScreen extends ConsumerWidget {
   Widget _buildFolderCard({
     required BuildContext context,
     required WidgetRef ref,
-    required ScheduleTemplateEntity folder,
-    required List<TaskEntity> tasks,
-    required bool isToday,
+    required ScheduleFolderEntity folder,
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final folderDisplayName = folder.name.isNotEmpty
-        ? folder.name
-        : (folder.dateKey ?? 'Schedule Folder');
+    final isToday = folder.isToday;
+    final hasActiveTask = folder.hasActiveTask;
 
     return Card(
       color: isToday
@@ -238,40 +236,47 @@ class TaskListScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: isToday
-              ? colorScheme.primary.withValues(alpha: 0.5)
-              : colorScheme.outlineVariant,
-          width: isToday ? 1.5 : 1,
+          color: hasActiveTask
+              ? AppColors.success
+              : (isToday
+                    ? colorScheme.primary.withValues(alpha: 0.6)
+                    : colorScheme.outlineVariant),
+          width: (hasActiveTask || isToday) ? 1.5 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Theme(
-        // Remove expansion tile default dividers
         data: theme.copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           key: Key('folder_tile_${folder.id}'),
-          initiallyExpanded: isToday || tasks.isNotEmpty,
+          initiallyExpanded: isToday || folder.tasks.isNotEmpty,
           leading: Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
-              color: isToday
-                  ? colorScheme.primaryContainer
-                  : colorScheme.surfaceContainerHighest,
+              color: hasActiveTask
+                  ? AppColors.success.withValues(alpha: 0.15)
+                  : (isToday
+                        ? colorScheme.primaryContainer
+                        : colorScheme.surfaceContainerHighest),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              Icons.folder_outlined,
+              hasActiveTask
+                  ? Icons.folder_open_outlined
+                  : Icons.folder_outlined,
               size: 24,
-              color: isToday
-                  ? colorScheme.onPrimaryContainer
-                  : colorScheme.primary,
+              color: hasActiveTask
+                  ? AppColors.success
+                  : (isToday
+                        ? colorScheme.onPrimaryContainer
+                        : colorScheme.primary),
             ),
           ),
           title: Row(
             children: [
               Expanded(
                 child: Text(
-                  folderDisplayName,
+                  folder.displayName,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -279,6 +284,27 @@ class TaskListScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (hasActiveTask) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.success,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'ENFORCING',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
               if (isToday)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -301,11 +327,11 @@ class TaskListScreen extends ConsumerWidget {
             ],
           ),
           subtitle: Text(
-            '${tasks.length} file${tasks.length == 1 ? '' : 's'} • ${folder.startTime} - ${folder.endTime}',
-            style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+            '${folder.taskCount} task file${folder.taskCount == 1 ? '' : 's'} • ${folder.completedTaskCount} completed • ${folder.template.startTime} - ${folder.template.endTime}',
+            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
           ),
           children: [
-            if (tasks.isEmpty)
+            if (folder.tasks.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Text(
@@ -318,7 +344,7 @@ class TaskListScreen extends ConsumerWidget {
                 ),
               )
             else
-              for (final task in tasks)
+              for (final task in folder.tasks)
                 _buildTaskFileItem(context: context, ref: ref, task: task),
           ],
         ),
@@ -346,17 +372,37 @@ class TaskListScreen extends ConsumerWidget {
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.xs,
         ),
-        onTap: () => context.push('/tasks/edit/${task.id}'),
+        onTap: () {
+          if (task.canEdit) {
+            context.push('/tasks/edit/${task.id}');
+          } else {
+            final reason = task.isRunning
+                ? 'This task is currently running and locked for editing.'
+                : (task.isCompleted
+                      ? 'This task is completed and in read-only mode.'
+                      : 'This task begins in less than 30 minutes and is locked.');
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(reason),
+                  backgroundColor: AppColors.info,
+                ),
+              );
+          }
+        },
         leading: Container(
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest,
+            color: task.isRunning
+                ? AppColors.success.withValues(alpha: 0.15)
+                : colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(
             _iconForTaskType(task.taskType),
             size: 20,
-            color: colorScheme.primary,
+            color: task.isRunning ? AppColors.success : colorScheme.primary,
           ),
         ),
         title: Text(
@@ -365,6 +411,7 @@ class TaskListScreen extends ConsumerWidget {
             fontSize: 15,
             fontWeight: FontWeight.w600,
             color: colorScheme.onSurface,
+            decoration: task.isCompleted ? TextDecoration.lineThrough : null,
           ),
         ),
         subtitle: Column(
@@ -382,33 +429,61 @@ class TaskListScreen extends ConsumerWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 4),
-            Row(
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                // Type Badge
                 StatusIndicator(
                   label: task.taskType.name.toUpperCase(),
                   status: StatusType.active,
                 ),
-                if (task.durationMinutes != null) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    '${task.durationMinutes} min',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant,
+
+                // Lifecycle State Badge
+                _buildLifecycleBadge(task, colorScheme),
+
+                // Start / Duration display
+                if (task.startTime != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${task.startTime} (${task.durationMinutes ?? 0}m)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ],
-                if (task.targetSteps != null) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    '${task.targetSteps} steps',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant,
+
+                // Restricted Apps Badge
+                if (task.restrictedApps.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${task.restrictedApps.length} restricted',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ],
               ],
             ),
           ],
@@ -416,28 +491,118 @@ class TaskListScreen extends ConsumerWidget {
         trailing: IconButton(
           key: Key('archive_task_${task.id}'),
           icon: Icon(
-            Icons.archive_outlined,
-            color: colorScheme.onSurfaceVariant,
+            task.canDelete ? Icons.archive_outlined : Icons.lock_outline,
+            color: task.canDelete
+                ? colorScheme.onSurfaceVariant
+                : colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
             size: 20,
           ),
-          tooltip: 'Archive Task',
-          onPressed: () async {
-            final confirmed = await showConfirmationDialog(
-              context: context,
-              title: 'Archive Task',
-              content: 'Are you sure you want to archive "${task.title}"?',
-              confirmLabel: 'Archive',
-              isDestructive: true,
-            );
+          tooltip: task.canDelete
+              ? 'Archive Task'
+              : (task.isRunning
+                    ? 'Running tasks cannot be archived'
+                    : 'Locked against removal'),
+          onPressed: task.canDelete
+              ? () async {
+                  final confirmed = await showConfirmationDialog(
+                    context: context,
+                    title: 'Archive Task',
+                    content:
+                        'Are you sure you want to archive "${task.title}"?',
+                    confirmLabel: 'Archive',
+                    isDestructive: true,
+                  );
 
-            if (confirmed == true) {
-              await ref
-                  .read(taskListControllerProvider.notifier)
-                  .archiveTask(task.id);
-            }
-          },
+                  if (confirmed == true) {
+                    await ref
+                        .read(taskListControllerProvider.notifier)
+                        .archiveTask(task.id);
+                  }
+                }
+              : null,
         ),
       ),
     );
+  }
+
+  Widget _buildLifecycleBadge(TaskEntity task, ColorScheme colorScheme) {
+    if (task.isRunning) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.success.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: AppColors.success, width: 0.8),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.play_arrow, size: 12, color: AppColors.success),
+            SizedBox(width: 2),
+            Text(
+              'RUNNING',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: AppColors.success,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (task.isCompleted) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check, size: 12, color: AppColors.textMuted),
+            SizedBox(width: 2),
+            Text(
+              'COMPLETED',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      final isLocked = task.isLockedForEditing;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: isLocked
+              ? AppColors.warning.withValues(alpha: 0.12)
+              : colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isLocked ? Icons.lock_clock_outlined : Icons.schedule_outlined,
+              size: 12,
+              color: isLocked ? AppColors.warning : colorScheme.primary,
+            ),
+            const SizedBox(width: 2),
+            Text(
+              isLocked ? 'LOCKED (30m)' : 'UPCOMING',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: isLocked ? AppColors.warning : colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
   }
 }

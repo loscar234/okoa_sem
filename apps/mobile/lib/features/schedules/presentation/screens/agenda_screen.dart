@@ -45,6 +45,7 @@ class AgendaScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'agenda_schedule_session_fab',
         key: const Key('schedule_session_fab'),
         onPressed: () => _showScheduleTypeDialog(context),
         icon: const Icon(Icons.add),

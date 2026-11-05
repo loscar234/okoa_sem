@@ -34,6 +34,9 @@ abstract class ScheduleRepository {
   /// Retrieves all schedule templates (Folders).
   Future<List<ScheduleTemplateEntity>> getAllTemplates();
 
+  /// Retrieves the total historical count of schedules created across all time.
+  Future<int> getAllTimeScheduleCount();
+
   /// Retrieves or systematically auto-generates the daily ScheduleTemplate folder for [date] formatted as '[N] [YYYY-MM-DD]'.
   Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(
     DateTime date,

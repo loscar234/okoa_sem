@@ -22,6 +22,7 @@ import 'features/planning/presentation/controllers/daily_plan_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/settings/presentation/account_lifecycle_section.dart';
 import 'features/settings/presentation/deadline_settings_section.dart';
+import 'features/tasks/data/services/task_notification_service.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
 import 'shared/layout/keyboard_dismiss_wrapper.dart';
@@ -37,7 +38,7 @@ import 'shared/widgets/app_text_field.dart';
 import 'shared/widgets/section_heading.dart';
 import 'shared/widgets/status_indicator.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Intercept framework-level widget and layout exceptions
@@ -107,17 +108,79 @@ void main() {
     );
   };
 
+  // Initialize background notification service
+  try {
+    final notificationService = TaskNotificationService();
+    await notificationService.initialize();
+    await notificationService.requestPermissions();
+  } catch (e, st) {
+    AppLogger.instance.error(
+      'Failed to initialize notification service during startup: $e',
+      e,
+      st,
+    );
+  }
+
   AppLogger.instance.info('Starting OKOA SEM application...');
 
   runApp(const ProviderScope(child: OkoaSemApp()));
 }
 
 /// Root widget of the OKOA SEM mobile application.
-class OkoaSemApp extends ConsumerWidget {
+class OkoaSemApp extends ConsumerStatefulWidget {
   const OkoaSemApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OkoaSemApp> createState() => _OkoaSemAppState();
+}
+
+class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppLogger.instance.info(
+        'App resumed: reconciling daily planning deadlines, enforcement, and movement tracking...',
+      );
+      ref.invalidate(dailyPlanControllerProvider);
+      ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
+      ref.read(enforcementHealthControllerProvider.notifier).checkHealth();
+      ref.read(movementTrackingControllerProvider.notifier).reconcileOnResume();
+
+      // Check for any blocked package caught by native accessibility service
+      ref.read(enforcementPlatformServiceProvider).getLatestBlockedPackage().then((
+        blockedPkg,
+      ) {
+        if (blockedPkg != null && blockedPkg.isNotEmpty && mounted) {
+          final router = ref.read(appRouterProvider);
+          final currentUri = router.routerDelegate.currentConfiguration.uri;
+          if (currentUri.path == '/restricted' &&
+              currentUri.queryParameters['package'] == blockedPkg) {
+            return;
+          }
+          AppLogger.instance.info(
+            'Resumed with blocked package: navigating to /restricted?package=$blockedPkg',
+          );
+          router.go('/restricted?package=$blockedPkg');
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(enforcementControllerProvider);
     final themeAsync = ref.watch(themeControllerProvider);
     final authAsync = ref.watch(authControllerProvider);
@@ -608,6 +671,7 @@ class _Phase3IntegrationScreenState
       ),
       floatingActionButton: isDev
           ? FloatingActionButton(
+              heroTag: 'dev_diagnostics_add_task_fab',
               key: const Key('add_task_fab'),
               tooltip: 'Add Task',
               onPressed: _showAddTaskDialog,

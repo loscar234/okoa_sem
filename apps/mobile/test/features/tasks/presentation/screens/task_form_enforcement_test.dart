@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
@@ -31,6 +32,14 @@ void main() {
         updatedAt: DateTime.utc(2026, 1, 1),
       ),
     );
+    registerFallbackValue(
+      ScheduleOccurrenceEntity(
+        id: 'fallback-occ',
+        templateId: 'test-folder-1',
+        scheduledDate: DateTime.utc(2026, 1, 1),
+        status: 'pending',
+      ),
+    );
   });
 
   setUp(() {
@@ -40,6 +49,17 @@ void main() {
     when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
 
     mockScheduleRepo = MockScheduleRepository();
+    when(() => mockScheduleRepo.batchInsertOccurrences(any()))
+        .thenAnswer((_) async => []);
+    when(() => mockScheduleRepo.getAllTemplates()).thenAnswer((_) async => []);
+    when(() => mockScheduleRepo.getOccurrencesForDate(any()))
+        .thenAnswer((_) async => []);
+    when(() => mockScheduleRepo.getActiveOccurrencesAt(any()))
+        .thenAnswer((_) async => []);
+    when(
+      () =>
+          mockScheduleRepo.deletePendingFutureOccurrencesForTask(any(), any()),
+    ).thenAnswer((_) async {});
     when(() => mockScheduleRepo.getOrCreateDailyScheduleTemplate(any()))
         .thenAnswer(
           (_) async => const ScheduleTemplateEntity(

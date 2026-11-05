@@ -470,6 +470,52 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     );
   }
 
+  Widget _buildLifecycleLockBanner() {
+    if (_existingTask == null || _existingTask!.canEdit) {
+      return const SizedBox.shrink();
+    }
+
+    final String message;
+    final IconData icon;
+    if (_existingTask!.isRunning) {
+      message = 'This task is actively executing. Editing is disabled while enforcement is active.';
+      icon = Icons.play_circle_fill_outlined;
+    } else if (_existingTask!.isCompleted) {
+      message = 'This task has completed its scheduled duration and is now read-only.';
+      icon = Icons.check_circle_outline;
+    } else {
+      message = 'This task starts in less than 30 minutes. Editing is locked per pre-lockdown security policy.';
+      icon = Icons.lock_clock_outlined;
+    }
+
+    return Container(
+      key: const Key('task_lifecycle_lock_banner'),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.warning, size: 24),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.taskId != null;
@@ -490,6 +536,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _buildLifecycleLockBanner(),
                 AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -643,7 +690,13 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   label: isEditing ? 'Save Changes' : 'Create Task',
                   icon: const Icon(Icons.check, size: 18),
                   isLoading: _isSaving,
-                  onPressed: _saveTask,
+                  onPressed:
+                      _isSaving ||
+                          (isEditing &&
+                              _existingTask != null &&
+                              !_existingTask!.canEdit)
+                      ? null
+                      : _saveTask,
                 ),
               ],
             ),

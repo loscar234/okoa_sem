@@ -189,17 +189,33 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
         final template = await scheduleRepository.getTemplateById(
           occ.templateId,
         );
-        final task = await taskRepository.getTaskById(template.taskId);
-        relatedTasks.add(task);
+        if (template.taskId.isNotEmpty) {
+          final task = await taskRepository.getTaskById(template.taskId);
+          relatedTasks.add(task);
+        } else {
+          final allTasks = await taskRepository.getAllTasks();
+          final matchingTasks = allTasks.where(
+            (t) => t.templateId == template.id && !t.isArchived,
+          );
+          for (final task in matchingTasks) {
+            if (task.isRunning) {
+              relatedTasks.add(task);
+            }
+          }
+        }
       } catch (_) {
         // Skip occurrences where template or task lookup fails
       }
     }
 
     _currentActiveOccurrence = activeOccurrences.firstOrNull;
-    _currentActiveTask = relatedTasks
-        .where((t) => t.taskType == TaskType.application && !t.isArchived)
-        .firstOrNull;
+    _currentActiveTask =
+        relatedTasks
+            .where((t) => !t.isArchived && t.restrictedApps.isNotEmpty)
+            .firstOrNull ??
+        relatedTasks
+            .where((t) => t.taskType == TaskType.application && !t.isArchived)
+            .firstOrNull;
 
     // 3. If a valid override is active, force overridden status and suspend restrictions
     if (validActiveOverride != null) {
@@ -254,6 +270,10 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     final shouldBeActive =
         safeResult.status == EnforcementStatus.active &&
         safeRestricted.isNotEmpty;
+
+    if (!shouldBeActive) {
+      _currentActiveTask = null;
+    }
 
     // Push snapshot down to native Android layer
     await platformService.updateRestrictedPackages(safeRestricted.toList());

@@ -28,6 +28,9 @@ abstract class EnforcementPlatformService {
   /// Retrieves the currently cached restricted packages from the native layer.
   Future<List<String>> getRestrictedPackages();
 
+  /// Retrieves any pending blocked package name captured when app was brought to foreground.
+  Future<String?> getLatestBlockedPackage();
+
   /// Stream of blocked package events emitted by the native enforcement layer.
   Stream<String> get appBlockedStream;
 }
@@ -152,6 +155,20 @@ class MethodChannelEnforcementPlatformService
       return [];
     } catch (_) {
       return [];
+    }
+  }
+
+  @override
+  Future<String?> getLatestBlockedPackage() async {
+    try {
+      final result = await _channel.invokeMethod<String>(
+        'getLatestBlockedPackage',
+      );
+      return result;
+    } on PlatformException {
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 }

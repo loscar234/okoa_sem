@@ -11,6 +11,7 @@ import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../schedules/domain/entities/schedule_template_entity.dart';
+import '../../data/services/task_notification_service.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Riverpod state controller managing the asynchronous lifecycle and state
@@ -33,7 +34,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   }
 
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
-  /// Automatically re-evaluates the 7:00 AM Lockdown rule upon success.
+  /// Automatically places the task under today's auto-generated daily schedule folder.
+  /// Re-evaluates the 7:00 AM Lockdown rule upon success.
   /// Throws [ValidationFailure] if the title is empty.
   Future<void> addTask(
     String title,
@@ -96,7 +98,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       // 1. Insert task first so its primary key exists for foreign key constraints
       await repository.createTask(newTask);
 
-      // 2. Automatically create schedule template and occurrence for today if time is specified
+      // 2. Automatically create schedule occurrence for today if time is specified
       if (startTime != null && durationMinutes != null && durationMinutes > 0) {
         final startParts = startTime.split(':');
         if (startParts.length == 2) {
@@ -124,44 +126,75 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
             localNow.day,
           );
 
-          final taskTemplateId = const Uuid().v4();
-          final template = ScheduleTemplateEntity(
-            id: taskTemplateId,
-            taskId: taskId,
-            name: '${title.trim()} Schedule',
-            startTime: startTime,
-            endTime: endFormatted,
-            recurrenceRules: const [],
-            timezonePolicy: localNow.timeZoneName.isNotEmpty
-                ? localNow.timeZoneName
-                : 'UTC',
-          );
+          if (effectiveTemplateId != null) {
+            // Task strictly belongs under today's daily Schedule folder
+            final occurrence = ScheduleOccurrenceEntity(
+              id: const Uuid().v4(),
+              templateId: effectiveTemplateId,
+              scheduledDate: occurrenceDate,
+              actualStartTime: actualStartTime,
+              actualEndTime: actualEndTime,
+              status: 'pending',
+            );
+            try {
+              await scheduleRepository.batchInsertOccurrences([occurrence]);
+            } catch (e, st) {
+              AppLogger.instance.error(
+                'Failed to insert occurrence for task: $e',
+                e,
+                st,
+              );
+            }
+          } else {
+            // Fallback: create standalone template
+            final taskTemplateId = const Uuid().v4();
+            final template = ScheduleTemplateEntity(
+              id: taskTemplateId,
+              taskId: taskId,
+              name: '${title.trim()} Schedule',
+              startTime: startTime,
+              endTime: endFormatted,
+              recurrenceRules: const [],
+              timezonePolicy: localNow.timeZoneName.isNotEmpty
+                  ? localNow.timeZoneName
+                  : 'UTC',
+            );
 
-          final occurrence = ScheduleOccurrenceEntity(
-            id: const Uuid().v4(),
-            templateId: taskTemplateId,
-            scheduledDate: occurrenceDate,
-            actualStartTime: actualStartTime,
-            actualEndTime: actualEndTime,
-            status: 'pending',
-          );
+            final occurrence = ScheduleOccurrenceEntity(
+              id: const Uuid().v4(),
+              templateId: taskTemplateId,
+              scheduledDate: occurrenceDate,
+              actualStartTime: actualStartTime,
+              actualEndTime: actualEndTime,
+              status: 'pending',
+            );
 
-          try {
-            await scheduleRepository.createOneTimeSchedule(
-              template,
-              occurrence,
-            );
-            await repository.updateTask(
-              newTask.copyWith(templateId: taskTemplateId),
-            );
-          } catch (e, st) {
-            AppLogger.instance.error(
-              'Failed to create schedule for task: $e',
-              e,
-              st,
-            );
+            try {
+              await scheduleRepository.createOneTimeSchedule(
+                template,
+                occurrence,
+              );
+              await repository.updateTask(
+                newTask.copyWith(templateId: taskTemplateId),
+              );
+            } catch (e, st) {
+              AppLogger.instance.error(
+                'Failed to create schedule for task: $e',
+                e,
+                st,
+              );
+            }
           }
         }
+      }
+
+      // Schedule 1-minute warning notification if task has a start time
+      if (newTask.startTime != null && newTask.startTime!.trim().isNotEmpty) {
+        try {
+          await ref
+              .read(taskNotificationServiceProvider)
+              .scheduleTaskWarningNotification(newTask);
+        } catch (_) {}
       }
 
       return _fetchTasks();
@@ -180,8 +213,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     }
   }
 
-  /// Validates and updates an existing task in [TaskRepository], then refreshes state.
-  /// Throws [ValidationFailure] if the title is empty.
+  /// Validates and updates an existing task in [TaskRepository], enforcing strict lifecycle states.
+  /// Throws [ValidationFailure] if task is running, completed, or in the 30-min pre-lockdown window.
   Future<void> updateTask(TaskEntity updatedTask) async {
     if (updatedTask.title.trim().isEmpty) {
       throw const ValidationFailure('Task title cannot be empty.');
@@ -189,6 +222,24 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
 
     final repository = ref.read(taskRepositoryProvider);
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
+    final notificationService = ref.read(taskNotificationServiceProvider);
+
+    // Validate Task State & Lifecycle rules
+    final existingTask = await repository.getTaskById(updatedTask.id);
+    if (!existingTask.canEdit) {
+      if (existingTask.isRunning) {
+        throw const ValidationFailure(
+          'Cannot edit a task while it is actively running.',
+        );
+      } else if (existingTask.isCompleted) {
+        throw const ValidationFailure('Completed tasks cannot be edited.');
+      } else if (existingTask.isLockedForEditing) {
+        throw const ValidationFailure(
+          'Tasks within 30 minutes of starting are locked for editing.',
+        );
+      }
+    }
+
     final taskToSave = updatedTask.copyWith(
       title: updatedTask.title.trim(),
       description: updatedTask.description.trim(),
@@ -218,12 +269,6 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
           final actualEndTime = actualStartTime.add(
             Duration(minutes: taskToSave.durationMinutes!),
           );
-          final endMinutesTotal =
-              startHour * 60 + startMinute + taskToSave.durationMinutes!;
-          final endHour = (endMinutesTotal ~/ 60) % 24;
-          final endMin = endMinutesTotal % 60;
-          final endFormatted =
-              '${endHour.toString().padLeft(2, '0')}:${endMin.toString().padLeft(2, '0')}';
           final occurrenceDate = DateTime.utc(
             localNow.year,
             localNow.month,
@@ -231,18 +276,15 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
           );
 
           try {
-            final templates = await scheduleRepository.getTemplatesForTask(
-              taskToSave.id,
-            );
-            if (templates.isNotEmpty) {
-              final tmpl = templates.first;
+            final targetTemplateId = taskToSave.templateId;
+            if (targetTemplateId != null) {
               await scheduleRepository.deletePendingFutureOccurrences(
-                tmpl.id,
+                targetTemplateId,
                 occurrenceDate,
               );
               final occurrence = ScheduleOccurrenceEntity(
                 id: const Uuid().v4(),
-                templateId: tmpl.id,
+                templateId: targetTemplateId,
                 scheduledDate: occurrenceDate,
                 actualStartTime: actualStartTime,
                 actualEndTime: actualEndTime,
@@ -250,34 +292,39 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
               );
               await scheduleRepository.batchInsertOccurrences([occurrence]);
             } else {
-              final taskTemplateId = const Uuid().v4();
-              final template = ScheduleTemplateEntity(
-                id: taskTemplateId,
-                taskId: taskToSave.id,
-                name: '${taskToSave.title} Schedule',
-                startTime: taskToSave.startTime!,
-                endTime: endFormatted,
-                recurrenceRules: const [],
-                timezonePolicy: localNow.timeZoneName.isNotEmpty
-                    ? localNow.timeZoneName
-                    : 'UTC',
+              final templates = await scheduleRepository.getTemplatesForTask(
+                taskToSave.id,
               );
-              final occurrence = ScheduleOccurrenceEntity(
-                id: const Uuid().v4(),
-                templateId: taskTemplateId,
-                scheduledDate: occurrenceDate,
-                actualStartTime: actualStartTime,
-                actualEndTime: actualEndTime,
-                status: 'pending',
-              );
-              await scheduleRepository.createOneTimeSchedule(
-                template,
-                occurrence,
-              );
+              if (templates.isNotEmpty) {
+                final tmpl = templates.first;
+                await scheduleRepository.deletePendingFutureOccurrences(
+                  tmpl.id,
+                  occurrenceDate,
+                );
+                final occurrence = ScheduleOccurrenceEntity(
+                  id: const Uuid().v4(),
+                  templateId: tmpl.id,
+                  scheduledDate: occurrenceDate,
+                  actualStartTime: actualStartTime,
+                  actualEndTime: actualEndTime,
+                  status: 'pending',
+                );
+                await scheduleRepository.batchInsertOccurrences([occurrence]);
+              }
             }
           } catch (_) {}
         }
       }
+
+      // Re-schedule 1-minute warning notification
+      try {
+        await notificationService.cancelTaskNotification(taskToSave.id);
+        if (!taskToSave.isArchived &&
+            taskToSave.startTime != null &&
+            taskToSave.startTime!.trim().isNotEmpty) {
+          await notificationService.scheduleTaskWarningNotification(taskToSave);
+        }
+      } catch (_) {}
 
       return _fetchTasks();
     });
@@ -290,12 +337,27 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     } catch (_) {}
   }
 
-  /// Archives a task by its [id], marking [isArchived] = true, and refreshes state.
-  /// Also deletes pending future occurrences so an archived task stops spawning new calendar events.
+  /// Archives a task by its [id], enforcing lifecycle state guards.
+  /// Throws [ValidationFailure] if task is actively running or within 30 min of starting.
   Future<void> archiveTask(String id) async {
     final repository = ref.read(taskRepositoryProvider);
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
+    final notificationService = ref.read(taskNotificationServiceProvider);
     final task = await repository.getTaskById(id);
+
+    // Validate Task State & Lifecycle rules
+    if (!task.canDelete) {
+      if (task.isRunning) {
+        throw const ValidationFailure(
+          'Cannot archive a task while it is actively running.',
+        );
+      } else if (task.isLockedForEditing) {
+        throw const ValidationFailure(
+          'Tasks within 30 minutes of starting are locked against removal.',
+        );
+      }
+    }
+
     final archivedTask = task.copyWith(
       isArchived: true,
       updatedAt: DateTime.now().toUtc(),
@@ -308,17 +370,39 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         id,
         DateTime.now(),
       );
+      try {
+        await notificationService.cancelTaskNotification(id);
+      } catch (_) {}
       return _fetchTasks();
     });
   }
 
-  /// Removes a task from the database by its [id], then refreshes state.
+  /// Removes a task from the database by its [id], enforcing lifecycle state guards.
+  /// Throws [ValidationFailure] if task is actively running or within 30 min of starting.
   Future<void> deleteTask(String id) async {
     final repository = ref.read(taskRepositoryProvider);
+    final notificationService = ref.read(taskNotificationServiceProvider);
+    final task = await repository.getTaskById(id);
+
+    // Validate Task State & Lifecycle rules
+    if (!task.canDelete) {
+      if (task.isRunning) {
+        throw const ValidationFailure(
+          'Cannot delete a task while it is actively running.',
+        );
+      } else if (task.isLockedForEditing) {
+        throw const ValidationFailure(
+          'Tasks within 30 minutes of starting are locked against deletion.',
+        );
+      }
+    }
 
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.deleteTask(id);
+      try {
+        await notificationService.cancelTaskNotification(id);
+      } catch (_) {}
       return _fetchTasks();
     });
   }

@@ -103,6 +103,43 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     }
   }
 
+  String _formatScheduleTitle(int scheduleNum, DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final monthName = months[date.month - 1];
+    return 'Schedule #$scheduleNum - $monthName ${date.day}, ${date.year}';
+  }
+
+  @override
+  Future<int> getAllTimeScheduleCount() async {
+    try {
+      final allTemplates = await database
+          .select(database.localScheduleTemplates)
+          .get();
+      final allDaily = await database
+          .select(database.localDailySchedules)
+          .get();
+      return allTemplates.length > allDaily.length
+          ? allTemplates.length
+          : allDaily.length;
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException('Failed to retrieve all-time schedule count', e);
+    }
+  }
+
   @override
   Future<ScheduleTemplateEntity> getOrCreateDailyScheduleTemplate(
     DateTime date,
@@ -121,13 +158,28 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         return existing.toDomain();
       }
 
-      final allTemplates = await database
-          .select(database.localScheduleTemplates)
-          .get();
-      final scheduleNum = allTemplates.length + 1;
-      final title = '$scheduleNum $dateKey';
+      final count = await getAllTimeScheduleCount();
+      final scheduleNum = count + 1;
+      final title = _formatScheduleTitle(scheduleNum, date);
 
       final templateId = const Uuid().v4();
+      final nowUtc = DateTime.now().toUtc();
+
+      try {
+        await database
+            .into(database.localDailySchedules)
+            .insert(
+              LocalDailySchedulesCompanion.insert(
+                id: templateId,
+                scheduleNum: scheduleNum,
+                title: title,
+                dateKey: dateKey,
+                createdAt: nowUtc,
+                updatedAt: nowUtc,
+              ),
+            );
+      } catch (_) {}
+
       final newTemplate = ScheduleTemplateEntity(
         id: templateId,
         name: title,
@@ -201,7 +253,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
                   database.localScheduleOccurrences.templateId,
                 ),
               ),
-              innerJoin(
+              leftOuterJoin(
                 database.localTasks,
                 database.localTasks.id.equalsExp(
                   database.localScheduleTemplates.taskId,
@@ -215,7 +267,8 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
                   database.localScheduleOccurrences.status.isNotValue(
                     'cancelled',
                   ) &
-                  database.localTasks.isArchived.equals(false),
+                  (database.localTasks.isArchived.isNull() |
+                      database.localTasks.isArchived.equals(false)),
             )
             ..orderBy([
               OrderingTerm(
