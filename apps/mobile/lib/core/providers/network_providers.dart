@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/auth/presentation/controllers/auth_controller.dart';
-import '../config/env_config.dart';
 import '../platform/auth_interceptor.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
