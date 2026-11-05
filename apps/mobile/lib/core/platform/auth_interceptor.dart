@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../config/env_config.dart';
 import '../logging/app_logger.dart';
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 /// Dio interceptor responsible for:
 /// 1. Attaching `Bearer <accessToken>` headers to outgoing authenticated requests without logging secrets.
 /// 2. Intercepting `401 Unauthorized` responses and performing silent token refresh via `/auth/refresh`.

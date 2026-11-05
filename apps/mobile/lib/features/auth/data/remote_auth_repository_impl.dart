@@ -10,6 +10,8 @@ import '../../../../core/utilities/result.dart';
 import '../domain/entities/user_entity.dart';
 import '../domain/repositories/auth_repository.dart';
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 /// Concrete implementation of [AuthRepository] interacting with the OKOA SEM API via [Dio]
 /// and securely persisting tokens with [FlutterSecureStorage].
 class RemoteAuthRepositoryImpl implements AuthRepository {

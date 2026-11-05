@@ -6,6 +6,8 @@ import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../config/env_config.dart';
 import '../platform/auth_interceptor.dart';
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 /// Provider for the encrypted [FlutterSecureStorage] instance configured with
 /// device-agnostic encrypted shared preferences for robust Android compatibility.
 final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {

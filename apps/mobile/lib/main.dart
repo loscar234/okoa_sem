@@ -9,7 +9,6 @@ import 'app/router/app_router.dart';
 
 import 'package:go_router/go_router.dart';
 
-import 'core/config/env_config.dart';
 import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
