@@ -92,7 +92,13 @@ void main() {
 
         expect(find.text('Home'), findsOneWidget);
         expect(find.text('Tasks'), findsOneWidget);
-        expect(find.text('Agenda'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('bottom_nav_bar')),
+            matching: find.text('Agenda'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Focus'), findsOneWidget);
         expect(find.text('Settings'), findsOneWidget);
       },
