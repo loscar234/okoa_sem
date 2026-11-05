@@ -80,7 +80,7 @@ void main() {
     }
 
     testWidgets(
-      'renders approved fields: task title, description, time window, restricted apps list, and override button',
+      'renders approved fields: task start banner, title, description, time window, restricted apps list, and override button',
       (tester) async {
         final task = TaskEntity(
           id: 'test-task-1',
@@ -106,11 +106,21 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 1. Task Title
+        // 1. Task Start Banner
+        expect(
+          find.byKey(const Key('restriction_task_started_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('The scheduled task has officially started'),
+          findsOneWidget,
+        );
+
+        // 2. Task Title
         expect(find.byKey(const Key('restriction_task_title')), findsOneWidget);
         expect(find.text('Deep Study Phase'), findsOneWidget);
 
-        // 2. Task Description
+        // 3. Task Description
         expect(
           find.byKey(const Key('restriction_task_description')),
           findsOneWidget,
@@ -120,7 +130,7 @@ void main() {
           findsOneWidget,
         );
 
-        // 3. Start Time and Calculated End Time (14:00 + 45m = 14:45)
+        // 4. Start Time and Calculated End Time (14:00 + 45m = 14:45)
         expect(
           find.byKey(const Key('restriction_start_time_text')),
           findsOneWidget,
@@ -132,7 +142,7 @@ void main() {
         );
         expect(find.text('Scheduled until 14:45'), findsOneWidget);
 
-        // 4. List of Restricted Applications
+        // 5. List of Restricted Applications
         expect(
           find.byKey(const Key('restriction_apps_list_wrap')),
           findsOneWidget,
@@ -141,7 +151,7 @@ void main() {
         expect(find.text('com.facebook.katana'), findsOneWidget);
         expect(find.text('com.tiktok'), findsOneWidget);
 
-        // 5. Override Button
+        // 6. Override Button
         expect(
           find.byKey(const Key('request_override_button')),
           findsOneWidget,
@@ -174,6 +184,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        // Banner
+        expect(
+          find.byKey(const Key('restriction_task_started_banner')),
+          findsOneWidget,
+        );
 
         // Title and description
         expect(find.text('Campus Cardio Walk'), findsOneWidget);
@@ -209,6 +225,10 @@ void main() {
       await tester.pumpWidget(createTestWidget(blockedPackage: 'com.tiktok'));
       await tester.pumpAndSettle();
 
+      expect(
+        find.byKey(const Key('restriction_task_started_banner')),
+        findsOneWidget,
+      );
       expect(find.text('com.tiktok'), findsOneWidget);
       expect(find.text('Scheduled Focus Session'), findsOneWidget);
       expect(find.byKey(const Key('request_override_button')), findsOneWidget);

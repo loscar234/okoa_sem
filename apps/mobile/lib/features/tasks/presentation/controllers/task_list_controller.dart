@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
@@ -158,12 +159,13 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         }
       }
 
-      // Schedule 1-minute warning notification if task has a start time
+      // Schedule 1-minute warning notification and exact start trigger if task has a start time
       if (newTask.startTime != null && newTask.startTime!.trim().isNotEmpty) {
         try {
+          final platformService = ref.read(enforcementPlatformServiceProvider);
           await ref
               .read(taskNotificationServiceProvider)
-              .scheduleTaskWarningNotification(newTask);
+              .scheduleTaskWarningNotification(newTask, platformService);
         } catch (_) {}
       }
 
@@ -193,6 +195,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     final repository = ref.read(taskRepositoryProvider);
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
     final notificationService = ref.read(taskNotificationServiceProvider);
+    final platformService = ref.read(enforcementPlatformServiceProvider);
 
     // Validate Task State & Lifecycle rules
     final existingTask = await repository.getTaskById(updatedTask.id);
@@ -299,13 +302,19 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         }
       }
 
-      // Re-schedule 1-minute warning notification
+      // Re-schedule 1-minute warning notification and exact start trigger
       try {
-        await notificationService.cancelTaskNotification(taskToSave.id);
+        await notificationService.cancelTaskNotification(
+          taskToSave.id,
+          platformService,
+        );
         if (!taskToSave.isArchived &&
             taskToSave.startTime != null &&
             taskToSave.startTime!.trim().isNotEmpty) {
-          await notificationService.scheduleTaskWarningNotification(taskToSave);
+          await notificationService.scheduleTaskWarningNotification(
+            taskToSave,
+            platformService,
+          );
         }
       } catch (_) {}
 
@@ -326,6 +335,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     final repository = ref.read(taskRepositoryProvider);
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
     final notificationService = ref.read(taskNotificationServiceProvider);
+    final platformService = ref.read(enforcementPlatformServiceProvider);
     final task = await repository.getTaskById(id);
 
     // Validate Task State & Lifecycle rules
@@ -354,7 +364,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         DateTime.now(),
       );
       try {
-        await notificationService.cancelTaskNotification(id);
+        await notificationService.cancelTaskNotification(id, platformService);
       } catch (_) {}
       return _fetchTasks();
     });
@@ -365,6 +375,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   Future<void> deleteTask(String id) async {
     final repository = ref.read(taskRepositoryProvider);
     final notificationService = ref.read(taskNotificationServiceProvider);
+    final platformService = ref.read(enforcementPlatformServiceProvider);
     final task = await repository.getTaskById(id);
 
     // Validate Task State & Lifecycle rules
@@ -384,7 +395,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = await AsyncValue.guard(() async {
       await repository.deleteTask(id);
       try {
-        await notificationService.cancelTaskNotification(id);
+        await notificationService.cancelTaskNotification(id, platformService);
       } catch (_) {}
       return _fetchTasks();
     });

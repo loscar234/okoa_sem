@@ -136,14 +136,38 @@ class OkoaSemApp extends ConsumerStatefulWidget {
 
 class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     with WidgetsBindingObserver {
+  StreamSubscription<String>? _appBlockedSubscription;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // Listen to native app blocked / task start events in real time
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _appBlockedSubscription = ref
+          .read(enforcementPlatformServiceProvider)
+          .appBlockedStream
+          .listen((blockedPkg) {
+            if (!mounted) return;
+            final router = ref.read(appRouterProvider);
+            final currentUri = router.routerDelegate.currentConfiguration.uri;
+            final pkg = blockedPkg.isNotEmpty ? blockedPkg : 'Application';
+            if (currentUri.path == '/restricted' &&
+                currentUri.queryParameters['package'] == pkg) {
+              return;
+            }
+            AppLogger.instance.info(
+              'Enforcement interruption received: navigating to /restricted?package=$pkg',
+            );
+            router.go('/restricted?package=$pkg');
+          });
+    });
   }
 
   @override
   void dispose() {
+    _appBlockedSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

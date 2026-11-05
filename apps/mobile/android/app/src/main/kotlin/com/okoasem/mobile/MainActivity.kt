@@ -1,7 +1,9 @@
 package com.okoasem.mobile
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.AlarmManager
 import android.app.AppOpsManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,14 +36,18 @@ override fun onResume() {
 
 private fun handleBlockedPackageIntent(intent: Intent?) {
     val blockedPackage = intent?.getStringExtra("blocked_package")
-    if (!blockedPackage.isNullOrEmpty()) {
+    val taskTitle = intent?.getStringExtra("active_task_title")
+    val isTaskStarted = intent?.getBooleanExtra("task_started_trigger", false) ?: false
+    if (!blockedPackage.isNullOrEmpty() || isTaskStarted) {
         intent.removeExtra("blocked_package")
-        pendingBlockedPackage = blockedPackage
+        intent.removeExtra("task_started_trigger")
+        val pkg = if (!blockedPackage.isNullOrEmpty()) blockedPackage else "Application"
+        pendingBlockedPackage = pkg
         val messenger = flutterEngine?.dartExecutor?.binaryMessenger
         if (messenger != null) {
             MethodChannel(messenger, ENFORCEMENT_CHANNEL).invokeMethod(
                 "onAppBlocked",
-                mapOf("packageName" to blockedPackage)
+                mapOf("packageName" to pkg, "taskTitle" to taskTitle)
             )
         }
     }
@@ -100,6 +106,34 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
                 result.success(null)
             }
+            "scheduleTaskStartTrigger" -> {
+                val taskId = call.argument<String>("taskId") ?: ""
+                val taskTitle = call.argument<String>("taskTitle") ?: ""
+                val startTime = call.argument<String>("startTime") ?: ""
+                val endTime = call.argument<String>("endTime") ?: ""
+                val startEpochMs = call.argument<Number>("startEpochMs")?.toLong() ?: 0L
+                val packages = call.argument<List<String>>("restrictedPackages") ?: emptyList()
+
+                if (taskId.isNotEmpty() && startEpochMs > System.currentTimeMillis()) {
+                    scheduleTaskStartAlarm(
+                        context = applicationContext,
+                        taskId = taskId,
+                        taskTitle = taskTitle,
+                        startTime = startTime,
+                        endTime = endTime,
+                        startEpochMs = startEpochMs,
+                        restrictedPackages = ArrayList(packages)
+                    )
+                }
+                result.success(null)
+            }
+            "cancelTaskStartTrigger" -> {
+                val taskId = call.argument<String>("taskId") ?: ""
+                if (taskId.isNotEmpty()) {
+                    cancelTaskStartAlarm(applicationContext, taskId)
+                }
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -152,6 +186,65 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
             }
             else -> result.notImplemented()
         }
+    }
+}
+
+private fun scheduleTaskStartAlarm(
+    context: Context,
+    taskId: String,
+    taskTitle: String,
+    startTime: String,
+    endTime: String,
+    startEpochMs: Long,
+    restrictedPackages: ArrayList<String>
+) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val intent = Intent(context, TaskStartReceiver::class.java).apply {
+        action = TaskStartReceiver.ACTION_TASK_START
+        putExtra(TaskStartReceiver.EXTRA_TASK_ID, taskId)
+        putExtra(TaskStartReceiver.EXTRA_TASK_TITLE, taskTitle)
+        putExtra(TaskStartReceiver.EXTRA_START_TIME, startTime)
+        putExtra(TaskStartReceiver.EXTRA_END_TIME, endTime)
+        putStringArrayListExtra(TaskStartReceiver.EXTRA_RESTRICTED_PACKAGES, restrictedPackages)
+    }
+    val requestCode = (taskId.hashCode() and 0x7FFFFFFF)
+    val pendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, startEpochMs, pendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, startEpochMs, pendingIntent)
+            }
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, startEpochMs, pendingIntent)
+        }
+    } else {
+        alarmManager.setExact(AlarmManager.RTC_WAKEUP, startEpochMs, pendingIntent)
+    }
+}
+
+private fun cancelTaskStartAlarm(context: Context, taskId: String) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val intent = Intent(context, TaskStartReceiver::class.java).apply {
+        action = TaskStartReceiver.ACTION_TASK_START
+    }
+    val requestCode = (taskId.hashCode() and 0x7FFFFFFF)
+    val pendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        intent,
+        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (pendingIntent != null) {
+        alarmManager.cancel(pendingIntent)
+        pendingIntent.cancel()
     }
 }
 

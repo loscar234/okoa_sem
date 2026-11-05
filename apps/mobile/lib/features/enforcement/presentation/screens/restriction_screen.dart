@@ -20,16 +20,16 @@ import '../controllers/enforcement_health_controller.dart';
 import '../controllers/override_ui_controller.dart';
 import '../widgets/override_control_widget.dart';
 
-/// Fullscreen theme-responsive Restriction Wall displayed when a restricted application
-/// is intercepted during an active task schedule window.
+/// Fullscreen theme-responsive Restriction Wall displayed when a scheduled task begins
+/// or when a restricted application is intercepted during an active schedule window.
 ///
-/// Surfaces exclusively approved fields:
-/// 1. Task Title
-/// 2. Task Description
+/// Surfaces all required fields:
+/// 1. Prominent message stating the scheduled task has officially started
+/// 2. Task Title and Description
 /// 3. Start Time and Calculated End Time
-/// 4. List of Restricted Applications
+/// 4. List/Grid of Restricted Applications
 /// 5. Movement Task Expected Goal (Steps & Estimated KM)
-/// 6. Theme-Responsive Override Button
+/// 6. Theme-Responsive Override Button (wired to existing override logic)
 class RestrictionScreen extends ConsumerStatefulWidget {
   final String blockedPackage;
   final String? activeTaskTitle;
@@ -150,7 +150,8 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         .firstOrNull;
     if (appMatch != null) return appMatch;
 
-    return tasks.where((t) => !t.isArchived).firstOrNull;
+    return tasks.where((t) => !t.isArchived && t.isRunning).firstOrNull ??
+        tasks.where((t) => !t.isArchived).firstOrNull;
   }
 
   String _formatRemainingOverrideTime(DateTime expiresAt) {
@@ -174,8 +175,12 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     String? endStr;
     int? remainingMin;
 
-    // Start Time
-    if (occurrenceStartTime(activeOccurrence) != null) {
+    // Start Time: prioritize task's exact scheduledStartDateTime, then occurrence, then startTime
+    if (task?.scheduledStartDateTime != null) {
+      final local = task!.scheduledStartDateTime!;
+      startStr =
+          '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    } else if (occurrenceStartTime(activeOccurrence) != null) {
       startStr = occurrenceStartTime(activeOccurrence);
     } else if (task?.startTime != null && task!.startTime!.isNotEmpty) {
       startStr = task.startTime;
@@ -190,6 +195,12 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       endStr =
           '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
       final diff = widget.scheduledEndTime!.difference(now);
+      if (!diff.isNegative) remainingMin = diff.inMinutes + 1;
+    } else if (task?.scheduledEndDateTime != null) {
+      final local = task!.scheduledEndDateTime!;
+      endStr =
+          '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+      final diff = local.difference(now);
       if (!diff.isNegative) remainingMin = diff.inMinutes + 1;
     } else if (activeOccurrence?.actualEndTime != null) {
       final local = activeOccurrence!.actualEndTime!.toLocal();
@@ -420,7 +431,10 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     final restrictedApps =
         (task?.restrictedApps != null && task!.restrictedApps.isNotEmpty)
         ? task.restrictedApps
-        : [widget.blockedPackage];
+        : (widget.blockedPackage.isNotEmpty &&
+                  widget.blockedPackage != 'Application'
+              ? [widget.blockedPackage]
+              : <String>[]);
 
     // 5. Movement Task Details
     final isMovementTask =
@@ -468,6 +482,50 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                           Icons.lock_clock_rounded,
                           size: 32,
                           color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+
+                    // Clear message stating that the scheduled task has officially started
+                    Center(
+                      child: Container(
+                        key: const Key('restriction_task_started_banner'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.error.withValues(
+                            alpha: 0.12,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: theme.colorScheme.error.withValues(
+                              alpha: 0.35,
+                            ),
+                          ),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.xs,
+                          children: [
+                            Icon(
+                              Icons.notifications_active_rounded,
+                              size: 14,
+                              color: theme.colorScheme.error,
+                            ),
+                            Text(
+                              'The scheduled task has officially started',
+                              key: const Key('restriction_task_started_text'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.error,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -678,68 +736,83 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                           ],
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Wrap(
-                          key: const Key('restriction_apps_list_wrap'),
-                          spacing: AppSpacing.xs,
-                          runSpacing: AppSpacing.xs,
-                          children: restrictedApps.map((pkg) {
-                            final isIntercepted = pkg == widget.blockedPackage;
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
+                        if (restrictedApps.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.xs,
+                            ),
+                            child: Text(
+                              'All non-whitelisted applications are restricted during this session.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
-                              decoration: BoxDecoration(
-                                color: isIntercepted
-                                    ? theme.colorScheme.primary.withValues(
-                                        alpha: 0.15,
-                                      )
-                                    : theme.colorScheme.surface,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: isIntercepted
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.outline.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                  width: isIntercepted ? 1.5 : 1.0,
+                            ),
+                          )
+                        else
+                          Wrap(
+                            key: const Key('restriction_apps_list_wrap'),
+                            spacing: AppSpacing.xs,
+                            runSpacing: AppSpacing.xs,
+                            children: restrictedApps.map((pkg) {
+                              final isIntercepted =
+                                  pkg == widget.blockedPackage;
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    isIntercepted
-                                        ? Icons.block_flipped
-                                        : Icons.lock_outline_rounded,
-                                    size: 13,
+                                decoration: BoxDecoration(
+                                  color: isIntercepted
+                                      ? theme.colorScheme.primary.withValues(
+                                          alpha: 0.15,
+                                        )
+                                      : theme.colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
                                     color: isIntercepted
                                         ? theme.colorScheme.primary
-                                        : theme.colorScheme.onSurfaceVariant,
+                                        : theme.colorScheme.outline.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                    width: isIntercepted ? 1.5 : 1.0,
                                   ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    pkg,
-                                    key: isIntercepted
-                                        ? const Key(
-                                            'restricted_package_name_text',
-                                          )
-                                        : null,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isIntercepted
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isIntercepted
+                                          ? Icons.block_flipped
+                                          : Icons.lock_outline_rounded,
+                                      size: 13,
                                       color: isIntercepted
                                           ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface,
+                                          : theme.colorScheme.onSurfaceVariant,
                                     ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      pkg,
+                                      key: isIntercepted
+                                          ? const Key(
+                                              'restricted_package_name_text',
+                                            )
+                                          : null,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: isIntercepted
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        color: isIntercepted
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurface,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
                       ],
                     ),
 

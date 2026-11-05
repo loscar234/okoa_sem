@@ -22,6 +22,7 @@ class EnforcementAccessibilityService : AccessibilityService() {
         @Volatile var isEnforcementActive: Boolean = false
         @Volatile var isTotalLockdownActive: Boolean = false
         @Volatile var restrictedPackages: Set<String> = emptySet()
+        @Volatile var instance: EnforcementAccessibilityService? = null
 
         var blockedAppCallback: ((String) -> Unit)? = null
         private var lastBlockTime: Long = 0L
@@ -75,6 +76,7 @@ class EnforcementAccessibilityService : AccessibilityService() {
 override fun onServiceConnected() {
     super.onServiceConnected()
     isServiceRunning = true
+    instance = this
     if (restrictedPackages.isEmpty()) {
         loadRestrictedPackages(applicationContext)
     }
@@ -82,6 +84,7 @@ override fun onServiceConnected() {
 
 override fun onUnbind(intent: Intent?): Boolean {
     isServiceRunning = false
+    instance = null
     return super.onUnbind(intent)
 }
 
@@ -136,5 +139,6 @@ override fun onInterrupt() {}
 override fun onDestroy() {
     super.onDestroy()
     isServiceRunning = false
+    instance = null
 }
 }

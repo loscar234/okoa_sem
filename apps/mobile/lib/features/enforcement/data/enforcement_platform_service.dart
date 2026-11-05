@@ -31,6 +31,19 @@ abstract class EnforcementPlatformService {
   /// Retrieves any pending blocked package name captured when app was brought to foreground.
   Future<String?> getLatestBlockedPackage();
 
+  /// Schedules an exact native alarm to trigger enforcement interruption at task start.
+  Future<void> scheduleTaskStartTrigger({
+    required String taskId,
+    required String taskTitle,
+    required String startTime,
+    required String endTime,
+    required int startEpochMs,
+    required List<String> restrictedPackages,
+  });
+
+  /// Cancels any scheduled native task start alarm for [taskId].
+  Future<void> cancelTaskStartTrigger(String taskId);
+
   /// Stream of blocked package events emitted by the native enforcement layer.
   Stream<String> get appBlockedStream;
 }
@@ -58,9 +71,9 @@ class MethodChannelEnforcementPlatformService
       } else if (args is String) {
         pkg = args;
       }
-      if (pkg != null && pkg.isNotEmpty) {
-        _appBlockedController.add(pkg);
-      }
+      pkg ??= 'Application';
+      if (pkg.isEmpty) pkg = 'Application';
+      _appBlockedController.add(pkg);
     }
     return null;
   }
@@ -169,6 +182,48 @@ class MethodChannelEnforcementPlatformService
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  @override
+  Future<void> scheduleTaskStartTrigger({
+    required String taskId,
+    required String taskTitle,
+    required String startTime,
+    required String endTime,
+    required int startEpochMs,
+    required List<String> restrictedPackages,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'scheduleTaskStartTrigger',
+        <String, dynamic>{
+          'taskId': taskId,
+          'taskTitle': taskTitle,
+          'startTime': startTime,
+          'endTime': endTime,
+          'startEpochMs': startEpochMs,
+          'restrictedPackages': restrictedPackages,
+        },
+      );
+    } on PlatformException {
+      // Gracefully handle platform exceptions
+    } catch (_) {
+      // Ignore unsupported platforms in test environments
+    }
+  }
+
+  @override
+  Future<void> cancelTaskStartTrigger(String taskId) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'cancelTaskStartTrigger',
+        <String, dynamic>{'taskId': taskId},
+      );
+    } on PlatformException {
+      // Gracefully handle platform exceptions
+    } catch (_) {
+      // Ignore unsupported platforms in test environments
     }
   }
 }

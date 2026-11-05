@@ -9,10 +9,12 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../../core/logging/app_logger.dart';
+import '../../../enforcement/data/enforcement_platform_service.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Service responsible for scheduling and managing exact local notifications
-/// that warn students 1 minute prior to task restriction start times.
+/// that warn students 1 minute prior to task start times, as well as triggering
+/// system-level full-screen enforcement alerts at the exact start timestamp.
 class TaskNotificationService {
   static final TaskNotificationService _instance =
       TaskNotificationService._internal();
@@ -41,6 +43,11 @@ class TaskNotificationService {
   static const String channelName = 'Task Start Warnings';
   static const String channelDescription =
       'Alerts that notify you 1 minute before task restrictions begin';
+
+  static const String startChannelId = 'okoa_task_start_enforcement';
+  static const String startChannelName = 'Task Enforcement Alerts';
+  static const String startChannelDescription =
+      'Fullscreen alerts displayed when scheduled tasks begin';
 
   Future<void> _configureLocalTimeZone() async {
     try {
@@ -95,7 +102,7 @@ class TaskNotificationService {
           settings: initSettings,
           onDidReceiveNotificationResponse: (NotificationResponse response) {
             AppLogger.instance.info(
-              'Task warning notification tapped with payload: ${response.payload}',
+              'Task notification tapped with payload: ${response.payload}',
             );
           },
         );
@@ -117,12 +124,22 @@ class TaskNotificationService {
               enableVibration: true,
             ),
           );
+          await androidPlugin?.createNotificationChannel(
+            const AndroidNotificationChannel(
+              startChannelId,
+              startChannelName,
+              description: startChannelDescription,
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+            ),
+          );
         } catch (_) {}
       }
 
       _isInitialized = true;
       AppLogger.instance.info(
-        'TaskNotificationService initialized successfully with channel $channelId.',
+        'TaskNotificationService initialized successfully with channels $channelId, $startChannelId.',
       );
     } catch (e, st) {
       AppLogger.instance.error(
@@ -199,13 +216,11 @@ class TaskNotificationService {
   }
 
   /// Schedules a high-priority heads-up warning notification 1 minute before [task.startTime].
-  ///
-  /// Content requirements:
-  /// 1. Task Name ([task.title])
-  /// 2. Task Description ([task.description])
-  /// 3. Exact execution time ([task.startTime])
-  /// 4. List of restricted applications ([task.restrictedApps])
-  Future<void> scheduleTaskWarningNotification(TaskEntity task) async {
+  /// Also triggers native alarm registration for exact task start redirection.
+  Future<void> scheduleTaskWarningNotification(
+    TaskEntity task, [
+    EnforcementPlatformService? platformService,
+  ]) async {
     if (task.startTime == null ||
         task.startTime!.trim().isEmpty ||
         task.isArchived) {
@@ -232,17 +247,24 @@ class TaskNotificationService {
         startMinute,
       );
 
+      // If scheduled time for today has already elapsed, target tomorrow
+      if (scheduledStart.isBefore(now)) {
+        scheduledStart = scheduledStart.add(const Duration(days: 1));
+      }
+
+      // Schedule native start trigger and full-screen alarm at exact start time
+      await scheduleTaskStartNotification(
+        task,
+        scheduledStart: scheduledStart,
+        platformService: platformService,
+      );
+
       // If task is actively running right now, no 1-min advance warning is needed
       if (task.isRunning) {
         AppLogger.instance.info(
           'Skipping 1-min notification for "${task.title}": task is actively running right now.',
         );
         return;
-      }
-
-      // If scheduled time for today has already elapsed, target tomorrow (daily planning for next day)
-      if (scheduledStart.isBefore(now)) {
-        scheduledStart = scheduledStart.add(const Duration(days: 1));
       }
 
       // Exactly 1 minute before task start
@@ -281,7 +303,7 @@ class TaskNotificationService {
         fullScreenIntent: false,
       );
 
-      final notificationDetails = NotificationDetails(
+      final warningNotificationDetails = NotificationDetails(
         android: androidDetails,
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
@@ -300,7 +322,7 @@ class TaskNotificationService {
             title: '⚠️ Starting in <1 min: ${task.title}',
             body:
                 'Starts at ${task.startTime}. Restricted: $restrictedAppsText',
-            notificationDetails: notificationDetails,
+            notificationDetails: warningNotificationDetails,
             payload: task.id,
           );
           AppLogger.instance.info(
@@ -319,7 +341,7 @@ class TaskNotificationService {
         title: '⚠️ Starting in 1 min: ${task.title}',
         body: 'Starts at ${task.startTime}. Restricted: $restrictedAppsText',
         scheduledDate: triggerTime,
-        notificationDetails: notificationDetails,
+        notificationDetails: warningNotificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         payload: task.id,
       );
@@ -338,13 +360,122 @@ class TaskNotificationService {
     }
   }
 
-  /// Cancels any scheduled notification associated with the given [taskId].
-  Future<void> cancelTaskNotification(String taskId) async {
+  /// Schedules an exact system-level start trigger at [task.startTime] that brings up
+  /// the restriction wall via full-screen intent and native AlarmManager.
+  Future<void> scheduleTaskStartNotification(
+    TaskEntity task, {
+    tz.TZDateTime? scheduledStart,
+    EnforcementPlatformService? platformService,
+  }) async {
     try {
-      final notificationId = generateNotificationId(taskId);
-      await _notificationsPlugin.cancel(id: notificationId);
+      _ensureTimeZonesInitialized();
+
+      tz.TZDateTime startDateTime;
+      if (scheduledStart != null) {
+        startDateTime = scheduledStart;
+      } else {
+        if (task.startTime == null || task.startTime!.trim().isEmpty) return;
+        final startParts = task.startTime!.trim().split(':');
+        if (startParts.length != 2) return;
+        final startHour = int.tryParse(startParts[0]);
+        final startMinute = int.tryParse(startParts[1]);
+        if (startHour == null || startMinute == null) return;
+        final now = tz.TZDateTime.now(tz.local);
+        startDateTime = tz.TZDateTime(
+          tz.local,
+          now.year,
+          now.month,
+          now.day,
+          startHour,
+          startMinute,
+        );
+        if (startDateTime.isBefore(now)) {
+          startDateTime = startDateTime.add(const Duration(days: 1));
+        }
+      }
+
+      final now = tz.TZDateTime.now(tz.local);
+      if (!startDateTime.isAfter(now)) return;
+
+      // 1. Schedule exact native alarm via EnforcementPlatformService
+      if (platformService != null) {
+        final duration = task.durationMinutes ?? 30;
+        final endDateTime = startDateTime.add(Duration(minutes: duration));
+        final endH = endDateTime.hour.toString().padLeft(2, '0');
+        final endM = endDateTime.minute.toString().padLeft(2, '0');
+        await platformService.scheduleTaskStartTrigger(
+          taskId: task.id,
+          taskTitle: task.title,
+          startTime: task.startTime ?? '',
+          endTime: '$endH:$endM',
+          startEpochMs: startDateTime.millisecondsSinceEpoch,
+          restrictedPackages: task.restrictedApps,
+        );
+      }
+
+      // 2. Schedule full-screen alert notification via flutter_local_notifications
+      final startNotificationId = generateStartNotificationId(task.id);
+      const androidDetails = AndroidNotificationDetails(
+        startChannelId,
+        startChannelName,
+        channelDescription: startChannelDescription,
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+        category: AndroidNotificationCategory.alarm,
+        playSound: true,
+        enableVibration: true,
+        fullScreenIntent: true,
+      );
+
+      const notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+
+      await _notificationsPlugin.zonedSchedule(
+        id: startNotificationId,
+        title: '🔒 Task Started: ${task.title}',
+        body: 'Scheduled focus session has officially started.',
+        scheduledDate: startDateTime,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: task.id,
+      );
+
       AppLogger.instance.info(
-        'Cancelled notification ID $notificationId for task $taskId',
+        'Scheduled exact start trigger for "${task.title}" at $startDateTime (Notification ID: $startNotificationId)',
+      );
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Failed to schedule start trigger for task ${task.id}: $e',
+        e,
+        st,
+      );
+    }
+  }
+
+  /// Cancels all scheduled warning and start notifications associated with the given [taskId].
+  Future<void> cancelTaskNotification(
+    String taskId, [
+    EnforcementPlatformService? platformService,
+  ]) async {
+    try {
+      final warningId = generateNotificationId(taskId);
+      final startId = generateStartNotificationId(taskId);
+      await _notificationsPlugin.cancel(id: warningId);
+      await _notificationsPlugin.cancel(id: startId);
+
+      if (platformService != null) {
+        await platformService.cancelTaskStartTrigger(taskId);
+      }
+
+      AppLogger.instance.info(
+        'Cancelled notifications (warning: $warningId, start: $startId) for task $taskId',
       );
     } catch (e, st) {
       if (!e.toString().contains('LateInitializationError')) {
@@ -360,6 +491,11 @@ class TaskNotificationService {
   /// Converts a task UUID into a deterministic positive 31-bit integer notification ID.
   int generateNotificationId(String taskId) {
     return taskId.hashCode.abs() % 0x7FFFFFFF;
+  }
+
+  /// Converts a task UUID into a deterministic positive integer notification ID for start triggers.
+  int generateStartNotificationId(String taskId) {
+    return (taskId.hashCode.abs() + 1000) % 0x7FFFFFFF;
   }
 }
 
