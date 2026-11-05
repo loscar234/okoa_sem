@@ -95,7 +95,8 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasName = user?.displayName != null && user!.displayName.trim().isNotEmpty;
+    final hasName =
+        user?.displayName != null && user!.displayName.trim().isNotEmpty;
     final greetingName = hasName ? user!.displayName.trim() : 'Carlos nduva';
 
     return Row(
@@ -227,8 +228,7 @@ class _TodayProgressCard extends ConsumerWidget {
           created.day == now.day;
     }).toList();
 
-    final occurrences =
-        agendaAsync.value ?? const <ScheduleOccurrenceEntity>[];
+    final occurrences = agendaAsync.value ?? const <ScheduleOccurrenceEntity>[];
     final todayOccurrences = occurrences.where((occ) {
       final d = occ.scheduledDate.toLocal();
       return d.year == now.year && d.month == now.month && d.day == now.day;
@@ -245,10 +245,12 @@ class _TodayProgressCard extends ConsumerWidget {
     } else if (tasksToday.isNotEmpty) {
       totalTasks = tasksToday.length;
       completedTasks = tasksToday
-          .where((t) =>
-              t.isCompleted ||
-              t.status == 'COMPLETED' ||
-              t.status == 'OVERRIDDEN')
+          .where(
+            (t) =>
+                t.isCompleted ||
+                t.status == 'COMPLETED' ||
+                t.status == 'OVERRIDDEN',
+          )
           .length;
     }
 
@@ -332,8 +334,14 @@ class _TodayProgressCard extends ConsumerWidget {
                     height: 0,
                     child: Row(
                       children: [
-                        Text('$totalTasks', key: const Key('home_scheduled_count')),
-                        Text('$completedTasks', key: const Key('home_completed_count')),
+                        Text(
+                          '$totalTasks',
+                          key: const Key('home_scheduled_count'),
+                        ),
+                        Text(
+                          '$completedTasks',
+                          key: const Key('home_completed_count'),
+                        ),
                       ],
                     ),
                   ),
@@ -495,10 +503,7 @@ class _TomorrowUnwrittenCard extends StatelessWidget {
                   SizedBox(height: 4),
                   Text(
                     "Tap to configure tomorrow's schedule.",
-                    style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
                   ),
                 ],
               ),

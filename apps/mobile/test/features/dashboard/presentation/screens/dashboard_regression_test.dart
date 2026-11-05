@@ -302,35 +302,34 @@ void main() {
       },
     );
 
-    testWidgets(
-      '4. Quick actions navigate to intended existing workflows',
-      (tester) async {
-        await tester.pumpWidget(buildSubject(screen: const HomeScreen()));
-        await tester.pumpAndSettle();
+    testWidgets('4. Quick actions navigate to intended existing workflows', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject(screen: const HomeScreen()));
+      await tester.pumpAndSettle();
 
-        final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+      final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
 
-        // 1. New Task quick action
-        await tester.tap(find.byKey(const Key('quick_action_create_task')));
-        await tester.pumpAndSettle();
-        expect(find.text('Task Form Screen'), findsOneWidget);
-        router.pop();
-        await tester.pumpAndSettle();
+      // 1. New Task quick action
+      await tester.tap(find.byKey(const Key('quick_action_create_task')));
+      await tester.pumpAndSettle();
+      expect(find.text('Task Form Screen'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
 
-        // 2. View Agenda quick action (uses go('/agenda'))
-        await tester.tap(find.byKey(const Key('quick_action_view_agenda')));
-        await tester.pumpAndSettle();
-        expect(find.text('Agenda Screen'), findsOneWidget);
-        router.go('/');
-        await tester.pumpAndSettle();
+      // 2. View Agenda quick action (uses go('/agenda'))
+      await tester.tap(find.byKey(const Key('quick_action_view_agenda')));
+      await tester.pumpAndSettle();
+      expect(find.text('Agenda Screen'), findsOneWidget);
+      router.go('/');
+      await tester.pumpAndSettle();
 
-        // 3. Movement quick action (uses push('/movement'))
-        await tester.tap(find.byKey(const Key('quick_action_movement')));
-        await tester.pumpAndSettle();
-        expect(find.text('Movement Screen'), findsOneWidget);
-        router.pop();
-        await tester.pumpAndSettle();
-      },
-    );
+      // 3. Movement quick action (uses push('/movement'))
+      await tester.tap(find.byKey(const Key('quick_action_movement')));
+      await tester.pumpAndSettle();
+      expect(find.text('Movement Screen'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+    });
   });
 }

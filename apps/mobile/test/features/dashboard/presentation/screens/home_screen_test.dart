@@ -325,8 +325,14 @@ void main() {
         await tester.pumpWidget(createSubject());
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('quick_action_create_task')), findsOneWidget);
-        expect(find.byKey(const Key('quick_action_view_agenda')), findsOneWidget);
+        expect(
+          find.byKey(const Key('quick_action_create_task')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('quick_action_view_agenda')),
+          findsOneWidget,
+        );
         expect(find.text('New Task'), findsOneWidget);
         expect(find.text('Agenda'), findsOneWidget);
 
