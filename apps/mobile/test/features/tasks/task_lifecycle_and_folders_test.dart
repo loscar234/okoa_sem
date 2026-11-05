@@ -43,11 +43,15 @@ void main() {
       'Task 2 hours in the future is upcoming and canEdit/canDelete are true',
       () {
         final now = DateTime.now();
-        final futureHour = (now.hour + 2) % 24;
-        final timeStr = '${futureHour.toString().padLeft(2, '0')}:00';
+        final futureTime = now.add(const Duration(hours: 2));
+        final dateKeyStr =
+            '${futureTime.year.toString().padLeft(4, '0')}-${futureTime.month.toString().padLeft(2, '0')}-${futureTime.day.toString().padLeft(2, '0')}';
+        final timeStr =
+            '${futureTime.hour.toString().padLeft(2, '0')}:${futureTime.minute.toString().padLeft(2, '0')}';
 
         final task = TaskEntity(
           id: 'upcoming-task-1',
+          dateKey: dateKeyStr,
           title: 'Future Chemistry Study',
           description: 'Read notes',
           taskType: TaskType.time,

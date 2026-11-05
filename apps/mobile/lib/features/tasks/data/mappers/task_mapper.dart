@@ -25,6 +25,8 @@ extension TaskEntityMapper on TaskEntity {
       targetSteps: Value(targetSteps),
       enforceWithTime: Value(enforceWithTime),
       isArchived: Value(isArchived),
+      overrideCount: Value(overrideCount),
+      status: Value(status),
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),
     );
@@ -69,6 +71,8 @@ extension LocalTaskMapper on LocalTask {
       targetSteps: targetSteps,
       enforceWithTime: enforceWithTime,
       isArchived: isArchived,
+      overrideCount: overrideCount,
+      status: status,
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),
     );

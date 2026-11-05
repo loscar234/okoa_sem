@@ -54,6 +54,8 @@ class LocalTasks extends Table {
       boolean().withDefault(const Constant(false))();
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   BoolColumn get synced => boolean().withDefault(const Constant(false))();
+  IntColumn get overrideCount => integer().withDefault(const Constant(0))();
+  TextColumn get status => text().withDefault(const Constant('PENDING'))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -173,9 +175,9 @@ LazyDatabase _openConnection() {
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
-  // Bumping schema to version 10 for Folder-File Architecture
+  // Bumping schema to version 11 for Override limit & payment status tracking
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -218,6 +220,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 10) {
         await m.addColumn(localTasks, localTasks.templateId);
+      }
+      if (from < 11) {
+        await m.addColumn(localTasks, localTasks.overrideCount);
+        await m.addColumn(localTasks, localTasks.status);
       }
     },
     beforeOpen: (OpeningDetails details) async {

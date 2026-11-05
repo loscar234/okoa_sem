@@ -45,6 +45,8 @@ class TaskEntity {
   final int? targetSteps;
   final bool enforceWithTime;
   final bool isArchived;
+  final int overrideCount;
+  final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -63,9 +65,14 @@ class TaskEntity {
     this.targetSteps,
     this.enforceWithTime = false,
     this.isArchived = false,
+    this.overrideCount = 0,
+    this.status = 'PENDING',
     required this.createdAt,
     required this.updatedAt,
   });
+
+  /// Checks if this task has reached the maximum permitted paid overrides (3 per task).
+  bool get isMaxOverridesReached => overrideCount >= 3;
 
   Map<String, dynamic> toMap() {
     return {
@@ -83,6 +90,8 @@ class TaskEntity {
       'targetSteps': targetSteps,
       'enforceWithTime': enforceWithTime,
       'isArchived': isArchived,
+      'overrideCount': overrideCount,
+      'status': status,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
     };
@@ -116,6 +125,8 @@ class TaskEntity {
       targetSteps: (map['targetSteps'] as num?)?.toInt(),
       enforceWithTime: map['enforceWithTime'] as bool? ?? false,
       isArchived: map['isArchived'] as bool? ?? false,
+      overrideCount: (map['overrideCount'] as num?)?.toInt() ?? 0,
+      status: map['status'] as String? ?? 'PENDING',
       createdAt: DateTime.parse(map['createdAt'] as String).toUtc(),
       updatedAt: DateTime.parse(map['updatedAt'] as String).toUtc(),
     );
@@ -172,7 +183,9 @@ class TaskEntity {
   /// - [TaskLifecycleState.running]: currentTime is between startTime and endTime.
   /// - [TaskLifecycleState.completed]: currentTime is after endTime or archived.
   TaskLifecycleState get lifecycleState {
-    if (isArchived) return TaskLifecycleState.completed;
+    if (isArchived || status == 'OVERRIDDEN') {
+      return TaskLifecycleState.completed;
+    }
 
     final start = scheduledStartDateTime;
     final end = scheduledEndDateTime;
@@ -200,7 +213,7 @@ class TaskEntity {
   /// Determines whether the task can be edited:
   /// Strictly only allowed when [upcoming] AND NOT within the 30-minute pre-lockdown window.
   bool get canEdit {
-    if (isArchived) return false;
+    if (isArchived || status == 'OVERRIDDEN') return false;
     if (lifecycleState != TaskLifecycleState.upcoming) return false;
     return !isLockedForEditing;
   }
@@ -208,7 +221,7 @@ class TaskEntity {
   /// Determines whether the task can be deleted or archived:
   /// Strictly only allowed when [upcoming] AND NOT within the 30-minute pre-lockdown window.
   bool get canDelete {
-    if (isArchived) return false;
+    if (isArchived || status == 'OVERRIDDEN') return false;
     if (lifecycleState != TaskLifecycleState.upcoming) return false;
     return !isLockedForEditing;
   }
@@ -228,6 +241,8 @@ class TaskEntity {
     int? targetSteps,
     bool? enforceWithTime,
     bool? isArchived,
+    int? overrideCount,
+    String? status,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -246,6 +261,8 @@ class TaskEntity {
       targetSteps: targetSteps ?? this.targetSteps,
       enforceWithTime: enforceWithTime ?? this.enforceWithTime,
       isArchived: isArchived ?? this.isArchived,
+      overrideCount: overrideCount ?? this.overrideCount,
+      status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

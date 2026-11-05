@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/env_config.dart';
+import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../../shared/layout/responsive_layout.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../payments/data/mpesa_service.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
 import '../../../tasks/presentation/controllers/task_list_controller.dart';
 import '../../data/enforcement_audit_service.dart';
@@ -50,6 +53,13 @@ class RestrictionScreen extends ConsumerStatefulWidget {
 
 class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
   Timer? _countdownTimer;
+  Timer? _mpesaPollTimer;
+  bool _isMpesaWaiting = false;
+  bool _isMpesaUnlocked = false;
+  int _pollSecondsElapsed = 0;
+  final TextEditingController _phoneController = TextEditingController(
+    text: '254712345678',
+  );
 
   @override
   void initState() {
@@ -63,6 +73,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _countdownTimer = null;
+    _mpesaPollTimer?.cancel();
+    _mpesaPollTimer = null;
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -250,122 +263,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     }
   }
 
-  Future<void> _showRequestOverrideDialog() async {
-    final reasonController = TextEditingController(
-      text: 'Academic study material',
-    );
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        return AlertDialog(
-          key: const Key('request_override_dialog'),
-          backgroundColor: theme.colorScheme.surface,
-          title: Row(
-            children: [
-              Icon(
-                Icons.timelapse_outlined,
-                color: theme.colorScheme.primary,
-                size: 24,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Request Temporary Override',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'This will pause all application restrictions for 30 minutes and consume 1 of your 2 daily allowance slots.\n\nPlease state your reason:',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: theme.colorScheme.onSurfaceVariant,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                key: const Key('request_override_reason_field'),
-                controller: reasonController,
-                decoration: InputDecoration(
-                  labelText: 'Reason for Override',
-                  hintText: 'e.g. Need access to lecture materials',
-                  border: const OutlineInputBorder(),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(
-                      color: theme.colorScheme.primary,
-                      width: 2,
-                    ),
-                  ),
-                ),
-                style: TextStyle(color: theme.colorScheme.onSurface),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              key: const Key('request_override_cancel_button'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ),
-            ElevatedButton(
-              key: const Key('request_override_confirm_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Confirm Override'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && mounted) {
-      try {
-        final reason = reasonController.text.trim();
-        await ref
-            .read(overrideUiControllerProvider.notifier)
-            .requestOverride(
-              reason: reason.isEmpty ? 'Temporary Academic Override' : reason,
-            );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Temporary override granted for 30 minutes.'),
-              backgroundColor: AppColors.success,
-            ),
-          );
-          context.go('/home');
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(e.toString().replaceAll('Exception: ', '')),
-              backgroundColor: AppColors.error,
-            ),
-          );
-        }
-      }
-    }
-  }
-
   Future<void> _confirmEndOverrideEarly() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -407,6 +304,628 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
           .read(overrideUiControllerProvider.notifier)
           .cancelActiveOverride();
     }
+  }
+
+  void _cancelMpesaWaiting() {
+    _mpesaPollTimer?.cancel();
+    _mpesaPollTimer = null;
+    if (mounted) {
+      setState(() {
+        _isMpesaWaiting = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Payment polling cancelled. You can try again.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleOverrideButtonPressed() async {
+    final task = _resolveTask();
+    if (task != null && task.isMaxOverridesReached) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maximum overrides reached (3/3). This task cannot be overridden further.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    final mpesaService = await ref.read(mpesaServiceProvider.future);
+    final isOnline = await mpesaService.hasInternetConnection();
+    if (!isOnline) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No internet connection'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    await _showMpesaPaymentDialog(task, mpesaService);
+  }
+
+  Future<void> _showConfigureNgrokDialog(EnvConfig envConfig) async {
+    final currentNgrok = await envConfig.getNgrokUrl();
+    final controller = TextEditingController(text: currentNgrok ?? '');
+
+    if (!mounted) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        final theme = Theme.of(dialogCtx);
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          title: const Text('Configure Ngrok Callback URL'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter the public HTTPS URL from ngrok forwarding to your local backend so M-Pesa can deliver payment callbacks:',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Ngrok Public URL',
+                  hintText: 'https://xxxx.ngrok-free.dev',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: const Text('Save URL'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (saved == true && mounted) {
+      await envConfig.setNgrokUrl(controller.text.trim());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ngrok callback URL updated successfully.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showMpesaPaymentDialog(
+    TaskEntity? task,
+    MpesaService mpesaService,
+  ) async {
+    final envConfig = await ref.read(envConfigProvider.future);
+    final ngrokUrl = await envConfig.getNgrokUrl();
+    final remainingOverrides = 3 - (task?.overrideCount ?? 0);
+
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        final theme = Theme.of(dialogCtx);
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              key: const Key('mpesa_payment_dialog'),
+              backgroundColor: theme.colorScheme.surface,
+              title: const Row(
+                children: [
+                  Icon(
+                    Icons.mobile_friendly_rounded,
+                    color: AppColors.success,
+                    size: 26,
+                  ),
+                  SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'M-Pesa STK Override',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Required Fee:',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            'KES 20.00',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Overrides remaining for this task: $remainingOverrides of 3',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: remainingOverrides <= 1
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    const Text(
+                      'An M-Pesa Express (STK Push) prompt will be sent to your phone. Enter your PIN to unlock override options directly on this screen.',
+                      style: TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      key: const Key('mpesa_phone_field'),
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'M-Pesa Mobile Number',
+                        hintText: 'e.g. 254712345678 or 0712345678',
+                        prefixIcon: Icon(Icons.phone_android_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    InkWell(
+                      onTap: () async {
+                        await _showConfigureNgrokDialog(envConfig);
+                        setDialogState(() {});
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.link_rounded,
+                              size: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                ngrokUrl != null && ngrokUrl.isNotEmpty
+                                    ? 'Callback: $ngrokUrl'
+                                    : 'Tap to configure Ngrok Callback URL',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: theme.colorScheme.primary,
+                                  decoration: TextDecoration.underline,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  key: const Key('send_mpesa_stk_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    final rawPhone = _phoneController.text.trim();
+                    if (!mpesaService.isValidKenyanPhoneNumber(rawPhone)) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Please enter a valid Kenyan phone number (e.g. 254712345678 or 0712345678)',
+                          ),
+                          backgroundColor: AppColors.error,
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.of(dialogCtx).pop(true);
+                  },
+                  child: const Text('Send STK Push (KES 20)'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      final phone = _phoneController.text.trim();
+      setState(() {
+        _isMpesaWaiting = true;
+      });
+
+      try {
+        final response = await mpesaService.initiateStkPush(
+          phoneNumber: phone,
+          taskId: task?.id ?? 'override',
+          amount: 20.0,
+        );
+        _startMpesaPolling(response.checkoutRequestId, mpesaService);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isMpesaWaiting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  void _startMpesaPolling(String checkoutRequestId, MpesaService mpesaService) {
+    _mpesaPollTimer?.cancel();
+    _pollSecondsElapsed = 0;
+    _mpesaPollTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      _pollSecondsElapsed += 3;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_pollSecondsElapsed >= 60) {
+        timer.cancel();
+        setState(() {
+          _isMpesaWaiting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('M-Pesa prompt timed out: Please try again.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+
+      final status = await mpesaService.queryStkStatus(checkoutRequestId);
+      if (!mounted) return;
+
+      switch (status) {
+        case MpesaPollSuccess():
+          timer.cancel();
+          setState(() {
+            _isMpesaWaiting = false;
+            _isMpesaUnlocked = true;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Payment confirmed! Choose Partial or Full Override below.',
+              ),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        case MpesaPollCancelled(:final message):
+          timer.cancel();
+          setState(() {
+            _isMpesaWaiting = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: AppColors.error),
+          );
+        case MpesaPollInsufficientFunds(:final message):
+          timer.cancel();
+          setState(() {
+            _isMpesaWaiting = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: AppColors.error),
+          );
+        case MpesaPollTimeout(:final message):
+          timer.cancel();
+          setState(() {
+            _isMpesaWaiting = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: AppColors.error),
+          );
+        case MpesaPollFailed(:final message):
+          timer.cancel();
+          setState(() {
+            _isMpesaWaiting = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: AppColors.error),
+          );
+        case MpesaPollPending():
+          // Continue polling while user enters PIN
+          break;
+      }
+    });
+  }
+
+  Future<void> _executePartialOverride() async {
+    final task = _resolveTask();
+    if (task == null) return;
+
+    final now = TimeOfDay.now();
+    final initialH = (now.hour + 1) % 24;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initialH, minute: now.minute),
+      helpText: 'Select New Start Time Later Today',
+    );
+
+    if (picked == null || !mounted) return;
+
+    final newStartStr =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
+    final taskRepo = ref.read(taskRepositoryProvider);
+    final updatedTask = task.copyWith(
+      startTime: newStartStr,
+      overrideCount: task.overrideCount + 1,
+      updatedAt: DateTime.now(),
+    );
+    await taskRepo.updateTask(updatedTask);
+
+    await ref.read(taskListControllerProvider.notifier).loadTasks();
+    await ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Task rescheduled to $newStartStr. Overrides used: ${updatedTask.overrideCount}/3.',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+
+      final start = updatedTask.scheduledStartDateTime;
+      if (start != null && DateTime.now().isBefore(start)) {
+        context.go('/home');
+      }
+    }
+  }
+
+  Future<void> _executeFullOverride() async {
+    final task = _resolveTask();
+    if (task == null) return;
+
+    final taskRepo = ref.read(taskRepositoryProvider);
+    final updatedTask = task.copyWith(
+      status: 'OVERRIDDEN',
+      isArchived: true,
+      overrideCount: task.overrideCount + 1,
+      updatedAt: DateTime.now(),
+    );
+    await taskRepo.updateTask(updatedTask);
+
+    await ref.read(taskListControllerProvider.notifier).loadTasks();
+    await ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Full override applied. Task "${task.title}" marked as OVERRIDDEN.',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      context.go('/home');
+    }
+  }
+
+  Widget _buildOverrideSection(
+    BuildContext context,
+    ThemeData theme,
+    TaskEntity? task,
+    bool canRequestOverride,
+  ) {
+    if (task != null && task.isMaxOverridesReached) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            key: const Key('max_overrides_reached_badge'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.error.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: theme.colorScheme.error.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.block, size: 16, color: theme.colorScheme.error),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  'Maximum overrides reached',
+                  key: const Key('max_overrides_reached_text'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          const AppButton.primary(
+            key: Key('request_override_button'),
+            label: 'Override Session',
+            icon: Icon(Icons.timelapse_outlined, size: 18),
+            isDisabled: true,
+            onPressed: null,
+          ),
+        ],
+      );
+    }
+
+    if (_isMpesaUnlocked) {
+      return Container(
+        key: const Key('mpesa_unlocked_container'),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.success.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.success.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.success,
+                  size: 20,
+                ),
+                SizedBox(width: AppSpacing.xs),
+                Text(
+                  'Payment Confirmed (KES 20)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.success,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Select how you would like to override this task:',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppButton.primary(
+              key: const Key('partial_override_button'),
+              label: 'Partial Override (Reschedule)',
+              icon: const Icon(Icons.schedule, size: 18),
+              onPressed: _executePartialOverride,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton.secondary(
+              key: const Key('full_override_button'),
+              label: 'Full Override (Cancel Task)',
+              icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+              onPressed: _executeFullOverride,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_isMpesaWaiting) {
+      return Container(
+        key: const Key('mpesa_waiting_container'),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: theme.colorScheme.primary.withValues(alpha: 0.4),
+          ),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Waiting for M-Pesa PIN...',
+              key: const Key('mpesa_waiting_pin_text'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Enter M-Pesa PIN for KES 20 on your phone',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(
+              key: const Key('mpesa_cancel_button'),
+              onPressed: _cancelMpesaWaiting,
+              child: const Text('Cancel / Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return AppButton.primary(
+      key: const Key('request_override_button'),
+      label: 'Override Session',
+      icon: const Icon(Icons.timelapse_outlined, size: 18),
+      isDisabled: !canRequestOverride,
+      onPressed: canRequestOverride ? _handleOverrideButtonPressed : null,
+    );
   }
 
   @override
@@ -875,14 +1394,11 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                         ),
                       ),
                     ] else ...[
-                      AppButton.primary(
-                        key: const Key('request_override_button'),
-                        label: 'Override Session',
-                        icon: const Icon(Icons.timelapse_outlined, size: 18),
-                        isDisabled: !canRequestOverride,
-                        onPressed: canRequestOverride
-                            ? _showRequestOverrideDialog
-                            : null,
+                      _buildOverrideSection(
+                        context,
+                        theme,
+                        task,
+                        canRequestOverride,
                       ),
                     ],
                     const SizedBox(height: AppSpacing.md),

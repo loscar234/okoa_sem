@@ -60,6 +60,8 @@ void main() {
         durationMinutes: 45,
         isArchived: true,
         synced: false,
+        overrideCount: 0,
+        status: 'PENDING',
         createdAt: testDate1,
         updatedAt: testDate2,
       );

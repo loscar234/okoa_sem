@@ -669,9 +669,6 @@ class $LocalScheduleTemplatesTable extends LocalScheduleTemplates
     true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES local_tasks (id)',
-    ),
   );
   static const VerificationMeta _startTimeMeta = const VerificationMeta(
     'startTime',
@@ -1341,6 +1338,28 @@ class $LocalTasksTable extends LocalTasks
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _overrideCountMeta = const VerificationMeta(
+    'overrideCount',
+  );
+  @override
+  late final GeneratedColumn<int> overrideCount = GeneratedColumn<int>(
+    'override_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('PENDING'),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1380,6 +1399,8 @@ class $LocalTasksTable extends LocalTasks
     enforceWithTime,
     isArchived,
     synced,
+    overrideCount,
+    status,
     createdAt,
     updatedAt,
   ];
@@ -1510,6 +1531,21 @@ class $LocalTasksTable extends LocalTasks
         synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
       );
     }
+    if (data.containsKey('override_count')) {
+      context.handle(
+        _overrideCountMeta,
+        overrideCount.isAcceptableOrUnknown(
+          data['override_count']!,
+          _overrideCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1595,6 +1631,14 @@ class $LocalTasksTable extends LocalTasks
         DriftSqlType.bool,
         data['${effectivePrefix}synced'],
       )!,
+      overrideCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}override_count'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1628,6 +1672,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
   final bool enforceWithTime;
   final bool isArchived;
   final bool synced;
+  final int overrideCount;
+  final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
   const LocalTask({
@@ -1646,6 +1692,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     required this.enforceWithTime,
     required this.isArchived,
     required this.synced,
+    required this.overrideCount,
+    required this.status,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -1679,6 +1727,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     map['enforce_with_time'] = Variable<bool>(enforceWithTime);
     map['is_archived'] = Variable<bool>(isArchived);
     map['synced'] = Variable<bool>(synced);
+    map['override_count'] = Variable<int>(overrideCount);
+    map['status'] = Variable<String>(status);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -1713,6 +1763,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       enforceWithTime: Value(enforceWithTime),
       isArchived: Value(isArchived),
       synced: Value(synced),
+      overrideCount: Value(overrideCount),
+      status: Value(status),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -1739,6 +1791,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       enforceWithTime: serializer.fromJson<bool>(json['enforceWithTime']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       synced: serializer.fromJson<bool>(json['synced']),
+      overrideCount: serializer.fromJson<int>(json['overrideCount']),
+      status: serializer.fromJson<String>(json['status']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -1762,6 +1816,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
       'enforceWithTime': serializer.toJson<bool>(enforceWithTime),
       'isArchived': serializer.toJson<bool>(isArchived),
       'synced': serializer.toJson<bool>(synced),
+      'overrideCount': serializer.toJson<int>(overrideCount),
+      'status': serializer.toJson<String>(status),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -1783,6 +1839,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     bool? enforceWithTime,
     bool? isArchived,
     bool? synced,
+    int? overrideCount,
+    String? status,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => LocalTask(
@@ -1807,6 +1865,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     enforceWithTime: enforceWithTime ?? this.enforceWithTime,
     isArchived: isArchived ?? this.isArchived,
     synced: synced ?? this.synced,
+    overrideCount: overrideCount ?? this.overrideCount,
+    status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -1847,6 +1907,10 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ? data.isArchived.value
           : this.isArchived,
       synced: data.synced.present ? data.synced.value : this.synced,
+      overrideCount: data.overrideCount.present
+          ? data.overrideCount.value
+          : this.overrideCount,
+      status: data.status.present ? data.status.value : this.status,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1870,6 +1934,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           ..write('enforceWithTime: $enforceWithTime, ')
           ..write('isArchived: $isArchived, ')
           ..write('synced: $synced, ')
+          ..write('overrideCount: $overrideCount, ')
+          ..write('status: $status, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1893,6 +1959,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
     enforceWithTime,
     isArchived,
     synced,
+    overrideCount,
+    status,
     createdAt,
     updatedAt,
   );
@@ -1915,6 +1983,8 @@ class LocalTask extends DataClass implements Insertable<LocalTask> {
           other.enforceWithTime == this.enforceWithTime &&
           other.isArchived == this.isArchived &&
           other.synced == this.synced &&
+          other.overrideCount == this.overrideCount &&
+          other.status == this.status &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1935,6 +2005,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
   final Value<bool> enforceWithTime;
   final Value<bool> isArchived;
   final Value<bool> synced;
+  final Value<int> overrideCount;
+  final Value<String> status;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -1954,6 +2026,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.enforceWithTime = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.synced = const Value.absent(),
+    this.overrideCount = const Value.absent(),
+    this.status = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1974,6 +2048,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     this.enforceWithTime = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.synced = const Value.absent(),
+    this.overrideCount = const Value.absent(),
+    this.status = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -1997,6 +2073,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Expression<bool>? enforceWithTime,
     Expression<bool>? isArchived,
     Expression<bool>? synced,
+    Expression<int>? overrideCount,
+    Expression<String>? status,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -2017,6 +2095,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       if (enforceWithTime != null) 'enforce_with_time': enforceWithTime,
       if (isArchived != null) 'is_archived': isArchived,
       if (synced != null) 'synced': synced,
+      if (overrideCount != null) 'override_count': overrideCount,
+      if (status != null) 'status': status,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -2039,6 +2119,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     Value<bool>? enforceWithTime,
     Value<bool>? isArchived,
     Value<bool>? synced,
+    Value<int>? overrideCount,
+    Value<String>? status,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -2059,6 +2141,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
       enforceWithTime: enforceWithTime ?? this.enforceWithTime,
       isArchived: isArchived ?? this.isArchived,
       synced: synced ?? this.synced,
+      overrideCount: overrideCount ?? this.overrideCount,
+      status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -2113,6 +2197,12 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
     if (synced.present) {
       map['synced'] = Variable<bool>(synced.value);
     }
+    if (overrideCount.present) {
+      map['override_count'] = Variable<int>(overrideCount.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2143,6 +2233,8 @@ class LocalTasksCompanion extends UpdateCompanion<LocalTask> {
           ..write('enforceWithTime: $enforceWithTime, ')
           ..write('isArchived: $isArchived, ')
           ..write('synced: $synced, ')
+          ..write('overrideCount: $overrideCount, ')
+          ..write('status: $status, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -4890,23 +4982,6 @@ final class $$LocalScheduleTemplatesTableReferences
     super.$_typedResult,
   );
 
-  static $LocalTasksTable _taskIdTable(_$AppDatabase db) => db.localTasks
-      .createAlias('local_schedule_templates__task_id__local_tasks__id');
-
-  $$LocalTasksTableProcessedTableManager? get taskId {
-    final $_column = $_itemColumn<String>('task_id');
-    if ($_column == null) return null;
-    final manager = $$LocalTasksTableTableManager(
-      $_db,
-      $_db.localTasks,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_taskIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
   static MultiTypedResultKey<$LocalTasksTable, List<LocalTask>>
   _localTasksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.localTasks,
@@ -4977,6 +5052,11 @@ class $$LocalScheduleTemplatesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get startTime => $composableBuilder(
     column: $table.startTime,
     builder: (column) => ColumnFilters(column),
@@ -4996,29 +5076,6 @@ class $$LocalScheduleTemplatesTableFilterComposer
     column: $table.timezonePolicy,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$LocalTasksTableFilterComposer get taskId {
-    final $$LocalTasksTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.taskId,
-      referencedTable: $db.localTasks,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalTasksTableFilterComposer(
-            $db: $db,
-            $table: $db.localTasks,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 
   Expression<bool> localTasksRefs(
     Expression<bool> Function($$LocalTasksTableFilterComposer f) f,
@@ -5097,6 +5154,11 @@ class $$LocalScheduleTemplatesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get startTime => $composableBuilder(
     column: $table.startTime,
     builder: (column) => ColumnOrderings(column),
@@ -5116,29 +5178,6 @@ class $$LocalScheduleTemplatesTableOrderingComposer
     column: $table.timezonePolicy,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$LocalTasksTableOrderingComposer get taskId {
-    final $$LocalTasksTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.taskId,
-      referencedTable: $db.localTasks,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalTasksTableOrderingComposer(
-            $db: $db,
-            $table: $db.localTasks,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$LocalScheduleTemplatesTableAnnotationComposer
@@ -5159,6 +5198,9 @@ class $$LocalScheduleTemplatesTableAnnotationComposer
   GeneratedColumn<String> get dateKey =>
       $composableBuilder(column: $table.dateKey, builder: (column) => column);
 
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
   GeneratedColumn<String> get startTime =>
       $composableBuilder(column: $table.startTime, builder: (column) => column);
 
@@ -5174,29 +5216,6 @@ class $$LocalScheduleTemplatesTableAnnotationComposer
     column: $table.timezonePolicy,
     builder: (column) => column,
   );
-
-  $$LocalTasksTableAnnotationComposer get taskId {
-    final $$LocalTasksTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.taskId,
-      referencedTable: $db.localTasks,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$LocalTasksTableAnnotationComposer(
-            $db: $db,
-            $table: $db.localTasks,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 
   Expression<T> localTasksRefs<T extends Object>(
     Expression<T> Function($$LocalTasksTableAnnotationComposer a) f,
@@ -5265,7 +5284,6 @@ class $$LocalScheduleTemplatesTableTableManager
           (LocalScheduleTemplate, $$LocalScheduleTemplatesTableReferences),
           LocalScheduleTemplate,
           PrefetchHooks Function({
-            bool taskId,
             bool localTasksRefs,
             bool localScheduleOccurrencesRefs,
           })
@@ -5348,11 +5366,7 @@ class $$LocalScheduleTemplatesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({
-                taskId = false,
-                localTasksRefs = false,
-                localScheduleOccurrencesRefs = false,
-              }) {
+              ({localTasksRefs = false, localScheduleOccurrencesRefs = false}) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
@@ -5360,38 +5374,7 @@ class $$LocalScheduleTemplatesTableTableManager
                     if (localScheduleOccurrencesRefs)
                       db.localScheduleOccurrences,
                   ],
-                  addJoins:
-                      <
-                        T extends TableManagerState<
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic
-                        >
-                      >(state) {
-                        if (taskId) {
-                          state = state.withJoin(
-                            currentTable: table,
-                            currentColumn: table.taskId,
-                            referencedTable:
-                                $$LocalScheduleTemplatesTableReferences
-                                    ._taskIdTable(db),
-                            referencedColumn:
-                                $$LocalScheduleTemplatesTableReferences
-                                    ._taskIdTable(db)
-                                    .id,
-                          ) as T;
-                        }
-
-                        return state;
-                      },
+                  addJoins: null,
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (localTasksRefs)
@@ -5459,7 +5442,6 @@ typedef $$LocalScheduleTemplatesTableProcessedTableManager =
       (LocalScheduleTemplate, $$LocalScheduleTemplatesTableReferences),
       LocalScheduleTemplate,
       PrefetchHooks Function({
-        bool taskId,
         bool localTasksRefs,
         bool localScheduleOccurrencesRefs,
       })
@@ -5480,6 +5462,8 @@ typedef $$LocalTasksTableCreateCompanionBuilder = LocalTasksCompanion Function({
   Value<bool> enforceWithTime,
   Value<bool> isArchived,
   Value<bool> synced,
+  Value<int> overrideCount,
+  Value<String> status,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -5500,6 +5484,8 @@ typedef $$LocalTasksTableUpdateCompanionBuilder = LocalTasksCompanion Function({
   Value<bool> enforceWithTime,
   Value<bool> isArchived,
   Value<bool> synced,
+  Value<int> overrideCount,
+  Value<String> status,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -5542,31 +5528,6 @@ final class $$LocalTasksTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $LocalScheduleTemplatesTable,
-    List<LocalScheduleTemplate>
-  >
-  _localScheduleTemplatesRefsTable(_$AppDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.localScheduleTemplates,
-        aliasName: 'local_tasks__id__local_schedule_templates__task_id',
-      );
-
-  $$LocalScheduleTemplatesTableProcessedTableManager
-  get localScheduleTemplatesRefs {
-    final manager = $$LocalScheduleTemplatesTableTableManager(
-      $_db,
-      $_db.localScheduleTemplates,
-    ).filter((f) => f.taskId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _localScheduleTemplatesRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 
@@ -5663,6 +5624,16 @@ class $$LocalTasksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get overrideCount => $composableBuilder(
+    column: $table.overrideCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
@@ -5718,32 +5689,6 @@ class $$LocalTasksTableFilterComposer
           ),
     );
     return composer;
-  }
-
-  Expression<bool> localScheduleTemplatesRefs(
-    Expression<bool> Function($$LocalScheduleTemplatesTableFilterComposer f) f,
-  ) {
-    final $$LocalScheduleTemplatesTableFilterComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.localScheduleTemplates,
-          getReferencedColumn: (t) => t.taskId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$LocalScheduleTemplatesTableFilterComposer(
-                $db: $db,
-                $table: $db.localScheduleTemplates,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
   }
 
   Expression<bool> localOverridesRefs(
@@ -5843,6 +5788,16 @@ class $$LocalTasksTableOrderingComposer
 
   ColumnOrderings<bool> get synced => $composableBuilder(
     column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get overrideCount => $composableBuilder(
+    column: $table.overrideCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -5969,6 +5924,14 @@ class $$LocalTasksTableAnnotationComposer
   GeneratedColumn<bool> get synced =>
       $composableBuilder(column: $table.synced, builder: (column) => column);
 
+  GeneratedColumn<int> get overrideCount => $composableBuilder(
+    column: $table.overrideCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -6023,32 +5986,6 @@ class $$LocalTasksTableAnnotationComposer
     return composer;
   }
 
-  Expression<T> localScheduleTemplatesRefs<T extends Object>(
-    Expression<T> Function($$LocalScheduleTemplatesTableAnnotationComposer a) f,
-  ) {
-    final $$LocalScheduleTemplatesTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.localScheduleTemplates,
-          getReferencedColumn: (t) => t.taskId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$LocalScheduleTemplatesTableAnnotationComposer(
-                $db: $db,
-                $table: $db.localScheduleTemplates,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-
   Expression<T> localOverridesRefs<T extends Object>(
     Expression<T> Function($$LocalOverridesTableAnnotationComposer a) f,
   ) {
@@ -6091,7 +6028,6 @@ class $$LocalTasksTableTableManager
           PrefetchHooks Function({
             bool templateId,
             bool dailyScheduleId,
-            bool localScheduleTemplatesRefs,
             bool localOverridesRefs,
           })
         > {
@@ -6123,6 +6059,8 @@ class $$LocalTasksTableTableManager
                 Value<bool> enforceWithTime = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> synced = const Value.absent(),
+                Value<int> overrideCount = const Value.absent(),
+                Value<String> status = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6142,6 +6080,8 @@ class $$LocalTasksTableTableManager
                 enforceWithTime: enforceWithTime,
                 isArchived: isArchived,
                 synced: synced,
+                overrideCount: overrideCount,
+                status: status,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -6163,6 +6103,8 @@ class $$LocalTasksTableTableManager
                 Value<bool> enforceWithTime = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> synced = const Value.absent(),
+                Value<int> overrideCount = const Value.absent(),
+                Value<String> status = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -6182,6 +6124,8 @@ class $$LocalTasksTableTableManager
                 enforceWithTime: enforceWithTime,
                 isArchived: isArchived,
                 synced: synced,
+                overrideCount: overrideCount,
+                status: status,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -6198,13 +6142,11 @@ class $$LocalTasksTableTableManager
               ({
                 templateId = false,
                 dailyScheduleId = false,
-                localScheduleTemplatesRefs = false,
                 localOverridesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
-                    if (localScheduleTemplatesRefs) db.localScheduleTemplates,
                     if (localOverridesRefs) db.localOverrides,
                   ],
                   addJoins:
@@ -6250,27 +6192,6 @@ class $$LocalTasksTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
-                      if (localScheduleTemplatesRefs)
-                        await $_getPrefetchedData<
-                          LocalTask,
-                          $LocalTasksTable,
-                          LocalScheduleTemplate
-                        >(
-                          currentTable: table,
-                          referencedTable: $$LocalTasksTableReferences
-                              ._localScheduleTemplatesRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$LocalTasksTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).localScheduleTemplatesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.taskId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
                       if (localOverridesRefs)
                         await $_getPrefetchedData<
                           LocalTask,
@@ -6315,7 +6236,6 @@ typedef $$LocalTasksTableProcessedTableManager =
       PrefetchHooks Function({
         bool templateId,
         bool dailyScheduleId,
-        bool localScheduleTemplatesRefs,
         bool localOverridesRefs,
       })
     >;
