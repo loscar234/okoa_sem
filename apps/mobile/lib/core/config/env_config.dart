@@ -70,7 +70,9 @@ class EnvConfig {
       'https://sandbox.safaricom.co.ke';
 
   String get consumerKey =>
-      dotenv.env['DARAJA_CONSUMER_KEY'] ?? _envVars['DARAJA_CONSUMER_KEY'] ?? '';
+      dotenv.env['DARAJA_CONSUMER_KEY'] ??
+      _envVars['DARAJA_CONSUMER_KEY'] ??
+      '';
 
   String get consumerSecret =>
       dotenv.env['DARAJA_CONSUMER_SECRET'] ??
@@ -78,7 +80,9 @@ class EnvConfig {
       '';
 
   String get shortcode =>
-      dotenv.env['DARAJA_SHORTCODE'] ?? _envVars['DARAJA_SHORTCODE'] ?? '174379';
+      dotenv.env['DARAJA_SHORTCODE'] ??
+      _envVars['DARAJA_SHORTCODE'] ??
+      '174379';
 
   String get passkey =>
       dotenv.env['DARAJA_PASSKEY'] ?? _envVars['DARAJA_PASSKEY'] ?? '';

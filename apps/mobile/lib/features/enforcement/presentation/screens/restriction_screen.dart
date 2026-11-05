@@ -289,10 +289,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
               Expanded(
                 child: Text(
                   'M-Pesa STK Override',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
             ],

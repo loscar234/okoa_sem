@@ -17,8 +17,7 @@ final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
 /// Provider for the application's configured [Dio] client with [AuthInterceptor]
 /// and detailed [LogInterceptor] for deep network diagnostic traces.
 final dioProvider = Provider<Dio>((ref) {
-  final baseUrl =
-      dotenv.env['API_BASE_URL'] ?? AuthInterceptor.defaultBaseUrl;
+  final baseUrl = dotenv.env['API_BASE_URL'] ?? AuthInterceptor.defaultBaseUrl;
 
   final dio = Dio(
     BaseOptions(
