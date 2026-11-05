@@ -39,37 +39,34 @@ void main() {
   });
 
   group('1. TaskLifecycleState & Editing/Deletion Guard Tests', () {
-    test(
-      'Task 2 hours in the future is upcoming and canEdit/canDelete are true',
-      () {
-        final now = DateTime.now();
-        final futureTime = now.add(const Duration(hours: 2));
-        final dateKeyStr =
-            '${futureTime.year.toString().padLeft(4, '0')}-${futureTime.month.toString().padLeft(2, '0')}-${futureTime.day.toString().padLeft(2, '0')}';
-        final timeStr =
-            '${futureTime.hour.toString().padLeft(2, '0')}:${futureTime.minute.toString().padLeft(2, '0')}';
+    test('Task 2 hours in the future is upcoming and canEdit/canDelete are true', () {
+      final now = DateTime.now();
+      final futureTime = now.add(const Duration(hours: 2));
+      final dateKeyStr =
+          '${futureTime.year.toString().padLeft(4, '0')}-${futureTime.month.toString().padLeft(2, '0')}-${futureTime.day.toString().padLeft(2, '0')}';
+      final timeStr =
+          '${futureTime.hour.toString().padLeft(2, '0')}:${futureTime.minute.toString().padLeft(2, '0')}';
 
-        final task = TaskEntity(
-          id: 'upcoming-task-1',
-          dateKey: dateKeyStr,
-          title: 'Future Chemistry Study',
-          description: 'Read notes',
-          taskType: TaskType.time,
-          startTime: timeStr,
-          durationMinutes: 60,
-          createdAt: DateTime.now().toUtc(),
-          updatedAt: DateTime.now().toUtc(),
-        );
+      final task = TaskEntity(
+        id: 'upcoming-task-1',
+        dateKey: dateKeyStr,
+        title: 'Future Chemistry Study',
+        description: 'Read notes',
+        taskType: TaskType.time,
+        startTime: timeStr,
+        durationMinutes: 60,
+        createdAt: DateTime.now().toUtc(),
+        updatedAt: DateTime.now().toUtc(),
+      );
 
-        expect(task.lifecycleState, equals(TaskLifecycleState.upcoming));
-        expect(task.isUpcoming, isTrue);
-        expect(task.isRunning, isFalse);
-        expect(task.isCompleted, isFalse);
-        expect(task.isLockedForEditing, isFalse);
-        expect(task.canEdit, isTrue);
-        expect(task.canDelete, isTrue);
-      },
-    );
+      expect(task.lifecycleState, equals(TaskLifecycleState.upcoming));
+      expect(task.isUpcoming, isTrue);
+      expect(task.isRunning, isFalse);
+      expect(task.isCompleted, isFalse);
+      expect(task.isLockedForEditing, isFalse);
+      expect(task.canEdit, isTrue);
+      expect(task.canDelete, isTrue);
+    });
 
     test('Task 10 minutes in the future is locked for editing (within 30-min window)', () {
       final now = DateTime.now();
