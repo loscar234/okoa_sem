@@ -101,6 +101,14 @@ void main() {
         .thenAnswer((_) async => true);
     when(() => mockEnforcementService.requestAccessibilitySettings())
         .thenAnswer((_) async => true);
+    when(() => mockEnforcementService.startForegroundService())
+        .thenAnswer((_) async => true);
+    when(() => mockEnforcementService.stopForegroundService())
+        .thenAnswer((_) async => true);
+    when(() => mockEnforcementService.isForegroundServiceRunning())
+        .thenAnswer((_) async => true);
+    when(() => mockEnforcementService.getLatestBlockedPackage())
+        .thenAnswer((_) async => null);
 
     when(() => mockCapabilityService.checkCapabilityAvailability(any()))
         .thenAnswer((_) async => CapabilityStatus.supported);

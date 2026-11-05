@@ -4,11 +4,15 @@ import '../../../../core/logging/app_logger.dart';
 import '../../../../core/platform/capability_status.dart';
 import '../../../../core/providers/platform_providers.dart';
 
-/// Riverpod state controller managing native Android capability and permission states.
+/// Riverpod state controller managing native Android capability and permission states
+/// required for autonomous background task enforcement.
 class PermissionController
     extends AsyncNotifier<Map<String, CapabilityStatus>> {
   static const String accessibilityServiceKey = 'ACCESSIBILITY_SERVICE';
   static const String usageStatsKey = 'USAGE_STATS';
+  static const String systemAlertWindowKey = 'SYSTEM_ALERT_WINDOW';
+  static const String ignoreBatteryOptimizationsKey =
+      'IGNORE_BATTERY_OPTIMIZATIONS';
 
   @override
   Future<Map<String, CapabilityStatus>> build() async {
@@ -21,8 +25,19 @@ class PermissionController
       accessibilityServiceKey,
     );
     final usage = await service.checkCapabilityAvailability(usageStatsKey);
+    final overlay = await service.checkCapabilityAvailability(
+      systemAlertWindowKey,
+    );
+    final battery = await service.checkCapabilityAvailability(
+      ignoreBatteryOptimizationsKey,
+    );
 
-    return {accessibilityServiceKey: accessibility, usageStatsKey: usage};
+    return {
+      accessibilityServiceKey: accessibility,
+      usageStatsKey: usage,
+      systemAlertWindowKey: overlay,
+      ignoreBatteryOptimizationsKey: battery,
+    };
   }
 
   /// Refreshes capability statuses (e.g., when returning to app from Android Settings).
@@ -33,7 +48,9 @@ class PermissionController
       AppLogger.instance.info(
         'Refreshed permission capabilities: '
         'Accessibility=${statuses[accessibilityServiceKey]?.name}, '
-        'Usage=${statuses[usageStatsKey]?.name}',
+        'Usage=${statuses[usageStatsKey]?.name}, '
+        'Overlay=${statuses[systemAlertWindowKey]?.name}, '
+        'BatteryOpt=${statuses[ignoreBatteryOptimizationsKey]?.name}',
       );
     } catch (e, st) {
       AppLogger.instance.error('Failed to refresh permission statuses', e, st);

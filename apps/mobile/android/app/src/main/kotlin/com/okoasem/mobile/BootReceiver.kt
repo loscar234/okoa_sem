@@ -11,12 +11,10 @@ class BootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == "android.intent.action.QUICKBOOT_POWERON" ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            Log.d("OkoaBackground", "BootReceiver triggered with action: $action. Resetting stale enforcement preferences.")
+            Log.d("OkoaBackground", "BootReceiver: system boot detected ($action). Initializing autonomous EnforcementForegroundService...")
 
-            // Reset stale in-memory and persistent enforcement snapshots so stale blocks
-            // are never applied across reboots or app upgrades before Flutter reconciles active schedules.
-            EnforcementAccessibilityService.resetEnforcement(context)
-            Log.d("OkoaBackground", "BootReceiver: Device rebooted. Stale enforcement preferences cleared; movement sensors will detect counter reset and reconcile on resume.")
+            // Start autonomous foreground service on device reboot
+            EnforcementForegroundService.start(context)
         }
     }
 }

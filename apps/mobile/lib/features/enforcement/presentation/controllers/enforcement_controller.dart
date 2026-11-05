@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +9,9 @@ import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
+import '../../../tasks/domain/repositories/task_repository.dart';
 import '../../data/enforcement_audit_service.dart';
+import '../../data/enforcement_platform_service.dart';
 import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
 import '../../domain/entities/enforcement_policy_result.dart';
@@ -227,6 +230,11 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
 
       await platformService.updateRestrictedPackages(const []);
       await platformService.setEnforcementActive(false);
+      await _syncPolicyToNative(
+        taskRepository: taskRepository,
+        platformService: platformService,
+        validActiveOverride: validActiveOverride,
+      );
 
       return overriddenResult;
     }
@@ -237,6 +245,11 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       const idleResult = EnforcementPolicyResult.idle();
       await platformService.updateRestrictedPackages(const []);
       await platformService.setEnforcementActive(false);
+      await _syncPolicyToNative(
+        taskRepository: taskRepository,
+        platformService: platformService,
+        validActiveOverride: null,
+      );
       return idleResult;
     }
 
@@ -278,7 +291,55 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     // Push snapshot down to native Android layer
     await platformService.updateRestrictedPackages(safeRestricted.toList());
     await platformService.setEnforcementActive(shouldBeActive);
+    await _syncPolicyToNative(
+      taskRepository: taskRepository,
+      platformService: platformService,
+      validActiveOverride: null,
+    );
     return safeResult;
+  }
+
+  /// Synchronizes scheduled tasks and active override expiry down to the native
+  /// Android layer so that [EnforcementForegroundService] can enforce autonomously
+  /// in the background even if the Flutter isolate is suspended.
+  Future<void> _syncPolicyToNative({
+    required TaskRepository taskRepository,
+    required EnforcementPlatformService platformService,
+    OverrideSessionEntity? validActiveOverride,
+  }) async {
+    try {
+      final allTasks = await taskRepository.getAllTasks();
+      final scheduledTasks = allTasks
+          .where(
+            (t) =>
+                !t.isArchived &&
+                t.restrictedApps.isNotEmpty &&
+                t.scheduledStartDateTime != null &&
+                t.scheduledEndDateTime != null,
+          )
+          .map(
+            (t) => {
+              'id': t.id,
+              'title': t.title,
+              'startEpochMs': t.scheduledStartDateTime!.millisecondsSinceEpoch,
+              'endEpochMs': t.scheduledEndDateTime!.millisecondsSinceEpoch,
+              'restrictedApps': t.restrictedApps,
+            },
+          )
+          .toList();
+
+      final tasksJson = jsonEncode(scheduledTasks);
+      final overrideExpiryMs =
+          validActiveOverride?.expiresAt.millisecondsSinceEpoch ?? 0;
+
+      await platformService.syncScheduledTasksPolicy(
+        tasksJson: tasksJson,
+        overrideExpiresAt: overrideExpiryMs,
+        activeTaskTitle: _currentActiveTask?.title,
+      );
+    } catch (_) {
+      // Gracefully handle missing stubs in mock tests or unsupported platforms
+    }
   }
 
   /// Manually triggers an enforcement re-evaluation and pushes updates to native Android.

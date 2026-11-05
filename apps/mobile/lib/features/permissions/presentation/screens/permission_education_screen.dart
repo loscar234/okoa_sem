@@ -12,7 +12,7 @@ import '../../../../shared/widgets/section_heading.dart';
 import '../../../../shared/widgets/status_indicator.dart';
 import '../controllers/permission_controller.dart';
 
-/// Screen educating users on native Android permissions required for enforcement
+/// Screen educating users on native Android permissions required for autonomous enforcement
 /// and facilitating recovery via direct deep-links to system settings.
 class PermissionEducationScreen extends ConsumerStatefulWidget {
   const PermissionEducationScreen({super.key});
@@ -93,6 +93,10 @@ class _PermissionEducationScreenState
               final accessibilityStatus =
                   statuses[PermissionController.accessibilityServiceKey];
               final usageStatus = statuses[PermissionController.usageStatsKey];
+              final overlayStatus =
+                  statuses[PermissionController.systemAlertWindowKey];
+              final batteryStatus =
+                  statuses[PermissionController.ignoreBatteryOptimizationsKey];
 
               return SingleChildScrollView(
                 padding: AppSpacing.paddingMd,
@@ -104,6 +108,10 @@ class _PermissionEducationScreenState
                     _buildAccessibilityCard(context, accessibilityStatus),
                     const SizedBox(height: AppSpacing.md),
                     _buildUsageStatsCard(context, usageStatus),
+                    const SizedBox(height: AppSpacing.md),
+                    _buildOverlayCard(context, overlayStatus),
+                    const SizedBox(height: AppSpacing.md),
+                    _buildBatteryOptimizationCard(context, batteryStatus),
                   ],
                 ),
               );
@@ -210,7 +218,7 @@ class _PermissionEducationScreenState
         children: [
           SectionHeading(
             title: 'Usage Access Monitoring',
-            description: 'Fallback Monitoring',
+            description: 'Autonomous App Detection',
             trailing: StatusIndicator(
               key: const Key('usage_status_indicator'),
               label: label,
@@ -219,7 +227,7 @@ class _PermissionEducationScreenState
           ),
           const SizedBox(height: AppSpacing.sm),
           const Text(
-            'Required for Fallback Monitoring. Provides verified app usage statistics to track study habit consistency and detect unauthorized task interruptions.',
+            'Required for autonomous foreground app detection. Allows the background service to recognize when restricted apps are launched without depending on USB or debugging tools.',
             style: TextStyle(
               fontSize: 13,
               height: 1.45,
@@ -238,6 +246,115 @@ class _PermissionEducationScreenState
                   ref
                       .read(permissionControllerProvider.notifier)
                       .openSettingsFor(PermissionController.usageStatsKey);
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverlayCard(BuildContext context, CapabilityStatus? status) {
+    final (label, statusType) = _mapCapabilityStatus(status);
+    final needsAction =
+        status == CapabilityStatus.permissionRequired ||
+        status == CapabilityStatus.permissionDenied;
+
+    return AppCard(
+      key: const Key('overlay_permission_card'),
+      padding: AppSpacing.paddingMd,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeading(
+            title: 'Display Over Other Apps',
+            description: 'Instant Interception Overlay',
+            trailing: StatusIndicator(
+              key: const Key('overlay_status_indicator'),
+              label: label,
+              status: statusType,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          const Text(
+            'Allows OKOA SEM to immediately bring up the restriction screen over any restricted application while running autonomously in the background.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          if (needsAction) ...[
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: AppButton.secondary(
+                key: const Key('open_overlay_settings_button'),
+                label: 'Grant Overlay Permission',
+                icon: const Icon(Icons.layers_outlined, size: 18),
+                onPressed: () {
+                  ref
+                      .read(permissionControllerProvider.notifier)
+                      .openSettingsFor(
+                        PermissionController.systemAlertWindowKey,
+                      );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBatteryOptimizationCard(
+    BuildContext context,
+    CapabilityStatus? status,
+  ) {
+    final (label, statusType) = _mapCapabilityStatus(status);
+    final needsAction =
+        status == CapabilityStatus.permissionRequired ||
+        status == CapabilityStatus.permissionDenied;
+
+    return AppCard(
+      key: const Key('battery_optimization_card'),
+      padding: AppSpacing.paddingMd,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeading(
+            title: 'Unrestricted Background Running',
+            description: 'Battery Optimization Whitelist',
+            trailing: StatusIndicator(
+              key: const Key('battery_status_indicator'),
+              label: label,
+              status: statusType,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          const Text(
+            'Prevents the operating system from suspending or killing the focus guard service when the phone is unplugged or the screen is turned off.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          if (needsAction) ...[
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: AppButton.secondary(
+                key: const Key('open_battery_settings_button'),
+                label: 'Whitelist from Battery Optimization',
+                icon: const Icon(Icons.battery_charging_full_rounded, size: 18),
+                onPressed: () {
+                  ref
+                      .read(permissionControllerProvider.notifier)
+                      .openSettingsFor(
+                        PermissionController.ignoreBatteryOptimizationsKey,
+                      );
                 },
               ),
             ),

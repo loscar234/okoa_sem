@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 /// Abstract contract for interacting with native Android enforcement services.
 ///
 /// Communicates over the native platform channel to synchronize dynamic
-/// restricted package snapshots and monitor accessibility service state.
+/// restricted package snapshots, monitor accessibility service state,
+/// and manage the persistent autonomous background foreground service.
 abstract class EnforcementPlatformService {
   /// Pushes the current active restriction policy snapshot down to native Android.
   Future<void> updateRestrictedPackages(List<String> packageNames);
@@ -43,6 +44,23 @@ abstract class EnforcementPlatformService {
 
   /// Cancels any scheduled native task start alarm for [taskId].
   Future<void> cancelTaskStartTrigger(String taskId);
+
+  /// Starts the persistent native Android Foreground Service.
+  Future<bool> startForegroundService();
+
+  /// Stops the persistent native Android Foreground Service.
+  Future<bool> stopForegroundService();
+
+  /// Checks whether the persistent native Android Foreground Service is running.
+  Future<bool> isForegroundServiceRunning();
+
+  /// Synchronizes scheduled tasks and active policy snapshot to native layer
+  /// so the Foreground Service can evaluate tasks autonomously.
+  Future<void> syncScheduledTasksPolicy({
+    required String tasksJson,
+    required int overrideExpiresAt,
+    String? activeTaskTitle,
+  });
 
   /// Stream of blocked package events emitted by the native enforcement layer.
   Stream<String> get appBlockedStream;
@@ -219,6 +237,68 @@ class MethodChannelEnforcementPlatformService
       await _channel.invokeMethod<void>(
         'cancelTaskStartTrigger',
         <String, dynamic>{'taskId': taskId},
+      );
+    } on PlatformException {
+      // Gracefully handle platform exceptions
+    } catch (_) {
+      // Ignore unsupported platforms in test environments
+    }
+  }
+
+  @override
+  Future<bool> startForegroundService() async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'startForegroundService',
+      );
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> stopForegroundService() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('stopForegroundService');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> isForegroundServiceRunning() async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'isForegroundServiceRunning',
+      );
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> syncScheduledTasksPolicy({
+    required String tasksJson,
+    required int overrideExpiresAt,
+    String? activeTaskTitle,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'syncScheduledTasksPolicy',
+        <String, dynamic>{
+          'tasksJson': tasksJson,
+          'overrideExpiresAt': overrideExpiresAt,
+          'activeTaskTitle': activeTaskTitle,
+        },
       );
     } on PlatformException {
       // Gracefully handle platform exceptions

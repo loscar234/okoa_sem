@@ -31,6 +31,18 @@ void main() {
       ),
     ).thenAnswer((_) async => CapabilityStatus.permissionRequired);
 
+    when(
+      () => mockService.checkCapabilityAvailability(
+        PermissionController.systemAlertWindowKey,
+      ),
+    ).thenAnswer((_) async => CapabilityStatus.permissionRequired);
+
+    when(
+      () => mockService.checkCapabilityAvailability(
+        PermissionController.ignoreBatteryOptimizationsKey,
+      ),
+    ).thenAnswer((_) async => CapabilityStatus.permissionRequired);
+
     when(() => mockService.requestCapabilityEnvironment(any()))
         .thenAnswer((_) async {});
   });
@@ -45,7 +57,7 @@ void main() {
   }
 
   group('PermissionController Unit Tests', () {
-    test('build() queries both capabilities and populates map state', () async {
+    test('build() queries all capabilities and populates map state', () async {
       when(
         () => mockService.checkCapabilityAvailability(
           PermissionController.accessibilityServiceKey,
@@ -54,6 +66,16 @@ void main() {
       when(
         () => mockService.checkCapabilityAvailability(
           PermissionController.usageStatsKey,
+        ),
+      ).thenAnswer((_) async => CapabilityStatus.permissionRequired);
+      when(
+        () => mockService.checkCapabilityAvailability(
+          PermissionController.systemAlertWindowKey,
+        ),
+      ).thenAnswer((_) async => CapabilityStatus.supported);
+      when(
+        () => mockService.checkCapabilityAvailability(
+          PermissionController.ignoreBatteryOptimizationsKey,
         ),
       ).thenAnswer((_) async => CapabilityStatus.permissionRequired);
 
@@ -74,6 +96,14 @@ void main() {
       );
       expect(
         statuses[PermissionController.usageStatsKey],
+        equals(CapabilityStatus.permissionRequired),
+      );
+      expect(
+        statuses[PermissionController.systemAlertWindowKey],
+        equals(CapabilityStatus.supported),
+      );
+      expect(
+        statuses[PermissionController.ignoreBatteryOptimizationsKey],
         equals(CapabilityStatus.permissionRequired),
       );
     });
@@ -117,7 +147,7 @@ void main() {
   });
 
   group('PermissionEducationScreen Widget & Lifecycle Tests', () {
-    testWidgets('renders both capability cards with raw capability statuses', (
+    testWidgets('renders all capability cards with raw capability statuses', (
       tester,
     ) async {
       await tester.pumpWidget(buildScreen());
@@ -127,9 +157,11 @@ void main() {
       expect(find.text('Privacy & Device Protection'), findsOneWidget);
       expect(find.text('Accessibility Service'), findsOneWidget);
       expect(find.text('Usage Access Monitoring'), findsOneWidget);
+      expect(find.text('Display Over Other Apps'), findsOneWidget);
+      expect(find.text('Unrestricted Background Running'), findsOneWidget);
 
       // Verify raw capability statuses (Never says "Enforcement Active")
-      expect(find.text('ACTION REQUIRED'), findsNWidgets(2));
+      expect(find.text('ACTION REQUIRED'), findsNWidgets(4));
       expect(find.text('Enforcement Active'), findsNothing);
 
       // Verify action buttons present when permission is required
@@ -139,6 +171,14 @@ void main() {
       );
       expect(
         find.byKey(const Key('open_usage_settings_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('open_overlay_settings_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('open_battery_settings_button')),
         findsOneWidget,
       );
     });
@@ -196,17 +236,35 @@ void main() {
             PermissionController.usageStatsKey,
           ),
         ).thenAnswer((_) async => CapabilityStatus.supported);
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.systemAlertWindowKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.supported);
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.ignoreBatteryOptimizationsKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.supported);
 
         await tester.pumpWidget(buildScreen());
         await tester.pumpAndSettle();
 
-        expect(find.text('GRANTED'), findsNWidgets(2));
+        expect(find.text('GRANTED'), findsNWidgets(4));
         expect(
           find.byKey(const Key('open_accessibility_settings_button')),
           findsNothing,
         );
         expect(
           find.byKey(const Key('open_usage_settings_button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('open_overlay_settings_button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('open_battery_settings_button')),
           findsNothing,
         );
       },
@@ -218,7 +276,7 @@ void main() {
         await tester.pumpWidget(buildScreen());
         await tester.pumpAndSettle();
 
-        expect(find.text('ACTION REQUIRED'), findsNWidgets(2));
+        expect(find.text('ACTION REQUIRED'), findsNWidgets(4));
 
         // User goes to Android settings and enables Accessibility
         when(
@@ -236,7 +294,7 @@ void main() {
 
         // Verify status indicator updated to GRANTED without manual reload
         expect(find.text('GRANTED'), findsOneWidget);
-        expect(find.text('ACTION REQUIRED'), findsOneWidget);
+        expect(find.text('ACTION REQUIRED'), findsNWidgets(3));
         expect(
           find.byKey(const Key('open_accessibility_settings_button')),
           findsNothing,

@@ -145,6 +145,11 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
 
     // Listen to native app blocked / task start events in real time
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Ensure persistent autonomous enforcement foreground service is running
+      try {
+        ref.read(enforcementPlatformServiceProvider).startForegroundService();
+      } catch (_) {}
+
       _appBlockedSubscription = ref
           .read(enforcementPlatformServiceProvider)
           .appBlockedStream
@@ -178,6 +183,9 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
       AppLogger.instance.info(
         'App resumed: reconciling daily planning deadlines, enforcement, and movement tracking...',
       );
+      try {
+        ref.read(enforcementPlatformServiceProvider).startForegroundService();
+      } catch (_) {}
       ref.invalidate(dailyPlanControllerProvider);
       ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
       ref.read(enforcementHealthControllerProvider.notifier).checkHealth();
@@ -281,6 +289,9 @@ class _Phase3IntegrationScreenState
       AppLogger.instance.info(
         'App resumed: reconciling daily planning deadlines, enforcement, and movement tracking...',
       );
+      try {
+        ref.read(enforcementPlatformServiceProvider).startForegroundService();
+      } catch (_) {}
       ref.invalidate(dailyPlanControllerProvider);
       ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
       ref.read(enforcementHealthControllerProvider.notifier).checkHealth();

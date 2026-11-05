@@ -7,8 +7,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -23,6 +25,12 @@ private val LOCKDOWN_CHANNEL = "com.okoasem.mobile/lockdown"
 private var stepSensorAdapter: StepSensorAdapter? = null
 private var pendingBlockedPackage: String? = null
 
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    // Start autonomous enforcement foreground service on launch
+    EnforcementForegroundService.start(applicationContext)
+}
+
 override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
@@ -32,6 +40,7 @@ override fun onNewIntent(intent: Intent) {
 override fun onResume() {
     super.onResume()
     handleBlockedPackageIntent(intent)
+    EnforcementForegroundService.start(applicationContext)
 }
 
 private fun handleBlockedPackageIntent(intent: Intent?) {
@@ -89,11 +98,13 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                     val prefs = applicationContext.getSharedPreferences("okoa_enforcement_prefs", Context.MODE_PRIVATE)
                     prefs.edit().putBoolean("is_enforcement_active", active).apply()
                 } catch (e: Exception) {}
+                EnforcementForegroundService.notifyPolicyUpdated(applicationContext)
                 result.success(active)
             }
             "updateRestrictedPackages" -> {
                 val packages = call.argument<List<String>>("packages") ?: emptyList()
                 EnforcementAccessibilityService.updateRestrictedPackages(packages, applicationContext)
+                EnforcementForegroundService.notifyPolicyUpdated(applicationContext)
                 result.success(null)
             }
             "getRestrictedPackages" -> result.success(EnforcementAccessibilityService.restrictedPackages.toList())
@@ -134,6 +145,32 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                 }
                 result.success(null)
             }
+            "startForegroundService" -> {
+                EnforcementForegroundService.start(applicationContext)
+                result.success(true)
+            }
+            "stopForegroundService" -> {
+                EnforcementForegroundService.stop(applicationContext)
+                result.success(true)
+            }
+            "isForegroundServiceRunning" -> {
+                result.success(EnforcementForegroundService.isRunning)
+            }
+            "syncScheduledTasksPolicy" -> {
+                val tasksJson = call.argument<String>("tasksJson") ?: "[]"
+                val overrideExpiresAt = call.argument<Number>("overrideExpiresAt")?.toLong() ?: 0L
+                val activeTitle = call.argument<String>("activeTaskTitle")
+                try {
+                    val prefs = applicationContext.getSharedPreferences("okoa_enforcement_prefs", Context.MODE_PRIVATE)
+                    prefs.edit()
+                        .putString("scheduled_tasks_json", tasksJson)
+                        .putLong("override_expires_at", overrideExpiresAt)
+                        .putString("active_task_title", activeTitle)
+                        .apply()
+                    EnforcementForegroundService.notifyPolicyUpdated(applicationContext)
+                } catch (e: Exception) {}
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -144,7 +181,9 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                 val capabilityName = call.argument<String>("capabilityName")
                 when (capabilityName) {
                     "ACCESSIBILITY_SERVICE" -> result.success(if (isAccessibilityServiceEnabled()) "SUPPORTED" else "PERMISSION_REQUIRED")
-                    "USAGE_STATS" -> result.success(if (isUsageAccessGranted()) "SUPPORTED" else "PERMISSION_REQUIRED")
+                    "USAGE_STATS", "PACKAGE_USAGE_STATS" -> result.success(if (isUsageAccessGranted()) "SUPPORTED" else "PERMISSION_REQUIRED")
+                    "SYSTEM_ALERT_WINDOW", "DRAW_OVERLAYS" -> result.success(if (canDrawOverlays()) "SUPPORTED" else "PERMISSION_REQUIRED")
+                    "IGNORE_BATTERY_OPTIMIZATIONS", "BATTERY_OPTIMIZATIONS" -> result.success(if (isIgnoringBatteryOptimizations()) "SUPPORTED" else "PERMISSION_REQUIRED")
                     "STEP_COUNTER" -> {
                         val isAvailable = stepSensorAdapter?.isSensorAvailable() ?: false
                         val hasPermission = stepSensorAdapter?.hasActivityRecognitionPermission() ?: false
@@ -162,8 +201,27 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
                         result.success(null)
                     }
-                    "USAGE_STATS" -> {
+                    "USAGE_STATS", "PACKAGE_USAGE_STATS" -> {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+                        result.success(null)
+                    }
+                    "SYSTEM_ALERT_WINDOW", "DRAW_OVERLAYS" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+                        }
+                        result.success(null)
+                    }
+                    "IGNORE_BATTERY_OPTIMIZATIONS", "BATTERY_OPTIMIZATIONS" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                })
+                            } catch (e: Exception) {
+                                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+                            }
+                        }
                         result.success(null)
                     }
                     else -> result.error("INVALID_CAPABILITY", "Unknown capability: $capabilityName", null)
@@ -264,6 +322,23 @@ private fun isUsageAccessGranted(): Boolean {
         appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
     }
     return mode == AppOpsManager.MODE_ALLOWED
+}
+
+private fun canDrawOverlays(): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        Settings.canDrawOverlays(this)
+    } else {
+        true
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(): Boolean {
+    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        pm.isIgnoringBatteryOptimizations(packageName)
+    } else {
+        true
+    }
 }
 
 override fun onUserLeaveHint() {
