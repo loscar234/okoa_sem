@@ -78,24 +78,28 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
   }
 
   void _listenForBlockedApps() {
-    final platformService = ref.read(enforcementPlatformServiceProvider);
-    platformService.appBlockedStream.listen((blockedPackageName) {
-      AppLogger.instance.info(
-        '🛡️ NATIVE INTERCEPT: User attempted to open $blockedPackageName!',
-      );
+    try {
+      final platformService = ref.read(enforcementPlatformServiceProvider);
+      platformService.appBlockedStream.listen((blockedPackageName) {
+        AppLogger.instance.info(
+          '🛡️ NATIVE INTERCEPT: User attempted to open $blockedPackageName!',
+        );
 
-      // Navigate to the Restriction Wall UI
-      final activeTask = _currentActiveTask;
-      final taskTitle = activeTask?.title ?? '';
-      final uri = Uri(
-        path: '/restricted',
-        queryParameters: {
-          'package': blockedPackageName,
-          if (taskTitle.isNotEmpty) 'task': taskTitle,
-        },
-      );
-      ref.read(appRouterProvider).go(uri.toString(), extra: activeTask);
-    });
+        // Navigate to the Restriction Wall UI
+        final activeTask = _currentActiveTask;
+        final taskTitle = activeTask?.title ?? '';
+        final uri = Uri(
+          path: '/restricted',
+          queryParameters: {
+            'package': blockedPackageName,
+            if (taskTitle.isNotEmpty) 'task': taskTitle,
+          },
+        );
+        ref.read(appRouterProvider).go(uri.toString(), extra: activeTask);
+      });
+    } catch (_) {
+      // Native event streams may be unavailable in tests or non-Android builds.
+    }
   }
 
   Future<EnforcementPolicyResult> _evaluateAndSynchronize() async {
