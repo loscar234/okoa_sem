@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../../../core/config/env_config.dart';
 import '../../../core/logging/app_logger.dart';
@@ -186,7 +187,17 @@ class MpesaService {
     final timestamp = _formatTimestamp(now);
     final shortcode = _config.shortcode;
     final passkey = _config.passkey;
-    final callbackUrl = await _config.getCallbackUrl();
+    final callbackUrl = dotenv.env['MPESA_CALLBACK_URL']?.trim();
+    final callbackUri = callbackUrl == null ? null : Uri.tryParse(callbackUrl);
+    if (callbackUrl == null ||
+        callbackUrl.isEmpty ||
+        callbackUri == null ||
+        callbackUri.scheme != 'https' ||
+        callbackUri.host.isEmpty) {
+      throw StateError(
+        'MPESA_CALLBACK_URL is missing or is not a valid HTTPS URL in .env.',
+      );
+    }
     final payAmount = (amount ?? _config.paidOverrideAmount).toInt();
 
     final password = base64Encode(utf8.encode('$shortcode$passkey$timestamp'));

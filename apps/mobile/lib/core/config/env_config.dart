@@ -4,23 +4,19 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/database/preferences_repository.dart';
 import '../../core/logging/app_logger.dart';
-import '../../core/providers/repository_providers.dart';
 
-/// Configuration service that securely parses M-Pesa / Safaricom Daraja
-/// credentials from the `.env` asset or file without hardcoding secrets,
-/// and manages user-configurable ngrok callback URLs.
+/// Configuration service that parses M-Pesa / Safaricom Daraja credentials
+/// from the `.env` asset or local file without hardcoding secrets.
+///
+/// Callback URL access belongs to [MpesaService] so presentation code never
+/// receives or displays the endpoint.
 class EnvConfig {
-  static const String _prefNgrokKey = 'daraja_ngrok_callback_url';
-
-  final PreferencesRepository _preferencesRepository;
   final Map<String, String> _envVars = {};
   bool _initialized = false;
 
-  EnvConfig(this._preferencesRepository);
-
-  /// Initializes the environment configuration from `.env` asset or filesystem.
+  /// Initializes environment configuration from the bundled `.env` asset or
+  /// the local `.env` file used by development tooling.
   Future<void> initialize() async {
     if (_initialized) return;
     try {
@@ -35,20 +31,19 @@ class EnvConfig {
       }
 
       if (content.isNotEmpty) {
-        final lines = const LineSplitter().convert(content);
-        for (final line in lines) {
+        for (final line in const LineSplitter().convert(content)) {
           final trimmed = line.trim();
           if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
           final separatorIndex = trimmed.indexOf('=');
-          if (separatorIndex > 0) {
-            final key = trimmed.substring(0, separatorIndex).trim();
-            var val = trimmed.substring(separatorIndex + 1).trim();
-            if ((val.startsWith('"') && val.endsWith('"')) ||
-                (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.substring(1, val.length - 1);
-            }
-            _envVars[key] = val;
+          if (separatorIndex <= 0) continue;
+
+          final key = trimmed.substring(0, separatorIndex).trim();
+          var value = trimmed.substring(separatorIndex + 1).trim();
+          if ((value.startsWith('"') && value.endsWith('"')) ||
+              (value.startsWith("'") && value.endsWith("'"))) {
+            value = value.substring(1, value.length - 1);
           }
+          _envVars[key] = value;
         }
       }
       _initialized = true;
@@ -70,44 +65,11 @@ class EnvConfig {
 
   double get paidOverrideAmount =>
       double.tryParse(_envVars['PAID_OVERRIDE_AMOUNT_KES'] ?? '20') ?? 20.0;
-
-  /// Returns the current ngrok base URL, checking user preferences first.
-  Future<String?> getNgrokUrl() async {
-    final custom = await _preferencesRepository.getString(_prefNgrokKey);
-    if (custom != null && custom.trim().isNotEmpty) {
-      return custom.trim();
-    }
-    final envCallback = _envVars['DARAJA_CALLBACK_URL'];
-    if (envCallback != null && envCallback.isNotEmpty) {
-      try {
-        final uri = Uri.parse(envCallback);
-        return '${uri.scheme}://${uri.host}';
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  /// Persists a new ngrok URL configured by the user.
-  Future<void> setNgrokUrl(String url) async {
-    final clean = url.trim().replaceAll(RegExp(r'/+$'), '');
-    await _preferencesRepository.setString(_prefNgrokKey, clean);
-  }
-
-  /// Returns the full M-Pesa STK callback URL.
-  Future<String> getCallbackUrl() async {
-    final ngrok = await getNgrokUrl();
-    if (ngrok != null && ngrok.isNotEmpty) {
-      return '$ngrok/payments/daraja/callback';
-    }
-    return _envVars['DARAJA_CALLBACK_URL'] ??
-        'https://october-claim-factsheet.ngrok-free.dev/payments/daraja/callback';
-  }
 }
 
 /// Provider exposing the asynchronous [EnvConfig] service.
 final envConfigProvider = FutureProvider<EnvConfig>((ref) async {
-  final prefsRepo = ref.watch(preferencesRepositoryProvider);
-  final config = EnvConfig(prefsRepo);
+  final config = EnvConfig();
   await config.initialize();
   return config;
 });

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,6 +41,12 @@ import 'shared/widgets/status_indicator.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await dotenv.load(fileName: 'assets/.env');
+  } catch (e, st) {
+    AppLogger.instance.error('Failed to load dotenv configuration: $e', e, st);
+  }
 
   // Intercept framework-level widget and layout exceptions
   FlutterError.onError = (FlutterErrorDetails details) {

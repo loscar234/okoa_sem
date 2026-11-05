@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/config/env_config.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../../shared/layout/responsive_layout.dart';
@@ -21,7 +20,6 @@ import '../../domain/entities/enforcement_health.dart';
 import '../controllers/enforcement_controller.dart';
 import '../controllers/enforcement_health_controller.dart';
 import '../controllers/override_ui_controller.dart';
-import '../widgets/override_control_widget.dart';
 
 /// Fullscreen theme-responsive Restriction Wall displayed when a scheduled task begins
 /// or when a restricted application is intercepted during an active schedule window.
@@ -353,71 +351,10 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     await _showMpesaPaymentDialog(task, mpesaService);
   }
 
-  Future<void> _showConfigureNgrokDialog(EnvConfig envConfig) async {
-    final currentNgrok = await envConfig.getNgrokUrl();
-    final controller = TextEditingController(text: currentNgrok ?? '');
-
-    if (!mounted) return;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) {
-        final theme = Theme.of(dialogCtx);
-        return AlertDialog(
-          backgroundColor: theme.colorScheme.surface,
-          title: const Text('Configure Ngrok Callback URL'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter the public HTTPS URL from ngrok forwarding to your local backend so M-Pesa can deliver payment callbacks:',
-                style: TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'Ngrok Public URL',
-                  hintText: 'https://xxxx.ngrok-free.dev',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(true),
-              child: const Text('Save URL'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (saved == true && mounted) {
-      await envConfig.setNgrokUrl(controller.text.trim());
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Ngrok callback URL updated successfully.'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _showMpesaPaymentDialog(
     TaskEntity? task,
     MpesaService mpesaService,
   ) async {
-    final envConfig = await ref.read(envConfigProvider.future);
-    final ngrokUrl = await envConfig.getNgrokUrl();
     final remainingOverrides = 3 - (task?.overrideCount ?? 0);
 
     if (!mounted) return;
@@ -426,7 +363,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       builder: (dialogCtx) {
         final theme = Theme.of(dialogCtx);
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (context, _) {
             return AlertDialog(
               key: const Key('mpesa_payment_dialog'),
               backgroundColor: theme.colorScheme.surface,
@@ -490,11 +427,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    const Text(
-                      'An M-Pesa Express (STK Push) prompt will be sent to your phone. Enter your PIN to unlock override options directly on this screen.',
-                      style: TextStyle(fontSize: 13, height: 1.4),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
                     TextField(
                       key: const Key('mpesa_phone_field'),
                       controller: _phoneController,
@@ -504,40 +436,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                         hintText: 'e.g. 254712345678 or 0712345678',
                         prefixIcon: Icon(Icons.phone_android_rounded),
                         border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    InkWell(
-                      onTap: () async {
-                        await _showConfigureNgrokDialog(envConfig);
-                        setDialogState(() {});
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.link_rounded,
-                              size: 14,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                ngrokUrl != null && ngrokUrl.isNotEmpty
-                                    ? 'Callback: $ngrokUrl'
-                                    : 'Tap to configure Ngrok Callback URL',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: theme.colorScheme.primary,
-                                  decoration: TextDecoration.underline,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ],
@@ -765,7 +663,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     BuildContext context,
     ThemeData theme,
     TaskEntity? task,
-    bool canRequestOverride,
   ) {
     if (task != null && task.isMaxOverridesReached) {
       return Column(
@@ -923,8 +820,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       key: const Key('request_override_button'),
       label: 'Override Session',
       icon: const Icon(Icons.timelapse_outlined, size: 18),
-      isDisabled: !canRequestOverride,
-      onPressed: canRequestOverride ? _handleOverrideButtonPressed : null,
+      onPressed: _handleOverrideButtonPressed,
     );
   }
 
@@ -965,7 +861,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     // 6. Override Button State
     final hasActiveOverride = overrideState?.hasActiveOverride ?? false;
     final activeOverride = overrideState?.activeOverride;
-    final canRequestOverride = overrideState?.canRequestOverride ?? true;
 
     return PopScope(
       canPop: false,
@@ -1394,20 +1289,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                         ),
                       ),
                     ] else ...[
-                      _buildOverrideSection(
-                        context,
-                        theme,
-                        task,
-                        canRequestOverride,
-                      ),
+                      _buildOverrideSection(context, theme, task),
                     ],
                     const SizedBox(height: AppSpacing.md),
-                    OverrideControlWidget(
-                      emergencyButtonKey: const Key(
-                        'restriction_emergency_access_button',
-                      ),
-                      onEmergencyGranted: () => context.go('/home'),
-                    ),
                   ],
                 ),
               ),
