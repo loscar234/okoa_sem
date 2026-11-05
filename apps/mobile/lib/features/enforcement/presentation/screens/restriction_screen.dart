@@ -12,6 +12,7 @@ import '../../data/enforcement_audit_service.dart';
 import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
 import '../../domain/entities/user_enforcement_status.dart';
+import '../../../tasks/domain/entities/task_entity.dart';
 import '../controllers/enforcement_controller.dart';
 import '../controllers/enforcement_health_controller.dart';
 import '../widgets/override_control_widget.dart';
@@ -22,12 +23,14 @@ class RestrictionScreen extends ConsumerStatefulWidget {
   final String blockedPackage;
   final String? activeTaskTitle;
   final DateTime? scheduledEndTime;
+  final TaskEntity? activeTask;
 
   const RestrictionScreen({
     super.key,
     required this.blockedPackage,
     this.activeTaskTitle,
     this.scheduledEndTime,
+    this.activeTask,
   });
 
   @override
@@ -49,7 +52,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       final health =
           ref.read(enforcementHealthControllerProvider).value ??
           EnforcementHealth.statusUnconfirmed;
-      final activeTask = controller.currentActiveTask;
+      final activeTask = widget.activeTask ?? controller.currentActiveTask;
       final activeOccurrence = controller.currentActiveOccurrence;
 
       ref
@@ -76,7 +79,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     final controller = ref.watch(enforcementControllerProvider.notifier);
     final userStatus = ref.watch(userEnforcementStatusProvider);
 
-    final activeTask = controller.currentActiveTask;
+    final activeTask = widget.activeTask ?? controller.currentActiveTask;
     final activeOccurrence = controller.currentActiveOccurrence;
 
     final taskContext =
