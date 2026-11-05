@@ -6,8 +6,8 @@ import 'package:mobile/core/database/app_database.dart';
 import '../../fixtures/task_fixtures.dart';
 
 void main() {
-  group('Database Schema Migration Tests (v1 -> v10, v2 -> v10, v3 -> v10, v4 -> v10, v5 -> v10, v6 -> v10, v7 -> v10, v8 -> v10)', () {
-    test('Database upgrades from v1 to v10 adding all intermediate columns and tables without data loss', () async {
+  group('Database Schema Migration Tests (v1 -> v11, v2 -> v11, v3 -> v11, v4 -> v11, v5 -> v11, v6 -> v11, v7 -> v11, v8 -> v11)', () {
+    test('Database upgrades from v1 to v11 adding all intermediate columns and tables without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -46,7 +46,7 @@ void main() {
         ),
       );
 
-      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 10).
+      // When AppDatabase opens, it detects user_version == 1 and triggers onUpgrade(m, 1, 11).
 
       // Step 1: Verify pre-existing data was preserved
       final tasks = await db.select(db.localTasks).get();
@@ -142,11 +142,11 @@ void main() {
       expect(completions.length, equals(1));
       expect(completions.first.status, equals('completed'));
 
-      // Step 4: Verify PRAGMA user_version is now updated to 10
+      // Step 4: Verify PRAGMA user_version is now updated to 11
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
@@ -228,11 +228,11 @@ void main() {
       expect(templates.length, equals(1));
       expect(templates.first.startTime, equals('09:00'));
 
-      // Verify PRAGMA user_version is 9
+      // Verify PRAGMA user_version is 11
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
@@ -277,7 +277,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
@@ -324,7 +324,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
@@ -394,7 +394,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
@@ -470,7 +470,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
@@ -531,12 +531,12 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
 
-    test('Database upgrades from v8 to v10 adding daily schedule table and task column without data loss', () async {
+    test('Database upgrades from v8 to v11 adding daily schedule table and task column without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -577,7 +577,7 @@ void main() {
             rawDb.execute('PRAGMA user_version = 8;');
             rawDb.execute(
               'INSERT INTO local_tasks (id, title, description, task_type, restricted_apps, permitted_apps, movement_config, start_time, duration_minutes, target_steps, enforce_with_time, is_archived, synced, created_at, updated_at) '
-              "VALUES ('v8-task-1', 'Existing V8 Task', 'Upgrading to v10', 'time', '[]', '[]', NULL, '08:00', 30, NULL, 1, 0, 1, $epochSeconds, $epochSeconds);",
+              "VALUES ('v8-task-1', 'Existing V8 Task', 'Upgrading to v11', 'time', '[]', '[]', NULL, '08:00', 30, NULL, 1, 0, 1, $epochSeconds, $epochSeconds);",
             );
           },
         ),
@@ -614,7 +614,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(10));
+      expect(userVersionRow.read<int>('user_version'), equals(11));
 
       await db.close();
     });
