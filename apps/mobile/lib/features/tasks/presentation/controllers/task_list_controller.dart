@@ -168,14 +168,16 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     });
 
     // Immediately synchronize enforcement engine with the new task state
-    try {
-      unawaited(
-        ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
-      );
-    } catch (_) {}
+    if (ref.mounted) {
+      try {
+        unawaited(
+          ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
+        );
+      } catch (_) {}
 
-    // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
-    unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
+      // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
+      unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
+    }
   }
 
   /// Validates and updates an existing task in [TaskRepository], then refreshes state.

@@ -333,31 +333,6 @@ class TaskListScreen extends ConsumerWidget {
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isLocked = task.isLockedForEditing;
-
-    void handleLockedTap() {
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.lock, color: colorScheme.error),
-              const SizedBox(width: 8),
-              const Text('Task Locked'),
-            ],
-          ),
-          content: const Text(
-            'To maintain your schedule accountability, tasks cannot be edited or deleted within 30 minutes of their start time.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Understood'),
-            ),
-          ],
-        ),
-      );
-    }
 
     return Container(
       decoration: BoxDecoration(
@@ -371,9 +346,7 @@ class TaskListScreen extends ConsumerWidget {
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.xs,
         ),
-        onTap: isLocked
-            ? handleLockedTap
-            : () => context.push('/tasks/edit/${task.id}'),
+        onTap: () => context.push('/tasks/edit/${task.id}'),
         leading: Container(
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
@@ -440,46 +413,29 @@ class TaskListScreen extends ConsumerWidget {
             ),
           ],
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: Icon(
-                isLocked ? Icons.lock_outline : Icons.edit_outlined,
-                color: isLocked ? colorScheme.outline : colorScheme.primary,
-                size: 20,
-              ),
-              tooltip: isLocked ? 'Locked (Starts Soon)' : 'Edit Task',
-              onPressed: isLocked
-                  ? handleLockedTap
-                  : () => context.push('/tasks/edit/${task.id}'),
-            ),
-            IconButton(
-              icon: Icon(
-                isLocked ? Icons.lock_outline : Icons.delete_outline,
-                color: isLocked ? colorScheme.outline : colorScheme.error,
-                size: 20,
-              ),
-              tooltip: isLocked ? 'Locked (Starts Soon)' : 'Delete Task',
-              onPressed: isLocked
-                  ? handleLockedTap
-                  : () async {
-                      final confirmed = await showConfirmationDialog(
-                        context: context,
-                        title: 'Delete Task',
-                        content:
-                            'Are you sure you want to delete "${task.title}"? This cannot be undone.',
-                        confirmLabel: 'Delete',
-                        isDestructive: true,
-                      );
-                      if (confirmed == true) {
-                        await ref
-                            .read(taskListControllerProvider.notifier)
-                            .deleteTask(task.id);
-                      }
-                    },
-            ),
-          ],
+        trailing: IconButton(
+          key: Key('archive_task_${task.id}'),
+          icon: Icon(
+            Icons.archive_outlined,
+            color: colorScheme.onSurfaceVariant,
+            size: 20,
+          ),
+          tooltip: 'Archive Task',
+          onPressed: () async {
+            final confirmed = await showConfirmationDialog(
+              context: context,
+              title: 'Archive Task',
+              content: 'Are you sure you want to archive "${task.title}"?',
+              confirmLabel: 'Archive',
+              isDestructive: true,
+            );
+
+            if (confirmed == true) {
+              await ref
+                  .read(taskListControllerProvider.notifier)
+                  .archiveTask(task.id);
+            }
+          },
         ),
       ),
     );
