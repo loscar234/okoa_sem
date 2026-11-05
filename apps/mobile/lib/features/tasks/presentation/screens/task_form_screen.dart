@@ -21,8 +21,9 @@ import '../controllers/task_list_controller.dart';
 /// Screen for creating a new task or editing an existing task.
 class TaskFormScreen extends ConsumerStatefulWidget {
   final String? taskId;
+  final String? templateId;
 
-  const TaskFormScreen({super.key, this.taskId});
+  const TaskFormScreen({super.key, this.taskId, this.templateId});
 
   @override
   ConsumerState<TaskFormScreen> createState() => _TaskFormScreenState();
@@ -219,6 +220,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               title,
               description,
               _selectedType,
+              templateId: widget.templateId,
               restrictedApps: _selectedType == TaskType.application
                   ? _restrictedApps.toList()
                   : const [],

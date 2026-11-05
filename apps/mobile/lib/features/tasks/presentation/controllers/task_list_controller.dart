@@ -10,7 +10,6 @@ import '../../../enforcement/presentation/controllers/enforcement_controller.dar
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
-import '../../../schedules/domain/entities/schedule_template_entity.dart';
 import '../../data/services/task_notification_service.dart';
 import '../../domain/entities/task_entity.dart';
 
@@ -34,7 +33,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   }
 
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
-  /// Automatically places the task under today's auto-generated daily schedule folder.
+  /// Automatically places the task under the daily schedule folder for [date] (defaulting to today).
   /// Re-evaluates the 7:00 AM Lockdown rule upon success.
   /// Throws [ValidationFailure] if the title is empty.
   Future<void> addTask(
@@ -42,6 +41,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     String description,
     TaskType type, {
     String? templateId,
+    DateTime? date,
     List<String> restrictedApps = const [],
     List<String> permittedApps = const [],
     MovementTaskConfiguration? movementConfig,
@@ -59,25 +59,40 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
 
     final taskId = const Uuid().v4();
     final localNow = DateTime.now();
+    final taskDate = date ?? localNow;
 
-    // If templateId is not provided, ensure/get today's daily ScheduleTemplate folder
+    // 1. Resolve or auto-create the daily Schedule folder for taskDate
     String? effectiveTemplateId;
+    String? effectiveDateKey;
     if (templateId != null && templateId.isNotEmpty) {
       effectiveTemplateId = templateId;
+      try {
+        final existingTemplate = await scheduleRepository.getTemplateById(
+          templateId,
+        );
+        effectiveDateKey = existingTemplate.dateKey;
+      } catch (_) {}
     } else {
       try {
         final dailyTemplate = await scheduleRepository
-            .getOrCreateDailyScheduleTemplate(localNow);
+            .getOrCreateDailyScheduleTemplate(taskDate);
         effectiveTemplateId = dailyTemplate.id;
+        effectiveDateKey = dailyTemplate.dateKey;
       } catch (_) {
         effectiveTemplateId = null;
       }
     }
 
+    final y = taskDate.year.toString().padLeft(4, '0');
+    final m = taskDate.month.toString().padLeft(2, '0');
+    final d = taskDate.day.toString().padLeft(2, '0');
+    effectiveDateKey ??= '$y-$m-$d';
+
     final now = DateTime.now().toUtc();
     final newTask = TaskEntity(
       id: taskId,
       templateId: effectiveTemplateId,
+      dateKey: effectiveDateKey,
       title: title.trim(),
       description: description.trim(),
       taskType: type,
@@ -98,92 +113,47 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       // 1. Insert task first so its primary key exists for foreign key constraints
       await repository.createTask(newTask);
 
-      // 2. Automatically create schedule occurrence for today if time is specified
-      if (startTime != null && durationMinutes != null && durationMinutes > 0) {
+      // 2. Automatically create schedule occurrence for taskDate if time is specified
+      if (startTime != null &&
+          durationMinutes != null &&
+          durationMinutes > 0 &&
+          effectiveTemplateId != null) {
         final startParts = startTime.split(':');
         if (startParts.length == 2) {
           final startHour = int.tryParse(startParts[0]) ?? 0;
           final startMinute = int.tryParse(startParts[1]) ?? 0;
           final actualStartTime = DateTime(
-            localNow.year,
-            localNow.month,
-            localNow.day,
+            taskDate.year,
+            taskDate.month,
+            taskDate.day,
             startHour,
             startMinute,
           ).toUtc();
           final actualEndTime = actualStartTime.add(
             Duration(minutes: durationMinutes),
           );
-          final endMinutesTotal =
-              startHour * 60 + startMinute + durationMinutes;
-          final endHour = (endMinutesTotal ~/ 60) % 24;
-          final endMin = endMinutesTotal % 60;
-          final endFormatted =
-              '${endHour.toString().padLeft(2, '0')}:${endMin.toString().padLeft(2, '0')}';
           final occurrenceDate = DateTime.utc(
-            localNow.year,
-            localNow.month,
-            localNow.day,
+            taskDate.year,
+            taskDate.month,
+            taskDate.day,
           );
 
-          if (effectiveTemplateId != null) {
-            // Task strictly belongs under today's daily Schedule folder
-            final occurrence = ScheduleOccurrenceEntity(
-              id: const Uuid().v4(),
-              templateId: effectiveTemplateId,
-              scheduledDate: occurrenceDate,
-              actualStartTime: actualStartTime,
-              actualEndTime: actualEndTime,
-              status: 'pending',
+          final occurrence = ScheduleOccurrenceEntity(
+            id: const Uuid().v4(),
+            templateId: effectiveTemplateId,
+            scheduledDate: occurrenceDate,
+            actualStartTime: actualStartTime,
+            actualEndTime: actualEndTime,
+            status: 'pending',
+          );
+          try {
+            await scheduleRepository.batchInsertOccurrences([occurrence]);
+          } catch (e, st) {
+            AppLogger.instance.error(
+              'Failed to insert occurrence for task: $e',
+              e,
+              st,
             );
-            try {
-              await scheduleRepository.batchInsertOccurrences([occurrence]);
-            } catch (e, st) {
-              AppLogger.instance.error(
-                'Failed to insert occurrence for task: $e',
-                e,
-                st,
-              );
-            }
-          } else {
-            // Fallback: create standalone template
-            final taskTemplateId = const Uuid().v4();
-            final template = ScheduleTemplateEntity(
-              id: taskTemplateId,
-              taskId: taskId,
-              name: '${title.trim()} Schedule',
-              startTime: startTime,
-              endTime: endFormatted,
-              recurrenceRules: const [],
-              timezonePolicy: localNow.timeZoneName.isNotEmpty
-                  ? localNow.timeZoneName
-                  : 'UTC',
-            );
-
-            final occurrence = ScheduleOccurrenceEntity(
-              id: const Uuid().v4(),
-              templateId: taskTemplateId,
-              scheduledDate: occurrenceDate,
-              actualStartTime: actualStartTime,
-              actualEndTime: actualEndTime,
-              status: 'pending',
-            );
-
-            try {
-              await scheduleRepository.createOneTimeSchedule(
-                template,
-                occurrence,
-              );
-              await repository.updateTask(
-                newTask.copyWith(templateId: taskTemplateId),
-              );
-            } catch (e, st) {
-              AppLogger.instance.error(
-                'Failed to create schedule for task: $e',
-                e,
-                st,
-              );
-            }
           }
         }
       }
@@ -250,19 +220,32 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = await AsyncValue.guard(() async {
       await repository.updateTask(taskToSave);
 
-      // Reconcile schedule occurrence for today if time is specified
+      // Reconcile schedule occurrence for target date if time is specified
       if (taskToSave.startTime != null &&
           taskToSave.durationMinutes != null &&
           taskToSave.durationMinutes! > 0) {
         final localNow = DateTime.now();
+        DateTime targetDate = localNow;
+        if (taskToSave.dateKey != null && taskToSave.dateKey!.isNotEmpty) {
+          final parts = taskToSave.dateKey!.split('-');
+          if (parts.length == 3) {
+            final y = int.tryParse(parts[0]);
+            final m = int.tryParse(parts[1]);
+            final d = int.tryParse(parts[2]);
+            if (y != null && m != null && d != null) {
+              targetDate = DateTime(y, m, d);
+            }
+          }
+        }
+
         final startParts = taskToSave.startTime!.split(':');
         if (startParts.length == 2) {
           final startHour = int.tryParse(startParts[0]) ?? 0;
           final startMinute = int.tryParse(startParts[1]) ?? 0;
           final actualStartTime = DateTime(
-            localNow.year,
-            localNow.month,
-            localNow.day,
+            targetDate.year,
+            targetDate.month,
+            targetDate.day,
             startHour,
             startMinute,
           ).toUtc();
@@ -270,9 +253,9 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
             Duration(minutes: taskToSave.durationMinutes!),
           );
           final occurrenceDate = DateTime.utc(
-            localNow.year,
-            localNow.month,
-            localNow.day,
+            targetDate.year,
+            targetDate.month,
+            targetDate.day,
           );
 
           try {

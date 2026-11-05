@@ -144,7 +144,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Sub-routes & Workflow Screens
       GoRoute(
         path: '/tasks/new',
-        builder: (context, state) => const TaskFormScreen(),
+        builder: (context, state) =>
+            TaskFormScreen(templateId: state.uri.queryParameters['templateId']),
       ),
       GoRoute(
         path: '/tasks/edit/:id',

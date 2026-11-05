@@ -125,15 +125,17 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   @override
   Future<int> getAllTimeScheduleCount() async {
     try {
-      final allTemplates = await database
-          .select(database.localScheduleTemplates)
-          .get();
       final allDaily = await database
           .select(database.localDailySchedules)
           .get();
-      return allTemplates.length > allDaily.length
-          ? allTemplates.length
-          : allDaily.length;
+      if (allDaily.isNotEmpty) {
+        return allDaily.length;
+      }
+      final allTemplates = await database
+          .select(database.localScheduleTemplates)
+          .get();
+      final withDateKey = allTemplates.where((t) => t.dateKey != null).length;
+      return withDateKey > 0 ? withDateKey : allTemplates.length;
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to retrieve all-time schedule count', e);
@@ -150,40 +152,60 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       final d = date.day.toString().padLeft(2, '0');
       final dateKey = '$y-$m-$d';
 
-      final existing = await (database.select(
+      // 1. Check if a daily schedule template already exists for this dateKey
+      final existingTemplates = await (database.select(
         database.localScheduleTemplates,
-      )..where((tbl) => tbl.dateKey.equals(dateKey))).getSingleOrNull();
+      )..where((tbl) => tbl.dateKey.equals(dateKey))).get();
 
-      if (existing != null) {
-        return existing.toDomain();
+      if (existingTemplates.isNotEmpty) {
+        // Return existing daily template (prioritize empty taskId or systematic title)
+        final preferred = existingTemplates.firstWhere(
+          (t) => t.taskId == null || t.taskId!.isEmpty,
+          orElse: () => existingTemplates.first,
+        );
+        return preferred.toDomain();
       }
 
-      final count = await getAllTimeScheduleCount();
-      final scheduleNum = count + 1;
-      final title = _formatScheduleTitle(scheduleNum, date);
+      // 2. Also check if localDailySchedules has an entry for this dateKey
+      final existingDaily = await (database.select(
+        database.localDailySchedules,
+      )..where((tbl) => tbl.dateKey.equals(dateKey))).getSingleOrNull();
 
-      final templateId = const Uuid().v4();
+      final count = await getAllTimeScheduleCount();
+      final scheduleNum = existingDaily != null
+          ? existingDaily.scheduleNum
+          : (count + 1);
+      final title = existingDaily != null
+          ? existingDaily.title
+          : _formatScheduleTitle(scheduleNum, date);
+
+      final templateId = existingDaily != null
+          ? existingDaily.id
+          : const Uuid().v4();
       final nowUtc = DateTime.now().toUtc();
 
-      try {
-        await database
-            .into(database.localDailySchedules)
-            .insert(
-              LocalDailySchedulesCompanion.insert(
-                id: templateId,
-                scheduleNum: scheduleNum,
-                title: title,
-                dateKey: dateKey,
-                createdAt: nowUtc,
-                updatedAt: nowUtc,
-              ),
-            );
-      } catch (_) {}
+      if (existingDaily == null) {
+        try {
+          await database
+              .into(database.localDailySchedules)
+              .insert(
+                LocalDailySchedulesCompanion.insert(
+                  id: templateId,
+                  scheduleNum: scheduleNum,
+                  title: title,
+                  dateKey: dateKey,
+                  createdAt: nowUtc,
+                  updatedAt: nowUtc,
+                ),
+              );
+        } catch (_) {}
+      }
 
       final newTemplate = ScheduleTemplateEntity(
         id: templateId,
         name: title,
         dateKey: dateKey,
+        taskId: '',
         startTime: '07:00',
         endTime: '22:00',
         recurrenceRules: const [],

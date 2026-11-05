@@ -218,6 +218,82 @@ class TaskListScreen extends ConsumerWidget {
     );
   }
 
+  Widget _buildFolderStatusBadge(
+    ScheduleFolderEntity folder,
+    ColorScheme colorScheme,
+  ) {
+    if (folder.isRunning) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.success,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.play_arrow, size: 10, color: Colors.white),
+            SizedBox(width: 2),
+            Text(
+              'RUNNING',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (folder.isCompleted) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check, size: 10, color: AppColors.textMuted),
+            SizedBox(width: 2),
+            Text(
+              'COMPLETED',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.schedule, size: 10, color: colorScheme.primary),
+            const SizedBox(width: 2),
+            Text(
+              'UPCOMING',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Widget _buildFolderCard({
     required BuildContext context,
     required WidgetRef ref,
@@ -226,7 +302,7 @@ class TaskListScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isToday = folder.isToday;
-    final hasActiveTask = folder.hasActiveTask;
+    final isRunning = folder.isRunning;
 
     return Card(
       color: isToday
@@ -236,12 +312,12 @@ class TaskListScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: hasActiveTask
+          color: isRunning
               ? AppColors.success
               : (isToday
                     ? colorScheme.primary.withValues(alpha: 0.6)
                     : colorScheme.outlineVariant),
-          width: (hasActiveTask || isToday) ? 1.5 : 1,
+          width: (isRunning || isToday) ? 1.5 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -253,7 +329,7 @@ class TaskListScreen extends ConsumerWidget {
           leading: Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
-              color: hasActiveTask
+              color: isRunning
                   ? AppColors.success.withValues(alpha: 0.15)
                   : (isToday
                         ? colorScheme.primaryContainer
@@ -261,11 +337,9 @@ class TaskListScreen extends ConsumerWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              hasActiveTask
-                  ? Icons.folder_open_outlined
-                  : Icons.folder_outlined,
+              isRunning ? Icons.folder_open_outlined : Icons.folder_outlined,
               size: 24,
-              color: hasActiveTask
+              color: isRunning
                   ? AppColors.success
                   : (isToday
                         ? colorScheme.onPrimaryContainer
@@ -284,28 +358,9 @@ class TaskListScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (hasActiveTask) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.success,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Text(
-                    'ENFORCING',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+              _buildFolderStatusBadge(folder, colorScheme),
+              if (isToday) ...[
                 const SizedBox(width: AppSpacing.xs),
-              ],
-              if (isToday)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -324,6 +379,7 @@ class TaskListScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           subtitle: Text(
@@ -346,6 +402,28 @@ class TaskListScreen extends ConsumerWidget {
             else
               for (final task in folder.tasks)
                 _buildTaskFileItem(context: context, ref: ref, task: task),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
+              ),
+              child: OutlinedButton.icon(
+                key: Key('add_task_to_folder_${folder.id}'),
+                onPressed: () =>
+                    context.push('/tasks/new?templateId=${folder.id}'),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add Task to this Schedule'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colorScheme.primary,
+                  side: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

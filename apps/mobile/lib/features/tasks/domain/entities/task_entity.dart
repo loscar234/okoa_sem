@@ -33,6 +33,7 @@ enum TaskLifecycleState {
 class TaskEntity {
   final String id;
   final String? templateId;
+  final String? dateKey;
   final String title;
   final String description;
   final TaskType taskType;
@@ -50,6 +51,7 @@ class TaskEntity {
   const TaskEntity({
     required this.id,
     this.templateId,
+    this.dateKey,
     required this.title,
     required this.description,
     required this.taskType,
@@ -69,6 +71,7 @@ class TaskEntity {
     return {
       'id': id,
       'templateId': templateId,
+      'dateKey': dateKey,
       'title': title,
       'description': description,
       'taskType': taskType.name,
@@ -89,6 +92,7 @@ class TaskEntity {
     return TaskEntity(
       id: map['id'] as String,
       templateId: map['templateId'] as String?,
+      dateKey: map['dateKey'] as String?,
       title: map['title'] as String,
       description: map['description'] as String? ?? '',
       taskType: TaskType.fromString(map['taskType'] as String),
@@ -117,30 +121,17 @@ class TaskEntity {
     );
   }
 
-  /// Checks if the task is within 30 minutes of starting, or already past its start time.
+  /// Checks if the task is upcoming and begins within the next 30 minutes.
   bool get isLockedForEditing {
-    if (startTime == null || startTime!.isEmpty) return false;
-    try {
-      final now = DateTime.now();
-      final parts = startTime!.split(':');
-      if (parts.length != 2) return false;
-      final startHour = int.parse(parts[0]);
-      final startMinute = int.parse(parts[1]);
-      final scheduledTime = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        startHour,
-        startMinute,
-      );
-      final difference = scheduledTime.difference(now);
-      return difference.inMinutes <= 30;
-    } catch (e) {
-      return false;
-    }
+    if (isArchived) return false;
+    final start = scheduledStartDateTime;
+    if (start == null) return false;
+    final now = DateTime.now();
+    final difference = start.difference(now);
+    return !difference.isNegative && difference.inMinutes <= 30;
   }
 
-  /// Computes the exact start DateTime for today based on [startTime].
+  /// Computes the exact start DateTime based on [startTime] and [dateKey] (or today).
   DateTime? get scheduledStartDateTime {
     if (startTime == null || startTime!.trim().isEmpty) return null;
     try {
@@ -148,6 +139,17 @@ class TaskEntity {
       if (parts.length != 2) return null;
       final startHour = int.parse(parts[0]);
       final startMinute = int.parse(parts[1]);
+
+      if (dateKey != null && dateKey!.trim().isNotEmpty) {
+        final dateParts = dateKey!.trim().split('-');
+        if (dateParts.length == 3) {
+          final year = int.parse(dateParts[0]);
+          final month = int.parse(dateParts[1]);
+          final day = int.parse(dateParts[2]);
+          return DateTime(year, month, day, startHour, startMinute);
+        }
+      }
+
       final now = DateTime.now();
       return DateTime(now.year, now.month, now.day, startHour, startMinute);
     } catch (_) {
@@ -159,29 +161,30 @@ class TaskEntity {
   DateTime? get scheduledEndDateTime {
     final start = scheduledStartDateTime;
     if (start == null) return null;
-    final duration = durationMinutes ?? 0;
+    final duration = (durationMinutes != null && durationMinutes! > 0)
+        ? durationMinutes!
+        : 30;
     return start.add(Duration(minutes: duration));
   }
 
   /// Evaluates the task lifecycle state against the current clock:
-  /// - [TaskLifecycleState.upcoming]: before startTime.
-  /// - [TaskLifecycleState.running]: between startTime and endTime.
-  /// - [TaskLifecycleState.completed]: after endTime or archived.
+  /// - [TaskLifecycleState.upcoming]: currentTime is before startTime.
+  /// - [TaskLifecycleState.running]: currentTime is between startTime and endTime.
+  /// - [TaskLifecycleState.completed]: currentTime is after endTime or archived.
   TaskLifecycleState get lifecycleState {
     if (isArchived) return TaskLifecycleState.completed;
 
     final start = scheduledStartDateTime;
     final end = scheduledEndDateTime;
-    if (start == null) return TaskLifecycleState.upcoming;
+    if (start == null || end == null) return TaskLifecycleState.upcoming;
 
     final now = DateTime.now();
     if (now.isBefore(start)) {
       return TaskLifecycleState.upcoming;
-    } else if (end != null &&
-        (now.isBefore(end) || now.isAtSameMomentAs(end))) {
-      return TaskLifecycleState.running;
-    } else {
+    } else if (now.isAfter(end)) {
       return TaskLifecycleState.completed;
+    } else {
+      return TaskLifecycleState.running;
     }
   }
 
@@ -213,6 +216,7 @@ class TaskEntity {
   TaskEntity copyWith({
     String? id,
     String? templateId,
+    String? dateKey,
     String? title,
     String? description,
     TaskType? taskType,
@@ -230,6 +234,7 @@ class TaskEntity {
     return TaskEntity(
       id: id ?? this.id,
       templateId: templateId ?? this.templateId,
+      dateKey: dateKey ?? this.dateKey,
       title: title ?? this.title,
       description: description ?? this.description,
       taskType: taskType ?? this.taskType,
@@ -253,6 +258,7 @@ class TaskEntity {
           runtimeType == other.runtimeType &&
           id == other.id &&
           templateId == other.templateId &&
+          dateKey == other.dateKey &&
           title == other.title &&
           description == other.description &&
           taskType == other.taskType &&
@@ -271,6 +277,7 @@ class TaskEntity {
   int get hashCode =>
       id.hashCode ^
       templateId.hashCode ^
+      (dateKey?.hashCode ?? 0) ^
       title.hashCode ^
       description.hashCode ^
       taskType.hashCode ^

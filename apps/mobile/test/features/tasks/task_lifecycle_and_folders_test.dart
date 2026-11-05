@@ -312,4 +312,203 @@ void main() {
       expect(unassigned.first.id, equals('unassigned-1'));
     });
   });
+
+  group('4. Dynamic Timestamp-based State Resolution for Tasks and Schedules', () {
+    test('Task scheduled for a future dateKey is UPCOMING, not defaulted to COMPLETED', () {
+      final now = DateTime.now();
+      final tomorrow = now.add(const Duration(days: 1));
+      final tomorrowKey =
+          '${tomorrow.year.toString().padLeft(4, '0')}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
+
+      final futureTask = TaskEntity(
+        id: 'future-task-1',
+        title: 'Tomorrow Morning Study',
+        description: 'Math calculus',
+        taskType: TaskType.time,
+        dateKey: tomorrowKey,
+        startTime: '08:00',
+        durationMinutes: 60,
+        createdAt: now.toUtc(),
+        updatedAt: now.toUtc(),
+      );
+
+      expect(futureTask.lifecycleState, equals(TaskLifecycleState.upcoming));
+      expect(futureTask.isUpcoming, isTrue);
+      expect(futureTask.isRunning, isFalse);
+      expect(futureTask.isCompleted, isFalse);
+    });
+
+    test(
+      'Untimed task is UPCOMING by default and never defaults to COMPLETED',
+      () {
+        final now = DateTime.now();
+        final untimedTask = TaskEntity(
+          id: 'untimed-task',
+          title: 'Read Article',
+          description: 'Untimed task',
+          taskType: TaskType.time,
+          createdAt: now.toUtc(),
+          updatedAt: now.toUtc(),
+        );
+
+        expect(untimedTask.lifecycleState, equals(TaskLifecycleState.upcoming));
+        expect(untimedTask.isUpcoming, isTrue);
+        expect(untimedTask.isCompleted, isFalse);
+      },
+    );
+
+    test('ScheduleFolderEntity dynamic state resolution evaluates UPCOMING, RUNNING, COMPLETED accurately', () {
+      final now = DateTime.now();
+      final tomorrow = now.add(const Duration(days: 1));
+      final tomorrowKey =
+          '${tomorrow.year.toString().padLeft(4, '0')}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
+      final yesterday = now.subtract(const Duration(days: 1));
+      final yesterdayKey =
+          '${yesterday.year.toString().padLeft(4, '0')}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+
+      // 1. Tomorrow's folder
+      final tomorrowTemplate = ScheduleTemplateEntity(
+        id: 'tmpl-tomorrow',
+        name: 'Schedule #2 - Tomorrow',
+        dateKey: tomorrowKey,
+        startTime: '08:00',
+        endTime: '12:00',
+        recurrenceRules: const [],
+        timezonePolicy: 'UTC',
+      );
+      final tomorrowFolder = ScheduleFolderEntity(
+        template: tomorrowTemplate,
+        tasks: const [],
+        isToday: false,
+      );
+      expect(
+        tomorrowFolder.lifecycleState,
+        equals(ScheduleLifecycleState.upcoming),
+      );
+      expect(tomorrowFolder.isUpcoming, isTrue);
+      expect(tomorrowFolder.isRunning, isFalse);
+      expect(tomorrowFolder.isCompleted, isFalse);
+
+      // 2. Yesterday's folder
+      final yesterdayTemplate = ScheduleTemplateEntity(
+        id: 'tmpl-yesterday',
+        name: 'Schedule #0 - Yesterday',
+        dateKey: yesterdayKey,
+        startTime: '08:00',
+        endTime: '12:00',
+        recurrenceRules: const [],
+        timezonePolicy: 'UTC',
+      );
+      final yesterdayFolder = ScheduleFolderEntity(
+        template: yesterdayTemplate,
+        tasks: const [],
+        isToday: false,
+      );
+      expect(
+        yesterdayFolder.lifecycleState,
+        equals(ScheduleLifecycleState.completed),
+      );
+      expect(yesterdayFolder.isCompleted, isTrue);
+      expect(yesterdayFolder.isRunning, isFalse);
+      expect(yesterdayFolder.isUpcoming, isFalse);
+
+      // 3. Today's folder with an actively running child task
+      final pastStart = now.subtract(const Duration(minutes: 10));
+      final timeStr =
+          '${pastStart.hour.toString().padLeft(2, '0')}:${pastStart.minute.toString().padLeft(2, '0')}';
+      final activeChildTask = TaskEntity(
+        id: 'running-child',
+        title: 'Running Task',
+        description: 'In progress',
+        taskType: TaskType.application,
+        startTime: timeStr,
+        durationMinutes: 60,
+        createdAt: now.toUtc(),
+        updatedAt: now.toUtc(),
+      );
+
+      final todayTemplate = ScheduleTemplateEntity(
+        id: 'tmpl-today',
+        name: 'Schedule #1 - Today',
+        dateKey:
+            '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
+        startTime: '07:00',
+        endTime: '22:00',
+        recurrenceRules: const [],
+        timezonePolicy: 'UTC',
+      );
+      final runningTodayFolder = ScheduleFolderEntity(
+        template: todayTemplate,
+        tasks: [activeChildTask],
+        isToday: true,
+      );
+      expect(
+        runningTodayFolder.lifecycleState,
+        equals(ScheduleLifecycleState.running),
+      );
+      expect(runningTodayFolder.isRunning, isTrue);
+      expect(runningTodayFolder.hasActiveTask, isTrue);
+    });
+  });
+
+  group('5. 1-to-Many Auto-Creation & Auto-Grouping Logic Tests', () {
+    test('addTask automatically attaches tasks to single daily schedule folder for that date', () async {
+      final now = DateTime.now();
+      final todayKey =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+      final dailyFolderTemplate = ScheduleTemplateEntity(
+        id: 'daily-folder-123',
+        name: 'Schedule #1 - Nov 5, 2026',
+        dateKey: todayKey,
+        startTime: '07:00',
+        endTime: '22:00',
+        recurrenceRules: const [],
+        timezonePolicy: 'UTC',
+      );
+
+      when(() => mockScheduleRepository.getOrCreateDailyScheduleTemplate(any()))
+          .thenAnswer((_) async => dailyFolderTemplate);
+      when(() => mockScheduleRepository.batchInsertOccurrences(any()))
+          .thenAnswer((_) async {});
+      when(() => mockTaskRepository.createTask(any())).thenAnswer((_) async {});
+      when(() => mockTaskRepository.getAllTasks()).thenAnswer((_) async => []);
+
+      final container = ProviderContainer(
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(taskListControllerProvider.notifier);
+
+      // Create first task for today
+      await controller.addTask('First Task for Today', 'Desc 1', TaskType.time);
+
+      // Verify that createTask was called with templateId set to the daily folder
+      final captured = verify(() => mockTaskRepository.createTask(captureAny()))
+          .captured;
+      expect(captured.isNotEmpty, isTrue);
+      final createdTask = captured.first as TaskEntity;
+      expect(createdTask.templateId, equals('daily-folder-123'));
+      expect(createdTask.dateKey, equals(todayKey));
+
+      // Create second task for today
+      await controller.addTask(
+        'Second Task for Today',
+        'Desc 2',
+        TaskType.application,
+      );
+
+      final capturedSecond = verify(
+        () => mockTaskRepository.createTask(captureAny()),
+      ).captured;
+      final secondTask = capturedSecond.last as TaskEntity;
+      // Both tasks are attached to the same daily folder template!
+      expect(secondTask.templateId, equals('daily-folder-123'));
+      expect(secondTask.dateKey, equals(todayKey));
+    });
+  });
 }
