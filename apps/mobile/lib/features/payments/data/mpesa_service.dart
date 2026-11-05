@@ -187,7 +187,7 @@ class MpesaService {
     final timestamp = _formatTimestamp(now);
     final shortcode = _config.shortcode;
     final passkey = _config.passkey;
-    final callbackUrl = dotenv.env['MPESA_CALLBACK_URL']?.trim();
+    var callbackUrl = dotenv.env['MPESA_CALLBACK_URL']?.trim();
     final callbackUri = callbackUrl == null ? null : Uri.tryParse(callbackUrl);
     if (callbackUrl == null ||
         callbackUrl.isEmpty ||
@@ -197,6 +197,10 @@ class MpesaService {
       throw StateError(
         'MPESA_CALLBACK_URL is missing or is not a valid HTTPS URL in .env.',
       );
+    }
+    if (!callbackUrl.endsWith('/payments/daraja/callback')) {
+      final clean = callbackUrl.replaceAll(RegExp(r'/+$'), '');
+      callbackUrl = '$clean/payments/daraja/callback';
     }
     final payAmount = (amount ?? _config.paidOverrideAmount).toInt();
 

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../../core/config/env_config.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/utilities/result.dart';
@@ -21,12 +22,15 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
   SyncRemoteDataSourceImpl({
     Dio? dio,
     FlutterSecureStorage? secureStorage,
-    String baseUrl = RemoteAuthRepositoryImpl.defaultBaseUrl,
+    String? baseUrl,
   }) : _dio =
            dio ??
            Dio(
              BaseOptions(
-               baseUrl: baseUrl,
+               baseUrl:
+                   baseUrl ??
+                   dotenv.env['API_BASE_URL'] ??
+                   RemoteAuthRepositoryImpl.defaultBaseUrl,
                connectTimeout: const Duration(seconds: 15),
                receiveTimeout: const Duration(seconds: 15),
                headers: {

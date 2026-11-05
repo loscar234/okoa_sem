@@ -9,6 +9,7 @@ import 'app/router/app_router.dart';
 
 import 'package:go_router/go_router.dart';
 
+import 'core/config/env_config.dart';
 import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
@@ -41,6 +42,7 @@ import 'shared/widgets/status_indicator.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load();
 
   try {
     await dotenv.load(fileName: 'assets/.env');

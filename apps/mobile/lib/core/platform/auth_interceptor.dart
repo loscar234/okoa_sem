@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../config/env_config.dart';
 import '../logging/app_logger.dart';
 
 /// Dio interceptor responsible for:
@@ -14,7 +15,8 @@ class AuthInterceptor extends QueuedInterceptor {
   final FlutterSecureStorage secureStorage;
   final VoidCallback? onSessionExpired;
 
-  static const String defaultBaseUrl = 'http://192.168.1.128:3000';
+  static String get defaultBaseUrl =>
+      dotenv.env['API_BASE_URL'] ?? 'http://192.168.0.105:3000';
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
   static const String userProfileKey = 'auth_user_profile';
@@ -29,13 +31,13 @@ class AuthInterceptor extends QueuedInterceptor {
     required this.dio,
     Dio? refreshDio,
     FlutterSecureStorage? secureStorage,
-    String baseUrl = defaultBaseUrl,
+    String? baseUrl,
     this.onSessionExpired,
   }) : refreshDio =
            refreshDio ??
            Dio(
              BaseOptions(
-               baseUrl: baseUrl,
+               baseUrl: baseUrl ?? defaultBaseUrl,
                connectTimeout: const Duration(seconds: 10),
                receiveTimeout: const Duration(seconds: 10),
                headers: {

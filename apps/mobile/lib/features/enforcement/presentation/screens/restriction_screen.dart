@@ -19,7 +19,6 @@ import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
 import '../controllers/enforcement_controller.dart';
 import '../controllers/enforcement_health_controller.dart';
-import '../controllers/override_ui_controller.dart';
 
 /// Fullscreen theme-responsive Restriction Wall displayed when a scheduled task begins
 /// or when a restricted application is intercepted during an active schedule window.
@@ -50,7 +49,6 @@ class RestrictionScreen extends ConsumerStatefulWidget {
 }
 
 class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
-  Timer? _countdownTimer;
   Timer? _mpesaPollTimer;
   bool _isMpesaWaiting = false;
   bool _isMpesaUnlocked = false;
@@ -69,41 +67,10 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
-    _countdownTimer = null;
     _mpesaPollTimer?.cancel();
     _mpesaPollTimer = null;
     _phoneController.dispose();
     super.dispose();
-  }
-
-  void _syncCountdownTimer(OverrideUiState? state) {
-    if (state != null && state.hasActiveOverride) {
-      if (_countdownTimer == null || !_countdownTimer!.isActive) {
-        _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-          if (mounted) {
-            final currentState = ref.read(overrideUiControllerProvider).value;
-            if (currentState != null && currentState.hasActiveOverride) {
-              setState(() {});
-              final timeService = ref.read(timeServiceProvider);
-              if (!timeService.now().isBefore(
-                currentState.activeOverride!.expiresAt,
-              )) {
-                _countdownTimer?.cancel();
-                _countdownTimer = null;
-                ref.read(overrideUiControllerProvider.notifier).refresh();
-              }
-            } else {
-              _countdownTimer?.cancel();
-              _countdownTimer = null;
-            }
-          }
-        });
-      }
-    } else {
-      _countdownTimer?.cancel();
-      _countdownTimer = null;
-    }
   }
 
   void _logDiagnosticBlockEvent() {
@@ -163,17 +130,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
 
     return tasks.where((t) => !t.isArchived && t.isRunning).firstOrNull ??
         tasks.where((t) => !t.isArchived).firstOrNull;
-  }
-
-  String _formatRemainingOverrideTime(DateTime expiresAt) {
-    final now = ref.read(timeServiceProvider).now();
-    final difference = expiresAt.difference(now);
-    if (difference.isNegative || difference.inSeconds <= 0) {
-      return '00:00';
-    }
-    final minutes = difference.inMinutes;
-    final seconds = difference.inSeconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
   ({String startTime, String endTime, int? remainingMinutes})
@@ -261,49 +217,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     }
   }
 
-  Future<void> _confirmEndOverrideEarly() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        return AlertDialog(
-          backgroundColor: theme.colorScheme.surface,
-          title: Text(
-            'End Override Early?',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          content: Text(
-            'Restricted applications will immediately be locked again to protect your study focus.',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep Active'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('End Override'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && mounted) {
-      await ref
-          .read(overrideUiControllerProvider.notifier)
-          .cancelActiveOverride();
-    }
-  }
-
   void _cancelMpesaWaiting() {
     _mpesaPollTimer?.cancel();
     _mpesaPollTimer = null;
@@ -362,116 +275,117 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       context: context,
       builder: (dialogCtx) {
         final theme = Theme.of(dialogCtx);
-        return StatefulBuilder(
-          builder: (context, _) {
-            return AlertDialog(
-              key: const Key('mpesa_payment_dialog'),
-              backgroundColor: theme.colorScheme.surface,
-              title: const Row(
-                children: [
-                  Icon(
-                    Icons.mobile_friendly_rounded,
-                    color: AppColors.success,
-                    size: 26,
-                  ),
-                  SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'M-Pesa STK Override',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+        return AlertDialog(
+          key: const Key('mpesa_payment_dialog'),
+          backgroundColor: theme.colorScheme.surface,
+          title: const Row(
+            children: [
+              Icon(
+                Icons.mobile_friendly_rounded,
+                color: AppColors.success,
+                size: 26,
               ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Required Fee:',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            'KES 20.00',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Overrides remaining for this task: $remainingOverrides of 3',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: remainingOverrides <= 1
-                            ? theme.colorScheme.error
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      key: const Key('mpesa_phone_field'),
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'M-Pesa Mobile Number',
-                        hintText: 'e.g. 254712345678 or 0712345678',
-                        prefixIcon: Icon(Icons.phone_android_rounded),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
+              SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'M-Pesa STK Override',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  key: const Key('send_mpesa_stk_button'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.success,
-                    foregroundColor: Colors.white,
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  onPressed: () {
-                    final rawPhone = _phoneController.text.trim();
-                    if (!mpesaService.isValidKenyanPhoneNumber(rawPhone)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Please enter a valid Kenyan phone number (e.g. 254712345678 or 0712345678)',
-                          ),
-                          backgroundColor: AppColors.error,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Required Fee:',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        'KES 20.00',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.primary,
+                          fontSize: 16,
                         ),
-                      );
-                      return;
-                    }
-                    Navigator.of(dialogCtx).pop(true);
-                  },
-                  child: const Text('Send STK Push (KES 20)'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Overrides remaining for this task: $remainingOverrides of 3',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: remainingOverrides <= 1
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const Text(
+                  'An M-Pesa Express (STK Push) prompt will be sent to your phone. Enter your PIN to unlock override options directly on this screen.',
+                  style: TextStyle(fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  key: const Key('mpesa_phone_field'),
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'M-Pesa Mobile Number',
+                    hintText: 'e.g. 254712345678 or 0712345678',
+                    prefixIcon: Icon(Icons.phone_android_rounded),
+                    border: OutlineInputBorder(),
+                  ),
                 ),
               ],
-            );
-          },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              key: const Key('send_mpesa_stk_button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.success,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                final rawPhone = _phoneController.text.trim();
+                if (!mpesaService.isValidKenyanPhoneNumber(rawPhone)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Please enter a valid Kenyan phone number (e.g. 254712345678 or 0712345678)',
+                      ),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                  return;
+                }
+                Navigator.of(dialogCtx).pop(true);
+              },
+              child: const Text('Send STK Push (KES 20)'),
+            ),
+          ],
         );
       },
     );
@@ -663,6 +577,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     BuildContext context,
     ThemeData theme,
     TaskEntity? task,
+    bool canRequestOverride,
   ) {
     if (task != null && task.isMaxOverridesReached) {
       return Column(
@@ -820,7 +735,8 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       key: const Key('request_override_button'),
       label: 'Override Session',
       icon: const Icon(Icons.timelapse_outlined, size: 18),
-      onPressed: _handleOverrideButtonPressed,
+      isDisabled: !canRequestOverride,
+      onPressed: canRequestOverride ? _handleOverrideButtonPressed : null,
     );
   }
 
@@ -828,9 +744,6 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final task = _resolveTask();
-    final overrideStateAsync = ref.watch(overrideUiControllerProvider);
-    final overrideState = overrideStateAsync.value;
-    _syncCountdownTimer(overrideState);
 
     // 1. Task Title
     final title =
@@ -859,8 +772,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     final targetKm = (targetSteps * 0.00075).toStringAsFixed(1);
 
     // 6. Override Button State
-    final hasActiveOverride = overrideState?.hasActiveOverride ?? false;
-    final activeOverride = overrideState?.activeOverride;
+    final canRequestOverride = !(task?.isMaxOverridesReached ?? false);
 
     return PopScope(
       canPop: false,
@@ -1015,7 +927,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                             ),
                           ),
                           Text(
-                            '•',
+                            'â€¢',
                             style: TextStyle(
                               color: theme.colorScheme.outline,
                               fontWeight: FontWeight.bold,
@@ -1233,65 +1145,12 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                     const SizedBox(height: AppSpacing.xl),
 
                     // 6. Theme-Responsive Override Button
-                    if (hasActiveOverride && activeOverride != null) ...[
-                      Container(
-                        key: const Key('override_countdown_section'),
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.12,
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.5,
-                            ),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'OVERRIDE ACTIVE',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                                Text(
-                                  _formatRemainingOverrideTime(
-                                    activeOverride.expiresAt,
-                                  ),
-                                  key: const Key('override_countdown_text'),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            AppButton.secondary(
-                              key: const Key('override_end_early_button'),
-                              label: 'End Override Early',
-                              icon: const Icon(
-                                Icons.stop_circle_outlined,
-                                size: 18,
-                              ),
-                              onPressed: _confirmEndOverrideEarly,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ] else ...[
-                      _buildOverrideSection(context, theme, task),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
+                    _buildOverrideSection(
+                      context,
+                      theme,
+                      task,
+                      canRequestOverride,
+                    ),
                   ],
                 ),
               ),

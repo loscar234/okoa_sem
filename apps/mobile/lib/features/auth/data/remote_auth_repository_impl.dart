@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../../core/config/env_config.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/utilities/result.dart';
@@ -15,7 +16,8 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
   final FlutterSecureStorage _secureStorage;
 
-  static const String defaultBaseUrl = 'http://192.168.0.110:3000';
+  static String get defaultBaseUrl =>
+      dotenv.env['API_BASE_URL'] ?? 'http://192.168.0.105:3000';
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
   static const String userProfileKey = 'auth_user_profile';
@@ -23,12 +25,12 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
   RemoteAuthRepositoryImpl({
     Dio? dio,
     FlutterSecureStorage? secureStorage,
-    String baseUrl = defaultBaseUrl,
+    String? baseUrl,
   }) : _dio =
            dio ??
            Dio(
              BaseOptions(
-               baseUrl: baseUrl,
+               baseUrl: baseUrl ?? defaultBaseUrl,
                connectTimeout: const Duration(seconds: 10),
                receiveTimeout: const Duration(seconds: 10),
                headers: {

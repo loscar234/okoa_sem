@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/logging/app_logger.dart';
@@ -20,6 +21,12 @@ class EnvConfig {
   Future<void> initialize() async {
     if (_initialized) return;
     try {
+      if (!dotenv.isInitialized) {
+        try {
+          await dotenv.load(fileName: 'assets/.env');
+        } catch (_) {}
+      }
+
       String content = '';
       try {
         content = await rootBundle.loadString('assets/.env');
@@ -52,19 +59,37 @@ class EnvConfig {
     }
   }
 
+  String get apiBaseUrl =>
+      dotenv.env['API_BASE_URL'] ??
+      _envVars['API_BASE_URL'] ??
+      'http://192.168.0.105:3000';
+
   String get darajaBaseUrl =>
-      _envVars['DARAJA_BASE_URL'] ?? 'https://sandbox.safaricom.co.ke';
+      dotenv.env['DARAJA_BASE_URL'] ??
+      _envVars['DARAJA_BASE_URL'] ??
+      'https://sandbox.safaricom.co.ke';
 
-  String get consumerKey => _envVars['DARAJA_CONSUMER_KEY'] ?? '';
+  String get consumerKey =>
+      dotenv.env['DARAJA_CONSUMER_KEY'] ?? _envVars['DARAJA_CONSUMER_KEY'] ?? '';
 
-  String get consumerSecret => _envVars['DARAJA_CONSUMER_SECRET'] ?? '';
+  String get consumerSecret =>
+      dotenv.env['DARAJA_CONSUMER_SECRET'] ??
+      _envVars['DARAJA_CONSUMER_SECRET'] ??
+      '';
 
-  String get shortcode => _envVars['DARAJA_SHORTCODE'] ?? '174379';
+  String get shortcode =>
+      dotenv.env['DARAJA_SHORTCODE'] ?? _envVars['DARAJA_SHORTCODE'] ?? '174379';
 
-  String get passkey => _envVars['DARAJA_PASSKEY'] ?? '';
+  String get passkey =>
+      dotenv.env['DARAJA_PASSKEY'] ?? _envVars['DARAJA_PASSKEY'] ?? '';
 
   double get paidOverrideAmount =>
-      double.tryParse(_envVars['PAID_OVERRIDE_AMOUNT_KES'] ?? '20') ?? 20.0;
+      double.tryParse(
+        dotenv.env['PAID_OVERRIDE_AMOUNT_KES'] ??
+            _envVars['PAID_OVERRIDE_AMOUNT_KES'] ??
+            '20',
+      ) ??
+      20.0;
 }
 
 /// Provider exposing the asynchronous [EnvConfig] service.

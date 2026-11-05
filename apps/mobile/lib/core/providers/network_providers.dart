@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/auth/presentation/controllers/auth_controller.dart';
+import '../config/env_config.dart';
 import '../platform/auth_interceptor.dart';
 
 /// Provider for the encrypted [FlutterSecureStorage] instance configured with
@@ -16,7 +17,8 @@ final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
 /// Provider for the application's configured [Dio] client with [AuthInterceptor]
 /// and detailed [LogInterceptor] for deep network diagnostic traces.
 final dioProvider = Provider<Dio>((ref) {
-  const baseUrl = AuthInterceptor.defaultBaseUrl;
+  final baseUrl =
+      dotenv.env['API_BASE_URL'] ?? AuthInterceptor.defaultBaseUrl;
 
   final dio = Dio(
     BaseOptions(
