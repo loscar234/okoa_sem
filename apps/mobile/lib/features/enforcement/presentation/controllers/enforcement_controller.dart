@@ -263,8 +263,11 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
 
   /// Manually triggers an enforcement re-evaluation and pushes updates to native Android.
   Future<void> refreshEnforcement() async {
+    if (!ref.mounted) return;
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() => _evaluateAndSynchronize());
+    final result = await AsyncValue.guard(() => _evaluateAndSynchronize());
+    if (!ref.mounted) return;
+    state = result;
   }
 }
 
