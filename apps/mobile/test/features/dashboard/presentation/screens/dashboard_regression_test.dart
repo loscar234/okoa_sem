@@ -234,10 +234,14 @@ void main() {
         await tester.pumpAndSettle();
 
         // Verify counts derived honestly from SQLite database
-        expect(find.byKey(const Key('home_scheduled_count')), findsOneWidget);
-        expect(find.text('2'), findsOneWidget); // Total 2 scheduled today
-        expect(find.byKey(const Key('home_completed_count')), findsOneWidget);
-        expect(find.text('1'), findsOneWidget); // 1 completed
+        final scheduledCount = tester.widget<Text>(
+          find.byKey(const Key('home_scheduled_count')),
+        );
+        expect(scheduledCount.data, equals('2'));
+        final completedCount = tester.widget<Text>(
+          find.byKey(const Key('home_completed_count')),
+        );
+        expect(completedCount.data, equals('1'));
 
         // Progress text and indicator rendered
         expect(find.text('1 of 2 commitments met'), findsOneWidget);
