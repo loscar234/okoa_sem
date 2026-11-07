@@ -1,14 +1,11 @@
 import 'dart:convert';
-
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/utilities/result.dart';
 import '../domain/entities/user_entity.dart';
 import '../domain/repositories/auth_repository.dart';
-
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Concrete implementation of [AuthRepository] interacting with the OKOA SEM API via [Dio]
@@ -17,8 +14,10 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
   final FlutterSecureStorage _secureStorage;
 
+  // UPDATED IP ADDRESS HERE
   static String get defaultBaseUrl =>
       dotenv.env['API_BASE_URL'] ?? 'http://192.168.0.105:3000';
+      
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
   static const String userProfileKey = 'auth_user_profile';
@@ -28,18 +27,18 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
     FlutterSecureStorage? secureStorage,
     String? baseUrl,
   }) : _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               baseUrl: baseUrl ?? defaultBaseUrl,
-               connectTimeout: const Duration(seconds: 10),
-               receiveTimeout: const Duration(seconds: 10),
-               headers: {
-                 'Content-Type': 'application/json',
-                 'Accept': 'application/json',
-               },
-             ),
-           ),
+            dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: baseUrl ?? defaultBaseUrl,
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 10),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                },
+              ),
+            ),
        _secureStorage =
            secureStorage ??
            const FlutterSecureStorage(
@@ -192,7 +191,7 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
     }
   }
 
-  // --- NEW: Password Recovery Methods ---
+  // --- Password Recovery Methods ---
 
   Future<void> forgotPassword(String email) async {
     try {
