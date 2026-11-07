@@ -348,16 +348,17 @@ class _TodayProgressCard extends ConsumerWidget {
     int totalTasks = 0;
     int completedTasks = 0;
 
-    // Prioritize actual tasks created in the application
-    if (tasksToday.isNotEmpty) {
-      totalTasks = tasksToday.length;
-      completedTasks = tasksToday.where(_isTaskCompleted).length;
-    } else if (todayOccurrences.isNotEmpty) {
-      // Fallback for schedule-only occurrences or mock test environments
+    // Scheduled occurrences are authoritative when available because their
+    // completion status changes independently of the parent task record.
+    if (todayOccurrences.isNotEmpty) {
       totalTasks = todayOccurrences.length;
       completedTasks = todayOccurrences
           .where((occ) => occ.status.toLowerCase() == 'completed')
           .length;
+    } else if (tasksToday.isNotEmpty) {
+      // Unscheduled tasks still contribute to the daily progress card.
+      totalTasks = tasksToday.length;
+      completedTasks = tasksToday.where(_isTaskCompleted).length;
     }
 
     final int uncompletedTasks = (totalTasks - completedTasks).clamp(

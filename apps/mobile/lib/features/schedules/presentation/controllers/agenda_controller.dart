@@ -22,8 +22,11 @@ class AgendaController extends AsyncNotifier<List<ScheduleOccurrenceEntity>> {
 
   /// Manually triggers a reload of the upcoming agenda.
   Future<void> refresh() async {
+    if (!ref.mounted) return;
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() => _fetchAgenda());
+    final nextState = await AsyncValue.guard(() => _fetchAgenda());
+    if (!ref.mounted) return;
+    state = nextState;
   }
 
   /// Resolves the parent [TaskEntity] for a given [templateId].
