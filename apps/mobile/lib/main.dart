@@ -41,7 +41,6 @@ import 'shared/widgets/status_indicator.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load();
 
   try {
     await dotenv.load(fileName: 'assets/.env');
@@ -470,7 +469,7 @@ class _Phase3IntegrationScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('OKOA SEM — Phase 3 Foundation'),
+        title: const Text('OKOA SEM â€” Phase 3 Foundation'),
         actions: [
           IconButton(
             key: const Key('open_tasks_screen_button'),
