@@ -146,13 +146,15 @@ class TaskListScreen extends ConsumerWidget {
                             color: colorScheme.primary,
                           ),
                           const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'SCHEDULE FOLDERS',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.1,
-                              color: colorScheme.primary,
+                          Expanded(
+                            child: Text(
+                              'SCHEDULE FOLDERS',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.1,
+                                color: colorScheme.primary,
+                              ),
                             ),
                           ),
                         ],
@@ -183,13 +185,15 @@ class TaskListScreen extends ConsumerWidget {
                             color: colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'STANDALONE TASKS',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.1,
-                              color: colorScheme.onSurfaceVariant,
+                          Expanded(
+                            child: Text(
+                              'STANDALONE TASKS',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.1,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ],
@@ -294,6 +298,24 @@ class TaskListScreen extends ConsumerWidget {
     }
   }
 
+  Widget _buildTodayBadge(ColorScheme colorScheme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: colorScheme.primary,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        'TODAY',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          color: colorScheme.onPrimary,
+        ),
+      ),
+    );
+  }
+
   Widget _buildFolderCard({
     required BuildContext context,
     required WidgetRef ref,
@@ -346,48 +368,91 @@ class TaskListScreen extends ConsumerWidget {
                         : colorScheme.primary),
             ),
           ),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  folder.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              _buildFolderStatusBadge(folder, colorScheme),
-              if (isToday) ...[
-                const SizedBox(width: AppSpacing.xs),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'TODAY',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          title: LayoutBuilder(
+            builder: (context, constraints) {
+              final maxWidth = constraints.maxWidth;
+              final textScaler = MediaQuery.textScalerOf(context);
+
+              final titleStyle = TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
+              );
+
+              final badges = Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _buildFolderStatusBadge(folder, colorScheme),
+                  if (isToday) _buildTodayBadge(colorScheme),
+                ],
+              );
+
+              Widget buildTitleText() => Text(
+                folder.displayName,
+                softWrap: true,
+                maxLines: null,
+                style: titleStyle,
+              );
+
+              // Calculate width required for secondary badges with font scaling applied
+              final statusBadgeWidth = textScaler.scale(70.0) + 28.0;
+              final todayBadgeWidth = isToday
+                  ? (textScaler.scale(40.0) + 20.0)
+                  : 0.0;
+              final totalBadgesWidth =
+                  statusBadgeWidth +
+                  todayBadgeWidth +
+                  (isToday ? AppSpacing.xs : 0.0);
+
+              // Measure single-line text width to check whether side-by-side fits without crowding
+              final textPainter = TextPainter(
+                text: TextSpan(text: folder.displayName, style: titleStyle),
+                textDirection:
+                    Directionality.maybeOf(context) ?? TextDirection.ltr,
+                textScaler: textScaler,
+                maxLines: 1,
+              )..layout(maxWidth: double.infinity);
+
+              final canFitSideBySide =
+                  !maxWidth.isInfinite &&
+                  (textPainter.width + totalBadgesWidth + AppSpacing.md <=
+                      maxWidth);
+
+              if (canFitSideBySide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: buildTitleText()),
+                    const SizedBox(width: AppSpacing.xs),
+                    badges,
+                  ],
+                );
+              }
+
+              // When space is limited or title is long, the title gets priority and full horizontal space;
+              // secondary badges reflow below onto their own line without truncating the title.
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  buildTitleText(),
+                  const SizedBox(height: AppSpacing.xs),
+                  badges,
+                ],
+              );
+            },
           ),
-          subtitle: Text(
-            '${folder.taskCount} task file${folder.taskCount == 1 ? '' : 's'} • ${folder.completedTaskCount} completed • ${folder.template.startTime} - ${folder.template.endTime}',
-            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              '${folder.taskCount} task file${folder.taskCount == 1 ? '' : 's'} • ${folder.completedTaskCount} completed • ${folder.template.startTime} - ${folder.template.endTime}',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
           children: [
             if (folder.tasks.isEmpty)
