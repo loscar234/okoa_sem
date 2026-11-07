@@ -183,7 +183,9 @@ class TaskEntity {
   /// - [TaskLifecycleState.running]: currentTime is between startTime and endTime.
   /// - [TaskLifecycleState.completed]: currentTime is after endTime or archived.
   TaskLifecycleState get lifecycleState {
-    if (isArchived || status == 'OVERRIDDEN') {
+    if (isArchived ||
+        status.toUpperCase() == 'OVERRIDDEN' ||
+        status.toUpperCase() == 'COMPLETED') {
       return TaskLifecycleState.completed;
     }
 

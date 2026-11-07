@@ -11,6 +11,7 @@ import '../../../enforcement/presentation/controllers/enforcement_controller.dar
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
+import '../../../schedules/presentation/controllers/agenda_controller.dart';
 import '../../data/services/task_notification_service.dart';
 import '../../domain/entities/task_entity.dart';
 
@@ -182,6 +183,11 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
 
       // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
       unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
+
+      // Refresh agenda occurrences if newly scheduled
+      try {
+        unawaited(ref.read(agendaControllerProvider.notifier).refresh());
+      } catch (_) {}
     }
   }
 
@@ -399,6 +405,36 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       } catch (_) {}
       return _fetchTasks();
     });
+  }
+
+  /// Toggles completion status of a task between 'COMPLETED' and 'PENDING'.
+  Future<void> toggleTaskCompletion(String id) async {
+    final repository = ref.read(taskRepositoryProvider);
+    final task = await repository.getTaskById(id);
+    final isAlreadyCompleted =
+        task.isCompleted || task.status.toUpperCase() == 'COMPLETED';
+    final newStatus = isAlreadyCompleted ? 'PENDING' : 'COMPLETED';
+    final updated = task.copyWith(
+      status: newStatus,
+      updatedAt: DateTime.now().toUtc(),
+    );
+
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() async {
+      await repository.updateTask(updated);
+      return _fetchTasks();
+    });
+
+    if (ref.mounted) {
+      try {
+        unawaited(ref.read(agendaControllerProvider.notifier).refresh());
+      } catch (_) {}
+      try {
+        unawaited(
+          ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
+        );
+      } catch (_) {}
+    }
   }
 }
 

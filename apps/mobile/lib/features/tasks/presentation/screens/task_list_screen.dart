@@ -351,6 +351,8 @@ class TaskListScreen extends ConsumerWidget {
               Expanded(
                 child: Text(
                   folder.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -358,6 +360,7 @@ class TaskListScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: AppSpacing.xs),
               _buildFolderStatusBadge(folder, colorScheme),
               if (isToday) ...[
                 const SizedBox(width: AppSpacing.xs),

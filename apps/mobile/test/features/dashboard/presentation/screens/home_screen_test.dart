@@ -430,5 +430,81 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      '10. Actively derives Today Progress from actual tasks created in the application, including completed and not completed counts',
+      (tester) async {
+        final taskCompleted = TaskEntity(
+          id: 'task-c1',
+          title: 'Math Study',
+          description: 'Calculus derivatives',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final taskPending = TaskEntity(
+          id: 'task-p1',
+          title: 'Physics Lab',
+          description: 'Optics experiment',
+          taskType: TaskType.application,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        await tester.pumpWidget(
+          createSubject(
+            tasks: [taskCompleted, taskPending],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('home_progress_card')), findsOneWidget);
+        expect(find.text("Today's Progress"), findsOneWidget);
+        expect(find.text('1 of 2 commitments met'), findsOneWidget);
+        expect(find.text('50%'), findsOneWidget);
+        expect(find.text('1 completed'), findsOneWidget);
+        expect(find.text('1 not completed'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "11. Displays Today's Commitments section when tasks exist, showing task details and action item",
+      (tester) async {
+        final taskToday = TaskEntity(
+          id: 'task-active-1',
+          title: 'Compiler Design',
+          description: 'Lexical analysis & AST',
+          taskType: TaskType.time,
+          startTime: '10:00',
+          durationMinutes: 45,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        await tester.pumpWidget(
+          createSubject(tasks: [taskToday]),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text("TODAY'S COMMITMENTS"), findsOneWidget);
+        expect(find.text('1 task'), findsOneWidget);
+        expect(find.text('Compiler Design'), findsOneWidget);
+        expect(
+          find.byKey(const Key('home_task_item_task-active-1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('toggle_task_completion_task-active-1')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
