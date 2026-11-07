@@ -457,9 +457,7 @@ void main() {
         );
 
         await tester.pumpWidget(
-          createSubject(
-            tasks: [taskCompleted, taskPending],
-          ),
+          createSubject(tasks: [taskCompleted, taskPending]),
         );
         await tester.pumpAndSettle();
 
@@ -488,9 +486,7 @@ void main() {
           updatedAt: fixedDate,
         );
 
-        await tester.pumpWidget(
-          createSubject(tasks: [taskToday]),
-        );
+        await tester.pumpWidget(createSubject(tasks: [taskToday]));
         await tester.pumpAndSettle();
 
         expect(find.text("TODAY'S COMMITMENTS"), findsOneWidget);

@@ -360,8 +360,10 @@ class _TodayProgressCard extends ConsumerWidget {
           .length;
     }
 
-    final int uncompletedTasks =
-        (totalTasks - completedTasks).clamp(0, totalTasks);
+    final int uncompletedTasks = (totalTasks - completedTasks).clamp(
+      0,
+      totalTasks,
+    );
 
     final int percentage = totalTasks > 0
         ? ((completedTasks / totalTasks) * 100).round()
@@ -689,8 +691,8 @@ class _TodayTasksSection extends ConsumerWidget {
                   color: isRunning
                       ? const Color(0xFF10B981)
                       : (isCompleted
-                          ? const Color(0xFF282A33)
-                          : const Color(0xFF1E3A8A)),
+                            ? const Color(0xFF282A33)
+                            : const Color(0xFF1E3A8A)),
                   width: isRunning ? 1.5 : 1.0,
                 ),
               ),
@@ -702,8 +704,8 @@ class _TodayTasksSection extends ConsumerWidget {
                     final reason = task.isRunning
                         ? 'This task is currently running and locked for editing.'
                         : (task.isCompleted
-                            ? 'This task is completed and in read-only mode.'
-                            : 'This task begins in less than 30 minutes and is locked.');
+                              ? 'This task is completed and in read-only mode.'
+                              : 'This task begins in less than 30 minutes and is locked.');
                     ScaffoldMessenger.of(context)
                       ..clearSnackBars()
                       ..showSnackBar(
@@ -729,13 +731,13 @@ class _TodayTasksSection extends ConsumerWidget {
                           isCompleted
                               ? Icons.check_circle_rounded
                               : (isRunning
-                                  ? Icons.play_circle_filled_rounded
-                                  : Icons.radio_button_unchecked_rounded),
+                                    ? Icons.play_circle_filled_rounded
+                                    : Icons.radio_button_unchecked_rounded),
                           color: isCompleted
                               ? const Color(0xFF10B981)
                               : (isRunning
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFF9CA3AF)),
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFF9CA3AF)),
                           size: 22,
                         ),
                         onPressed: () {
@@ -813,24 +815,24 @@ class _TodayTasksSection extends ConsumerWidget {
                                     color: isRunning
                                         ? const Color(0xFF064E3B)
                                         : (isCompleted
-                                            ? const Color(0xFF1F2937)
-                                            : const Color(0xFF172554)),
+                                              ? const Color(0xFF1F2937)
+                                              : const Color(0xFF172554)),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
                                     isRunning
                                         ? 'RUNNING'
                                         : (isCompleted
-                                            ? 'COMPLETED'
-                                            : (task.isLockedForEditing
-                                                ? 'LOCKED'
-                                                : 'UPCOMING')),
+                                              ? 'COMPLETED'
+                                              : (task.isLockedForEditing
+                                                    ? 'LOCKED'
+                                                    : 'UPCOMING')),
                                     style: TextStyle(
                                       color: isRunning
                                           ? const Color(0xFF34D399)
                                           : (isCompleted
-                                              ? const Color(0xFF9CA3AF)
-                                              : const Color(0xFF60A5FA)),
+                                                ? const Color(0xFF9CA3AF)
+                                                : const Color(0xFF60A5FA)),
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                     ),
