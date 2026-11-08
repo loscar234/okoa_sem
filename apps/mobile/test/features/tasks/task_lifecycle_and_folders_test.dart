@@ -152,11 +152,14 @@ void main() {
     test('updateTask on an actively running task throws ValidationFailure', () async {
       final now = DateTime.now();
       final pastStart = now.subtract(const Duration(minutes: 10));
+      final pastStartDateKey =
+          '${pastStart.year.toString().padLeft(4, '0')}-${pastStart.month.toString().padLeft(2, '0')}-${pastStart.day.toString().padLeft(2, '0')}';
       final timeStr =
           '${pastStart.hour.toString().padLeft(2, '0')}:${pastStart.minute.toString().padLeft(2, '0')}';
 
       final runningTask = TaskEntity(
         id: 'running-task-id',
+        dateKey: pastStartDateKey,
         title: 'Running Task',
         description: 'Executing now',
         taskType: TaskType.application,
@@ -197,11 +200,14 @@ void main() {
     test('archiveTask on an actively running task throws ValidationFailure', () async {
       final now = DateTime.now();
       final pastStart = now.subtract(const Duration(minutes: 10));
+      final pastStartDateKey =
+          '${pastStart.year.toString().padLeft(4, '0')}-${pastStart.month.toString().padLeft(2, '0')}-${pastStart.day.toString().padLeft(2, '0')}';
       final timeStr =
           '${pastStart.hour.toString().padLeft(2, '0')}:${pastStart.minute.toString().padLeft(2, '0')}';
 
       final runningTask = TaskEntity(
         id: 'running-task-id',
+        dateKey: pastStartDateKey,
         title: 'Running Task',
         description: 'Executing now',
         taskType: TaskType.application,
@@ -415,10 +421,13 @@ void main() {
 
       // 3. Today's folder with an actively running child task
       final pastStart = now.subtract(const Duration(minutes: 10));
+      final pastStartDateKey =
+          '${pastStart.year.toString().padLeft(4, '0')}-${pastStart.month.toString().padLeft(2, '0')}-${pastStart.day.toString().padLeft(2, '0')}';
       final timeStr =
           '${pastStart.hour.toString().padLeft(2, '0')}:${pastStart.minute.toString().padLeft(2, '0')}';
       final activeChildTask = TaskEntity(
         id: 'running-child',
+        dateKey: pastStartDateKey,
         title: 'Running Task',
         description: 'In progress',
         taskType: TaskType.application,

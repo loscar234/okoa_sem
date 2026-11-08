@@ -25,7 +25,7 @@ import '../../../tasks/presentation/controllers/task_list_controller.dart';
 ///    wired to the local SQLite database, showing actual completed and uncompleted tasks.
 /// 3. Quick Actions: 2-button horizontal layout for "New Task" and "Agenda".
 /// 4. Today's Commitments Section: actively renders tasks created for today,
-///    allowing inline completion toggles and displaying running/completed/upcoming status.
+///    displaying read-only verified running/completed/upcoming status.
 /// 5. "Tomorrow is unwritten" highlighted gold card routing to tomorrow's planning.
 /// 6. "MOVEMENT & ACTIVITY" section linking to the GPS/Movement tracker.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -725,32 +725,28 @@ class _TodayTasksSection extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      // Quick Completion Toggle Button
-                      IconButton(
-                        key: Key('toggle_task_completion_${task.id}'),
-                        icon: Icon(
-                          isCompleted
-                              ? Icons.check_circle_rounded
-                              : (isRunning
-                                    ? Icons.play_circle_filled_rounded
-                                    : Icons.radio_button_unchecked_rounded),
-                          color: isCompleted
-                              ? const Color(0xFF10B981)
-                              : (isRunning
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFF9CA3AF)),
-                          size: 22,
+                      // Read-only Completion Status Indicator (Non-interactive)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {}, // Isolate indicator so taps cannot trigger completion or accidental navigation
+                        child: Container(
+                          key: Key('task_completion_status_${task.id}'),
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Icon(
+                            key: Key('toggle_task_completion_${task.id}'),
+                            isCompleted
+                                ? Icons.check_circle_rounded
+                                : (isRunning
+                                      ? Icons.play_circle_filled_rounded
+                                      : Icons.radio_button_unchecked_rounded),
+                            color: isCompleted
+                                ? const Color(0xFF10B981)
+                                : (isRunning
+                                      ? const Color(0xFF10B981)
+                                      : const Color(0xFF9CA3AF)),
+                            size: 22,
+                          ),
                         ),
-                        onPressed: () {
-                          ref
-                              .read(taskListControllerProvider.notifier)
-                              .toggleTaskCompletion(task.id);
-                        },
-                        tooltip: isCompleted
-                            ? 'Mark as pending'
-                            : 'Mark as completed',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
                       ),
                       const SizedBox(width: 10),
                       // Task icon badge
