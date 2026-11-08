@@ -159,11 +159,11 @@ void main() {
     bool isFuture = true,
   }) {
     final currentNow = DateTime.now();
-    final todayKey =
-        '${currentNow.year.toString().padLeft(4, '0')}-${currentNow.month.toString().padLeft(2, '0')}-${currentNow.day.toString().padLeft(2, '0')}';
     final targetTime = isFuture
         ? currentNow.add(const Duration(hours: 2))
         : currentNow.subtract(const Duration(hours: 2));
+    final targetDateKey =
+        '${targetTime.year.toString().padLeft(4, '0')}-${targetTime.month.toString().padLeft(2, '0')}-${targetTime.day.toString().padLeft(2, '0')}';
     final timeStr =
         '${targetTime.hour.toString().padLeft(2, '0')}:${targetTime.minute.toString().padLeft(2, '0')}';
 
@@ -172,7 +172,7 @@ void main() {
       title: title,
       description: 'Study description',
       taskType: TaskType.time,
-      dateKey: todayKey,
+      dateKey: targetDateKey,
       startTime: timeStr,
       durationMinutes: 60,
       status: status,
