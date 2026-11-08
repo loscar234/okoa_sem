@@ -18,9 +18,9 @@ import '../../../tasks/presentation/controllers/task_list_controller.dart';
 
 /// Primary Home Dashboard for OKOA SEM students.
 ///
-/// Refactored to match the streamlined, high-contrast dark UI with live, reactive data:
+/// Refactored to match the streamlined, high-contrast UI with live, reactive data:
 /// 1. Top Header: "OKOA SEM" branding, dynamic student greeting, subtitle,
-///    and circular action buttons (Refresh and Logout).
+///    and circular action buttons (Refresh and Logout), responding to active theme tokens.
 /// 2. Today's Progress Card: prominent circular progress indicator dynamically
 ///    wired to the local SQLite database, showing actual completed and uncompleted tasks.
 /// 3. Quick Actions: 2-button horizontal layout for "New Task" and "Agenda".
@@ -46,10 +46,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       WidgetsBinding.instance.addObserver(this);
     } catch (_) {}
 
-    // Periodic tick every 15s to re-evaluate active time windows,
-    // transitions from UPCOMING -> RUNNING -> COMPLETED, and keep UI fresh.
+    // Periodic tick every 15s to silently refresh data from SQLite,
+    // re-evaluate active time windows, and keep UI live and responsive.
     _ticker = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) {
+        ref.read(taskListControllerProvider.notifier).refreshSilently();
+        try {
+          ref.read(agendaControllerProvider.notifier).refresh();
+        } catch (_) {}
         setState(() {});
       }
     });
@@ -89,6 +93,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final timeService = ref.watch(timeServiceProvider);
     final now = timeService.now();
 
@@ -97,7 +103,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     return Scaffold(
       key: const Key('home_screen'),
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: ResponsiveLayout(
           maxWidth: 600,
@@ -107,8 +113,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               await _triggerFullRefresh();
               if (mounted) setState(() {});
             },
-            color: const Color(0xFF1D72FE),
-            backgroundColor: const Color(0xFF1C1D22),
+            color: colorScheme.primary,
+            backgroundColor: theme.cardTheme.color ?? colorScheme.surface,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(
@@ -211,6 +217,9 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     final hasName =
         user?.displayName != null && user!.displayName.trim().isNotEmpty;
     final greetingName = hasName ? user!.displayName.trim() : 'Carlos nduva';
@@ -222,10 +231,10 @@ class _HomeHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'OKOA SEM',
                 style: TextStyle(
-                  color: Color(0xFF1D72FE),
+                  color: colorScheme.primary,
                   fontWeight: FontWeight.w800,
                   fontSize: 13,
                   letterSpacing: 1.2,
@@ -234,18 +243,18 @@ class _HomeHeader extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 'Hello, $greetingName.',
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 26,
                   fontWeight: FontWeight.bold,
                   height: 1.2,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Your day, your goals.',
                 style: TextStyle(
-                  color: Color(0xFF9CA3AF),
+                  color: colorScheme.onSurfaceVariant,
                   fontSize: 15,
                   fontWeight: FontWeight.normal,
                 ),
@@ -291,18 +300,25 @@ class _CircularHeaderButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Semantics(
       label: tooltip,
       button: true,
       child: Container(
         width: 44,
         height: 44,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Color(0xFF22242B),
+          color: theme.cardTheme.color ?? colorScheme.surface,
+          border: Border.all(
+            color: colorScheme.outline.withValues(alpha: 0.5),
+            width: 1,
+          ),
         ),
         child: IconButton(
-          icon: Icon(icon, size: 22, color: Colors.white),
+          icon: Icon(icon, size: 22, color: colorScheme.onSurface),
           tooltip: tooltip,
           padding: EdgeInsets.zero,
           onPressed: onPressed,
@@ -323,6 +339,14 @@ class _TodayProgressCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final primaryColor = colorScheme.primary;
+    final cardBg = theme.cardTheme.color ?? colorScheme.surface;
+    final onSurface = colorScheme.onSurface;
+    final onSurfaceVariant = colorScheme.onSurfaceVariant;
+    final outline = colorScheme.outline;
+
     // 1. Listen to TaskListController (backed by local SQLite database)
     final taskListAsync = ref.watch(taskListControllerProvider);
     // 2. Listen to Schedule Folders (backed by joined SQLite template + tasks)
@@ -348,17 +372,48 @@ class _TodayProgressCard extends ConsumerWidget {
     int totalTasks = 0;
     int completedTasks = 0;
 
-    // Scheduled occurrences are authoritative when available because their
-    // completion status changes independently of the parent task record.
-    if (todayOccurrences.isNotEmpty) {
+    // Build sets of completed templates and completed tasks from occurrences
+    final completedOccurrences = todayOccurrences
+        .where((occ) => occ.status.toLowerCase() == 'completed')
+        .toList();
+    final completedTemplateIds = completedOccurrences
+        .map((occ) => occ.templateId)
+        .toSet();
+
+    final completedTaskIdsFromOccurrences = <String>{};
+    for (final folder in folders) {
+      if (completedTemplateIds.contains(folder.id)) {
+        completedTaskIdsFromOccurrences.add(folder.template.taskId);
+        for (final t in folder.tasks) {
+          completedTaskIdsFromOccurrences.add(t.id);
+        }
+      }
+    }
+
+    bool isTaskItemCompleted(TaskEntity task) {
+      if (_isTaskCompleted(task)) return true;
+      if (completedTaskIdsFromOccurrences.contains(task.id)) return true;
+      if (task.templateId != null &&
+          completedTemplateIds.contains(task.templateId)) {
+        return true;
+      }
+      return false;
+    }
+
+    if (tasksToday.isNotEmpty) {
+      totalTasks = tasksToday.length >= todayOccurrences.length
+          ? tasksToday.length
+          : todayOccurrences.length;
+      completedTasks = tasksToday.where(isTaskItemCompleted).length;
+      if (completedTasks < completedOccurrences.length) {
+        completedTasks = completedOccurrences.length;
+      }
+      if (totalTasks < completedTasks) {
+        totalTasks = completedTasks;
+      }
+    } else if (todayOccurrences.isNotEmpty) {
       totalTasks = todayOccurrences.length;
-      completedTasks = todayOccurrences
-          .where((occ) => occ.status.toLowerCase() == 'completed')
-          .length;
-    } else if (tasksToday.isNotEmpty) {
-      // Unscheduled tasks still contribute to the daily progress card.
-      totalTasks = tasksToday.length;
-      completedTasks = tasksToday.where(_isTaskCompleted).length;
+      completedTasks = completedOccurrences.length;
     }
 
     final int uncompletedTasks = (totalTasks - completedTasks).clamp(
@@ -378,8 +433,9 @@ class _TodayProgressCard extends ConsumerWidget {
       key: const Key('home_progress_card'),
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1D22),
+        color: cardBg,
         borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: outline.withValues(alpha: 0.5), width: 1),
       ),
       child: Row(
         children: [
@@ -397,16 +453,14 @@ class _TodayProgressCard extends ConsumerWidget {
                     value: progressValue,
                     strokeWidth: 8.5,
                     strokeCap: StrokeCap.round,
-                    backgroundColor: const Color(0xFF0F265C),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF1D72FE),
-                    ),
+                    backgroundColor: primaryColor.withValues(alpha: 0.15),
+                    valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
                   ),
                 ),
                 Text(
                   '$percentage%',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: onSurface,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
@@ -420,10 +474,10 @@ class _TodayProgressCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
+                Text(
                   "Today's Progress",
                   style: TextStyle(
-                    color: Colors.white,
+                    color: onSurface,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -432,8 +486,8 @@ class _TodayProgressCard extends ConsumerWidget {
                 Text(
                   '$completedTasks of $totalTasks commitments met',
                   key: const Key('home_commitments_ratio_text'),
-                  style: const TextStyle(
-                    color: Color(0xFF9CA3AF),
+                  style: TextStyle(
+                    color: onSurfaceVariant,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
@@ -450,13 +504,13 @@ class _TodayProgressCard extends ConsumerWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0F2B48),
+                          color: primaryColor.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           '$completedTasks completed',
-                          style: const TextStyle(
-                            color: Color(0xFF60A5FA),
+                          style: TextStyle(
+                            color: primaryColor,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -469,8 +523,8 @@ class _TodayProgressCard extends ConsumerWidget {
                         ),
                         decoration: BoxDecoration(
                           color: uncompletedTasks > 0
-                              ? const Color(0xFF2C2208)
-                              : const Color(0xFF0F2B1D),
+                              ? AppColors.warning.withValues(alpha: 0.15)
+                              : AppColors.success.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -478,8 +532,8 @@ class _TodayProgressCard extends ConsumerWidget {
                           key: const Key('home_uncompleted_count_text'),
                           style: TextStyle(
                             color: uncompletedTasks > 0
-                                ? const Color(0xFFFBBF24)
-                                : const Color(0xFF34D399),
+                                ? AppColors.warning
+                                : AppColors.success,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -530,6 +584,10 @@ class _QuickActionsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final primaryColor = colorScheme.primary;
+
     return Row(
       children: [
         Expanded(
@@ -540,12 +598,15 @@ class _QuickActionsRow extends StatelessWidget {
             child: Container(
               height: 58,
               decoration: BoxDecoration(
-                color: const Color(0xFF071F4D),
-                border: Border.all(color: const Color(0xFF164CB6), width: 1.5),
+                color: primaryColor.withValues(alpha: 0.12),
+                border: Border.all(
+                  color: primaryColor.withValues(alpha: 0.6),
+                  width: 1.5,
+                ),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Row(
@@ -553,14 +614,14 @@ class _QuickActionsRow extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.add_circle_outline_rounded,
-                        color: Color(0xFF2563EB),
+                        color: primaryColor,
                         size: 22,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
                         'New Task',
                         style: TextStyle(
-                          color: Color(0xFF2563EB),
+                          color: primaryColor,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -581,11 +642,15 @@ class _QuickActionsRow extends StatelessWidget {
             child: Container(
               height: 58,
               decoration: BoxDecoration(
-                color: const Color(0xFF22242B),
+                color: theme.cardTheme.color ?? colorScheme.surface,
+                border: Border.all(
+                  color: colorScheme.outline.withValues(alpha: 0.6),
+                  width: 1.5,
+                ),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Row(
@@ -593,14 +658,14 @@ class _QuickActionsRow extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.calendar_today_rounded,
-                        color: Colors.white,
+                        color: colorScheme.onSurface,
                         size: 20,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
                         'Agenda',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: colorScheme.onSurface,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -628,6 +693,14 @@ class _TodayTasksSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final primaryColor = colorScheme.primary;
+    final cardBg = theme.cardTheme.color ?? colorScheme.surface;
+    final onSurface = colorScheme.onSurface;
+    final onSurfaceVariant = colorScheme.onSurfaceVariant;
+    final outline = colorScheme.outline;
+
     final taskListAsync = ref.watch(taskListControllerProvider);
     final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
 
@@ -651,10 +724,10 @@ class _TodayTasksSection extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               "TODAY'S COMMITMENTS",
               style: TextStyle(
-                color: Color(0xFF9CA3AF),
+                color: onSurfaceVariant,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.2,
@@ -662,8 +735,8 @@ class _TodayTasksSection extends ConsumerWidget {
             ),
             Text(
               '${tasksToday.length} task${tasksToday.length == 1 ? '' : 's'}',
-              style: const TextStyle(
-                color: Color(0xFF1D72FE),
+              style: TextStyle(
+                color: primaryColor,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -686,14 +759,14 @@ class _TodayTasksSection extends ConsumerWidget {
               key: Key('home_task_item_${task.id}'),
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF1C1D22),
+                color: cardBg,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: isRunning
-                      ? const Color(0xFF10B981)
+                      ? AppColors.success
                       : (isCompleted
-                            ? const Color(0xFF282A33)
-                            : const Color(0xFF1E3A8A)),
+                            ? outline.withValues(alpha: 0.4)
+                            : primaryColor.withValues(alpha: 0.4)),
                   width: isRunning ? 1.5 : 1.0,
                 ),
               ),
@@ -712,7 +785,7 @@ class _TodayTasksSection extends ConsumerWidget {
                       ..showSnackBar(
                         SnackBar(
                           content: Text(reason),
-                          backgroundColor: const Color(0xFF1D72FE),
+                          backgroundColor: primaryColor,
                         ),
                       );
                   }
@@ -755,16 +828,14 @@ class _TodayTasksSection extends ConsumerWidget {
                         height: 34,
                         decoration: BoxDecoration(
                           color: isRunning
-                              ? const Color(0xFF064E3B)
-                              : const Color(0xFF22242B),
+                              ? AppColors.success.withValues(alpha: 0.15)
+                              : primaryColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(
                           typeIcon,
                           size: 18,
-                          color: isRunning
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFF1D72FE),
+                          color: isRunning ? AppColors.success : primaryColor,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -779,8 +850,8 @@ class _TodayTasksSection extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: isCompleted
-                                    ? const Color(0xFF6B7280)
-                                    : Colors.white,
+                                    ? onSurfaceVariant.withValues(alpha: 0.6)
+                                    : onSurface,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
                                 decoration: isCompleted
@@ -798,8 +869,8 @@ class _TodayTasksSection extends ConsumerWidget {
                                     task.startTime!.isNotEmpty)
                                   Text(
                                     '${task.startTime} (${task.durationMinutes ?? 0}m)',
-                                    style: const TextStyle(
-                                      color: Color(0xFF9CA3AF),
+                                    style: TextStyle(
+                                      color: onSurfaceVariant,
                                       fontSize: 11,
                                     ),
                                   ),
@@ -810,10 +881,14 @@ class _TodayTasksSection extends ConsumerWidget {
                                   ),
                                   decoration: BoxDecoration(
                                     color: isRunning
-                                        ? const Color(0xFF064E3B)
+                                        ? AppColors.success.withValues(
+                                            alpha: 0.15,
+                                          )
                                         : (isCompleted
-                                              ? const Color(0xFF1F2937)
-                                              : const Color(0xFF172554)),
+                                              ? outline.withValues(alpha: 0.3)
+                                              : primaryColor.withValues(
+                                                  alpha: 0.15,
+                                                )),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
@@ -826,10 +901,10 @@ class _TodayTasksSection extends ConsumerWidget {
                                                     : 'UPCOMING')),
                                     style: TextStyle(
                                       color: isRunning
-                                          ? const Color(0xFF34D399)
+                                          ? AppColors.success
                                           : (isCompleted
-                                                ? const Color(0xFF9CA3AF)
-                                                : const Color(0xFF60A5FA)),
+                                                ? onSurfaceVariant
+                                                : primaryColor),
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -841,9 +916,9 @@ class _TodayTasksSection extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
-                        color: Color(0xFF4B5563),
+                        color: onSurfaceVariant.withValues(alpha: 0.5),
                         size: 18,
                       ),
                     ],
@@ -867,6 +942,12 @@ class _TomorrowUnwrittenCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final primaryColor = colorScheme.primary;
+    final onSurface = colorScheme.onSurface;
+    final onSurfaceVariant = colorScheme.onSurfaceVariant;
+
     return InkWell(
       key: const Key('home_tomorrow_unwritten_card'),
       onTap: () => context.push('/planning'),
@@ -874,8 +955,11 @@ class _TomorrowUnwrittenCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         decoration: BoxDecoration(
-          color: const Color(0xFF19160A),
-          border: Border.all(color: const Color(0xFF6E520B), width: 1.2),
+          color: AppColors.warning.withValues(alpha: 0.1),
+          border: Border.all(
+            color: AppColors.warning.withValues(alpha: 0.4),
+            width: 1.2,
+          ),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -883,18 +967,18 @@ class _TomorrowUnwrittenCard extends StatelessWidget {
             Container(
               width: 50,
               height: 50,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0xFF382905),
+                color: AppColors.warning.withValues(alpha: 0.2),
               ),
               child: const Icon(
                 Icons.lock_clock,
-                color: Color(0xFFFBBF24),
+                color: AppColors.warning,
                 size: 26,
               ),
             ),
             const SizedBox(width: 16),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -902,24 +986,20 @@ class _TomorrowUnwrittenCard extends StatelessWidget {
                   Text(
                     'Tomorrow is unwritten',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: onSurface,
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Text(
                     "Tap to configure tomorrow's schedule.",
-                    style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
+                    style: TextStyle(color: onSurfaceVariant, fontSize: 13),
                   ),
                 ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Color(0xFF1D72FE),
-              size: 24,
-            ),
+            Icon(Icons.chevron_right_rounded, color: primaryColor, size: 24),
           ],
         ),
       ),
@@ -936,13 +1016,21 @@ class _MovementSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final primaryColor = colorScheme.primary;
+    final cardBg = theme.cardTheme.color ?? colorScheme.surface;
+    final onSurface = colorScheme.onSurface;
+    final onSurfaceVariant = colorScheme.onSurfaceVariant;
+    final outline = colorScheme.outline;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'MOVEMENT & ACTIVITY',
           style: TextStyle(
-            color: Color(0xFF9CA3AF),
+            color: onSurfaceVariant,
             fontSize: 12,
             fontWeight: FontWeight.bold,
             letterSpacing: 1.2,
@@ -956,26 +1044,30 @@ class _MovementSection extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
             decoration: BoxDecoration(
-              color: const Color(0xFF1C1D22),
+              color: cardBg,
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: outline.withValues(alpha: 0.5),
+                width: 1,
+              ),
             ),
             child: Row(
               children: [
                 Container(
                   width: 50,
                   height: 50,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Color(0xFF102859),
+                    color: primaryColor.withValues(alpha: 0.15),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.directions_run_rounded,
-                    color: Color(0xFF1D72FE),
+                    color: primaryColor,
                     size: 26,
                   ),
                 ),
                 const SizedBox(width: 16),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -983,25 +1075,22 @@ class _MovementSection extends StatelessWidget {
                       Text(
                         'Open Movement Tracker',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: onSurface,
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
                         'Track physical activity & GPS.',
-                        style: TextStyle(
-                          color: Color(0xFF9CA3AF),
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: onSurfaceVariant, fontSize: 13),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: Color(0xFF1D72FE),
+                  color: primaryColor,
                   size: 24,
                 ),
               ],

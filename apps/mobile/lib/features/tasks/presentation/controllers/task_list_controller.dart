@@ -34,6 +34,14 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = await AsyncValue.guard(() => _fetchTasks());
   }
 
+  /// Reloads tasks from the repository into state without flashing a loading state.
+  Future<void> refreshSilently() async {
+    final nextTasks = await AsyncValue.guard(() => _fetchTasks());
+    if (nextTasks.hasValue) {
+      state = nextTasks;
+    }
+  }
+
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
   /// Automatically places the task under the daily schedule folder for [date] (defaulting to today).
   /// Re-evaluates the 7:00 AM Lockdown rule upon success.
