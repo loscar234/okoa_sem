@@ -65,9 +65,7 @@ dev_dependencies:
 hooks:
   user_defines:
     sqlite3:
-      source:
-        linux: system
-        default: sqlite3
+      url_pattern: "https://github.com/simolus3/sqlite3.dart/releases/download/$RELEASE_TAG/$FILENAME?cache_bust=okoa_sem"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
