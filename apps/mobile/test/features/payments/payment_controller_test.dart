@@ -60,61 +60,76 @@ void main() {
       expect(state, isA<PaymentIdle>());
     });
 
-    test('initiate updates state to PaymentPending when initiation succeeds', () async {
-      when(() => mockPaymentRepository.initiate(
+    test(
+      'initiate updates state to PaymentPending when initiation succeeds',
+      () async {
+        when(
+          () => mockPaymentRepository.initiate(
             occurrenceId: any(named: 'occurrenceId'),
             phoneNumber: any(named: 'phoneNumber'),
             idempotencyKey: any(named: 'idempotencyKey'),
             taskId: any(named: 'taskId'),
-          )).thenAnswer((_) async => const Result.success(samplePendingTransaction));
+          ),
+        ).thenAnswer(
+          (_) async => const Result.success(samplePendingTransaction),
+        );
 
-      await container.read(paymentControllerProvider.notifier).initiate(
-            occurrenceId: 'occ-456',
-            phoneNumber: '0712345678',
-          );
+        await container
+            .read(paymentControllerProvider.notifier)
+            .initiate(occurrenceId: 'occ-456', phoneNumber: '0712345678');
 
-      final state = container.read(paymentControllerProvider);
-      expect(state, isA<PaymentPending>());
-      final pendingState = state as PaymentPending;
-      expect(pendingState.transaction.id, equals('tx-123'));
-      expect(pendingState.transaction.status, equals(PaymentStatus.pendingUserInput));
-    });
+        final state = container.read(paymentControllerProvider);
+        expect(state, isA<PaymentPending>());
+        final pendingState = state as PaymentPending;
+        expect(pendingState.transaction.id, equals('tx-123'));
+        expect(
+          pendingState.transaction.status,
+          equals(PaymentStatus.pendingUserInput),
+        );
+      },
+    );
 
-    test('initiate updates state to PaymentFailed when initiation fails', () async {
-      when(() => mockPaymentRepository.initiate(
+    test(
+      'initiate updates state to PaymentFailed when initiation fails',
+      () async {
+        when(
+          () => mockPaymentRepository.initiate(
             occurrenceId: any(named: 'occurrenceId'),
             phoneNumber: any(named: 'phoneNumber'),
             idempotencyKey: any(named: 'idempotencyKey'),
             taskId: any(named: 'taskId'),
-          )).thenAnswer(
-        (_) async => const Result.failure(NetworkFailure('Service unreachable')),
-      );
+          ),
+        ).thenAnswer(
+          (_) async =>
+              const Result.failure(NetworkFailure('Service unreachable')),
+        );
 
-      await container.read(paymentControllerProvider.notifier).initiate(
-            occurrenceId: 'occ-456',
-            phoneNumber: '0712345678',
-          );
+        await container
+            .read(paymentControllerProvider.notifier)
+            .initiate(occurrenceId: 'occ-456', phoneNumber: '0712345678');
 
-      final state = container.read(paymentControllerProvider);
-      expect(state, isA<PaymentFailed>());
-      expect((state as PaymentFailed).message, equals('Service unreachable'));
-    });
+        final state = container.read(paymentControllerProvider);
+        expect(state, isA<PaymentFailed>());
+        expect((state as PaymentFailed).message, equals('Service unreachable'));
+      },
+    );
 
     test('refreshStatus transitions from PaymentPending to PaymentPaidAvailable upon success', () async {
-      when(() => mockPaymentRepository.initiate(
-            occurrenceId: any(named: 'occurrenceId'),
-            phoneNumber: any(named: 'phoneNumber'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-            taskId: any(named: 'taskId'),
-          )).thenAnswer((_) async => const Result.success(samplePendingTransaction));
+      when(
+        () => mockPaymentRepository.initiate(
+          occurrenceId: any(named: 'occurrenceId'),
+          phoneNumber: any(named: 'phoneNumber'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          taskId: any(named: 'taskId'),
+        ),
+      ).thenAnswer((_) async => const Result.success(samplePendingTransaction));
 
       when(() => mockPaymentRepository.refresh('tx-123'))
           .thenAnswer((_) async => const Result.success(samplePaidTransaction));
 
-      await container.read(paymentControllerProvider.notifier).initiate(
-            occurrenceId: 'occ-456',
-            phoneNumber: '0712345678',
-          );
+      await container
+          .read(paymentControllerProvider.notifier)
+          .initiate(occurrenceId: 'occ-456', phoneNumber: '0712345678');
 
       await container.read(paymentControllerProvider.notifier).refreshStatus();
 
@@ -125,40 +140,46 @@ void main() {
     });
 
     test('refreshStatus transitions from PaymentPending to PaymentFailed upon wrong PIN or cancellation', () async {
-      when(() => mockPaymentRepository.initiate(
-            occurrenceId: any(named: 'occurrenceId'),
-            phoneNumber: any(named: 'phoneNumber'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-            taskId: any(named: 'taskId'),
-          )).thenAnswer((_) async => const Result.success(samplePendingTransaction));
+      when(
+        () => mockPaymentRepository.initiate(
+          occurrenceId: any(named: 'occurrenceId'),
+          phoneNumber: any(named: 'phoneNumber'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          taskId: any(named: 'taskId'),
+        ),
+      ).thenAnswer((_) async => const Result.success(samplePendingTransaction));
 
-      when(() => mockPaymentRepository.refresh('tx-123'))
-          .thenAnswer((_) async => const Result.success(sampleFailedTransaction));
+      when(
+        () => mockPaymentRepository.refresh('tx-123'),
+      ).thenAnswer((_) async => const Result.success(sampleFailedTransaction));
 
-      await container.read(paymentControllerProvider.notifier).initiate(
-            occurrenceId: 'occ-456',
-            phoneNumber: '0712345678',
-          );
+      await container
+          .read(paymentControllerProvider.notifier)
+          .initiate(occurrenceId: 'occ-456', phoneNumber: '0712345678');
 
       await container.read(paymentControllerProvider.notifier).refreshStatus();
 
       final state = container.read(paymentControllerProvider);
       expect(state, isA<PaymentFailed>());
-      expect((state as PaymentFailed).message, contains('Incorrect M-Pesa PIN'));
+      expect(
+        (state as PaymentFailed).message,
+        contains('Incorrect M-Pesa PIN'),
+      );
     });
 
     test('reset clears transaction and returns to PaymentIdle', () async {
-      when(() => mockPaymentRepository.initiate(
-            occurrenceId: any(named: 'occurrenceId'),
-            phoneNumber: any(named: 'phoneNumber'),
-            idempotencyKey: any(named: 'idempotencyKey'),
-            taskId: any(named: 'taskId'),
-          )).thenAnswer((_) async => const Result.success(samplePendingTransaction));
+      when(
+        () => mockPaymentRepository.initiate(
+          occurrenceId: any(named: 'occurrenceId'),
+          phoneNumber: any(named: 'phoneNumber'),
+          idempotencyKey: any(named: 'idempotencyKey'),
+          taskId: any(named: 'taskId'),
+        ),
+      ).thenAnswer((_) async => const Result.success(samplePendingTransaction));
 
-      await container.read(paymentControllerProvider.notifier).initiate(
-            occurrenceId: 'occ-456',
-            phoneNumber: '0712345678',
-          );
+      await container
+          .read(paymentControllerProvider.notifier)
+          .initiate(occurrenceId: 'occ-456', phoneNumber: '0712345678');
 
       expect(container.read(paymentControllerProvider), isA<PaymentPending>());
 

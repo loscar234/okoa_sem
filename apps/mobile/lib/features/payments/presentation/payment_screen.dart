@@ -44,9 +44,14 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
   }
 
   Future<void> _initiate() async {
-    final rawPhone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+    final rawPhone = _phoneController.text.trim().replaceAll(
+      RegExp(r'[\s\-]'),
+      '',
+    );
     if (!RegExp(r'^(\+?254|0)?[17]\d{8}$').hasMatch(rawPhone)) {
-      _showMessage('Enter a valid Kenyan mobile number such as 0712345678 or 254712345678.');
+      _showMessage(
+        'Enter a valid Kenyan mobile number such as 0712345678 or 254712345678.',
+      );
       return;
     }
     await ref
@@ -125,8 +130,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
         ),
         const SizedBox(height: AppSpacing.md),
         OutlinedButton(
-          onPressed: () =>
-              ref.read(paymentControllerProvider.notifier).reset(),
+          onPressed: () => ref.read(paymentControllerProvider.notifier).reset(),
           child: const Text('Cancel / Change Number'),
         ),
       ],
@@ -149,8 +153,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
         ),
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton(
-          onPressed: () =>
-              ref.read(paymentControllerProvider.notifier).reset(),
+          onPressed: () => ref.read(paymentControllerProvider.notifier).reset(),
           child: const Text('Cancel / Try Another Method'),
         ),
       ],
@@ -160,8 +163,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
       children: [
         _statusCard(
           'Payment status uncertain',
-          transaction.resultDescription ??
-              'We could not confirm dispatch. Reconcile this transaction before retrying.',
+          transaction.resultDescription ?? 'We could not confirm dispatch. Reconcile this transaction before retrying.',
           icon: Icons.help_outline,
           iconColor: Colors.amber,
         ),
@@ -174,8 +176,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
         ),
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton(
-          onPressed: () =>
-              ref.read(paymentControllerProvider.notifier).reset(),
+          onPressed: () => ref.read(paymentControllerProvider.notifier).reset(),
           child: const Text('Cancel'),
         ),
       ],
@@ -208,8 +209,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
         ),
         const SizedBox(height: AppSpacing.md),
         FilledButton.icon(
-          onPressed: () =>
-              ref.read(paymentControllerProvider.notifier).reset(),
+          onPressed: () => ref.read(paymentControllerProvider.notifier).reset(),
           icon: const Icon(Icons.replay),
           label: const Text('Try Again'),
         ),

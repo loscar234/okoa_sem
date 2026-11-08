@@ -12,7 +12,9 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
+
 import 'package:uuid/uuid.dart';
+
 import '../../../payments/domain/entities/payment_transaction.dart';
 import '../../../payments/domain/repositories/payment_repository.dart';
 import '../../../payments/presentation/payment_controller.dart';
@@ -356,7 +358,10 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () {
-                final rawPhone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+                final rawPhone = _phoneController.text.trim().replaceAll(
+                  RegExp(r'[\s\-]'),
+                  '',
+                );
                 if (!RegExp(r'^(\+?254|0)?[17]\d{8}$').hasMatch(rawPhone)) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -378,7 +383,10 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     );
 
     if (confirmed == true && mounted) {
-      final phone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+      final phone = _phoneController.text.trim().replaceAll(
+        RegExp(r'[\s\-]'),
+        '',
+      );
       setState(() {
         _isMpesaWaiting = true;
         _isMpesaStillChecking = false;
@@ -393,9 +401,14 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
             final occurrences = await ref
                 .read(scheduleRepositoryProvider)
                 .getOccurrencesForDate(DateTime.now());
-            activeOccurrence = occurrences
-                .where((ScheduleOccurrenceEntity o) => o.templateId == task?.templateId)
-                .firstOrNull ?? occurrences.firstOrNull;
+            activeOccurrence =
+                occurrences
+                    .where(
+                      (ScheduleOccurrenceEntity o) =>
+                          o.templateId == task?.templateId,
+                    )
+                    .firstOrNull ??
+                occurrences.firstOrNull;
           } catch (_) {}
         }
 
@@ -406,7 +419,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
           });
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('No active schedule occurrence found for this session.'),
+              content: Text(
+                'No active schedule occurrence found for this session.',
+              ),
               backgroundColor: AppColors.error,
             ),
           );
@@ -481,7 +496,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Payment confirmation taking longer than expected. Tap Check Again to verify.'),
+            content: Text(
+              'Payment confirmation taking longer than expected. Tap Check Again to verify.',
+            ),
             backgroundColor: Colors.orange,
           ),
         );
@@ -555,7 +572,13 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         await paymentRepo.consume(
           transactionId: activeTx.id,
           type: PaidOverrideType.partial,
-          newStartTime: DateTime(nowDt.year, nowDt.month, nowDt.day, picked.hour, picked.minute),
+          newStartTime: DateTime(
+            nowDt.year,
+            nowDt.month,
+            nowDt.day,
+            picked.hour,
+            picked.minute,
+          ),
         );
       } catch (_) {}
     }
@@ -746,13 +769,15 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         decoration: BoxDecoration(
           color: Colors.orange.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: Colors.orange.withValues(alpha: 0.4),
-          ),
+          border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
         ),
         child: Column(
           children: [
-            const Icon(Icons.hourglass_top_outlined, color: Colors.orange, size: 28),
+            const Icon(
+              Icons.hourglass_top_outlined,
+              color: Colors.orange,
+              size: 28,
+            ),
             const SizedBox(height: AppSpacing.sm),
             const Text(
               'Payment confirmation in progress',
