@@ -46,4 +46,14 @@ jobs:
         run: flutter test
         
       - name: Build Android APK
-        run: flutter build apk --debug
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --debug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "APK build failed on attempt $attempt; retrying after 20 seconds..."
+              sleep 20
+            fi
+          done
+          exit 1
