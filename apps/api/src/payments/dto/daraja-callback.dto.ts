@@ -4,4 +4,8 @@ export class DarajaCallbackDto {
   @IsOptional()
   @IsObject()
   Body?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsObject()
+  body?: Record<string, unknown>;
 }

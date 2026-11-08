@@ -7,9 +7,29 @@ export interface DarajaStkResult {
 }
 
 export interface DarajaQueryResult {
+  isPending: boolean;
   resultCode: number;
   resultDescription: string;
   receiptNumber?: string;
+}
+
+export function mapResultCodeToDescription(code: number): string {
+  switch (code) {
+    case 0:
+      return 'Payment confirmed successfully.';
+    case 1:
+      return 'Insufficient M-Pesa account balance.';
+    case 1032:
+      return 'Payment request was cancelled by the user.';
+    case 2001:
+      return 'Incorrect M-Pesa PIN or invalid initiator information.';
+    case 1037:
+      return 'M-Pesa prompt timed out. Could not reach user phone.';
+    case 1025:
+      return 'Unable to send push prompt to the phone.';
+    default:
+      return `Payment failed (M-Pesa code ${code}).`;
+  }
 }
 
 @Injectable()
@@ -30,8 +50,14 @@ export class DarajaClient {
 
   private timestamp(): string {
     const now = new Date();
-    const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()]
-      .map((value) => value.toString().padStart(2, '0'));
+    const parts = [
+      now.getFullYear(),
+      now.getMonth() + 1,
+      now.getDate(),
+      now.getHours(),
+      now.getMinutes(),
+      now.getSeconds(),
+    ].map((value) => value.toString().padStart(2, '0'));
     return parts.join('');
   }
 
@@ -52,6 +78,9 @@ export class DarajaClient {
     const token = await this.accessToken();
     const timestamp = this.timestamp();
     const password = Buffer.from(`${this.shortcode}${this.passkey}${timestamp}`).toString('base64');
+    const maskedPhone = phoneNumber.length >= 7 ? `${phoneNumber.slice(0, 4)}***${phoneNumber.slice(-3)}` : phoneNumber;
+    this.logger.log(`Initiating STK Push to ${maskedPhone} for KES ${amount} (Ref: ${accountReference})`);
+
     const response = await fetch(`${this.baseUrl}/mpesa/stkpush/v1/processrequest`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -72,9 +101,10 @@ export class DarajaClient {
     });
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (!response.ok || typeof data.CheckoutRequestID !== 'string' || typeof data.MerchantRequestID !== 'string') {
-      this.logger.warn(`Daraja STK initiation failed with HTTP ${response.status}`);
+      this.logger.warn(`Daraja STK initiation failed with HTTP ${response.status}: ${JSON.stringify(data)}`);
       throw new ServiceUnavailableException('M-Pesa could not start the payment request.');
     }
+    this.logger.log(`STK Push dispatched successfully. CheckoutRequestID: ${data.CheckoutRequestID}`);
     return {
       merchantRequestId: data.MerchantRequestID,
       checkoutRequestId: data.CheckoutRequestID,
@@ -89,15 +119,52 @@ export class DarajaClient {
     const response = await fetch(`${this.baseUrl}/mpesa/stkpushquery/v1/query`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ BusinessShortCode: this.shortcode, Password: password, Timestamp: timestamp, CheckoutRequestID: checkoutRequestId }),
+      body: JSON.stringify({
+        BusinessShortCode: this.shortcode,
+        Password: password,
+        Timestamp: timestamp,
+        CheckoutRequestID: checkoutRequestId,
+      }),
       signal: AbortSignal.timeout(15000),
     });
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok || typeof data.ResultCode !== 'string' && typeof data.ResultCode !== 'number') {
+
+    // Safaricom returns HTTP 500 or error when transaction is still processing by user
+    const errorCode = String(data.errorCode ?? '');
+    const errorMessage = String(data.errorMessage ?? '');
+    if (
+      errorCode === '500.001.1001' ||
+      errorMessage.toLowerCase().includes('being processed') ||
+      errorMessage.toLowerCase().includes('is being processed')
+    ) {
+      return {
+        isPending: true,
+        resultCode: -1,
+        resultDescription: 'Transaction is currently being processed by user.',
+      };
+    }
+
+    if (data.ResultCode !== undefined && data.ResultCode !== null) {
+      const code = Number(data.ResultCode);
+      const desc =
+        typeof data.ResultDesc === 'string' && data.ResultDesc.length > 0
+          ? data.ResultDesc
+          : mapResultCodeToDescription(code);
+      return {
+        isPending: false,
+        resultCode: code,
+        resultDescription: desc,
+      };
+    }
+
+    if (!response.ok) {
+      this.logger.warn(`Daraja query returned HTTP ${response.status}: ${JSON.stringify(data)}`);
       throw new ServiceUnavailableException('M-Pesa status could not be reconciled.');
     }
+
     return {
-      resultCode: Number(data.ResultCode),
+      isPending: false,
+      resultCode: 0,
       resultDescription: typeof data.ResultDesc === 'string' ? data.ResultDesc : 'M-Pesa status received.',
     };
   }

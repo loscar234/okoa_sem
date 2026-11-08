@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { PaymentsController } from './payments.controller.js';
+import { PaymentsController, DarajaWebhookController } from './payments.controller.js';
 import { DarajaClient } from './daraja.client.js';
 import { PaymentsService } from './payments.service.js';
 
 @Module({
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, DarajaWebhookController],
   providers: [PaymentsService, DarajaClient],
   exports: [PaymentsService],
 })

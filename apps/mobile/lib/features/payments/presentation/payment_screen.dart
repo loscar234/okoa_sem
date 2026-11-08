@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/layout/responsive_layout.dart';
+import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
 import '../domain/entities/payment_transaction.dart';
 import 'payment_controller.dart';
@@ -15,7 +16,7 @@ class PaymentScreen extends ConsumerStatefulWidget {
 
 class _PaymentScreenState extends ConsumerState<PaymentScreen>
     with WidgetsBindingObserver {
-  final _phoneController = TextEditingController();
+  final _phoneController = TextEditingController(text: '0712345678');
 
   @override
   void initState() {
@@ -43,15 +44,14 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
   }
 
   Future<void> _initiate() async {
-    final phone = _phoneController.text.trim();
-    if (!RegExp(r'^\+?2547\d{8}$')
-        .hasMatch(phone.replaceAll(RegExp(r'\s+'), ''))) {
-      _showMessage('Enter a Kenyan mobile number such as 254712345678.');
+    final rawPhone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^(\+?254|0)?[17]\d{8}$').hasMatch(rawPhone)) {
+      _showMessage('Enter a valid Kenyan mobile number such as 0712345678 or 254712345678.');
       return;
     }
     await ref
         .read(paymentControllerProvider.notifier)
-        .initiate(occurrenceId: widget.occurrenceId, phoneNumber: phone);
+        .initiate(occurrenceId: widget.occurrenceId, phoneNumber: rawPhone);
   }
 
   Future<void> _partial() async {
@@ -107,35 +107,113 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
         child: CircularProgressIndicator(),
       ),
     ),
-    PaymentPending(:final transaction) => _statusCard(
-      'M-Pesa request sent',
-      'Enter your PIN on ${transaction.phoneNumber}. We will verify the result automatically.',
-    ),
-    PaymentStillChecking() => Column(
+    PaymentPending(:final transaction) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _statusCard(
-          'Still checking',
-          'The payment has not been confirmed yet. You can refresh later; another charge will not be started.',
+          'M-Pesa request sent',
+          'Enter your PIN on ${transaction.phoneNumber} to authorize KES 20. We will detect your payment automatically.',
+          icon: Icons.phonelink_ring_outlined,
+          iconColor: Theme.of(context).colorScheme.primary,
         ),
-        _refreshButton(),
+        const SizedBox(height: AppSpacing.md),
+        const Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        OutlinedButton(
+          onPressed: () =>
+              ref.read(paymentControllerProvider.notifier).reset(),
+          child: const Text('Cancel / Change Number'),
+        ),
+      ],
+    ),
+    PaymentStillChecking(:final transaction) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _statusCard(
+          'Still confirming payment...',
+          'If you completed the PIN prompt on ${transaction.phoneNumber}, Safaricom may still be confirming. Tap "Check Again" below to verify the outcome.',
+          icon: Icons.hourglass_top_outlined,
+          iconColor: Colors.orange,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.icon(
+          onPressed: () =>
+              ref.read(paymentControllerProvider.notifier).refreshStatus(),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Check Again'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(
+          onPressed: () =>
+              ref.read(paymentControllerProvider.notifier).reset(),
+          child: const Text('Cancel / Try Another Method'),
+        ),
       ],
     ),
     PaymentUncertain(:final transaction) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _statusCard(
-          'Payment needs reconciliation',
-          transaction.resultDescription ?? 'We could not confirm dispatch. Refresh later before trying again.',
+          'Payment status uncertain',
+          transaction.resultDescription ??
+              'We could not confirm dispatch. Reconcile this transaction before retrying.',
+          icon: Icons.help_outline,
+          iconColor: Colors.amber,
         ),
-        _refreshButton(),
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.icon(
+          onPressed: () =>
+              ref.read(paymentControllerProvider.notifier).refreshStatus(),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Check Again'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(
+          onPressed: () =>
+              ref.read(paymentControllerProvider.notifier).reset(),
+          child: const Text('Cancel'),
+        ),
       ],
     ),
     PaymentPaidAvailable(:final transaction) => _resolutionActions(transaction),
-    PaymentConsumed() => _statusCard(
-      'Resolved',
-      'The paid entitlement was consumed successfully.',
+    PaymentConsumed() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _statusCard(
+          'Resolved',
+          'The paid entitlement was consumed successfully.',
+          icon: Icons.check_circle_outline,
+          iconColor: AppColors.success,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Done'),
+        ),
+      ],
     ),
     PaymentFailed(:final message) => Column(
-      children: [_statusCard('Payment not completed', message), _phoneForm()],
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _statusCard(
+          'Payment not completed',
+          message,
+          icon: Icons.error_outline,
+          iconColor: Theme.of(context).colorScheme.error,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.icon(
+          onPressed: () =>
+              ref.read(paymentControllerProvider.notifier).reset(),
+          icon: const Icon(Icons.replay),
+          label: const Text('Try Again'),
+        ),
+      ],
     ),
   };
 
@@ -147,7 +225,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
         keyboardType: TextInputType.phone,
         decoration: const InputDecoration(
           labelText: 'M-Pesa phone number',
-          hintText: '254712345678',
+          hintText: '0712345678 or 254712345678',
+          prefixIcon: Icon(Icons.phone_android),
           border: OutlineInputBorder(),
         ),
       ),
@@ -159,15 +238,33 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
     ],
   );
 
-  Widget _statusCard(String title, String message) => Card(
+  Widget _statusCard(
+    String title,
+    String message, {
+    IconData? icon,
+    Color? iconColor,
+  }) => Card(
     child: Padding(
       padding: AppSpacing.paddingMd,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: iconColor, size: 24),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(message),
@@ -176,25 +273,20 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen>
     ),
   );
 
-  Widget _refreshButton() => OutlinedButton.icon(
-    onPressed: () =>
-        ref.read(paymentControllerProvider.notifier).refreshStatus(),
-    icon: const Icon(Icons.refresh),
-    label: const Text('Refresh payment status'),
-  );
-
   Widget _resolutionActions(PaymentTransaction transaction) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _statusCard(
         'Payment confirmed',
-        'KES ${transaction.amount.toStringAsFixed(0)} is available for this occurrence.',
+        'KES ${transaction.amount.toStringAsFixed(0)} is available for this occurrence.${transaction.receiptNumber != null ? " Receipt: ${transaction.receiptNumber}" : ""}',
+        icon: Icons.check_circle_rounded,
+        iconColor: AppColors.success,
       ),
       const SizedBox(height: AppSpacing.md),
       FilledButton(
         onPressed: () =>
             ref.read(paymentControllerProvider.notifier).consumeFull(),
-        child: const Text('Full override'),
+        child: const Text('Full override (Cancel Task)'),
       ),
       const SizedBox(height: AppSpacing.sm),
       OutlinedButton(

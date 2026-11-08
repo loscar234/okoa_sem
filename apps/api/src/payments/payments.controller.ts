@@ -41,12 +41,35 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @Post(':transactionId/consume')
   @HttpCode(HttpStatus.OK)
-  consume(@CurrentUser() user: CurrentUserPayload, @Param('transactionId') transactionId: string, @Body() dto: ConsumeEntitlementDto) {
+  consume(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('transactionId') transactionId: string,
+    @Body() dto: ConsumeEntitlementDto,
+  ) {
     return this.payments.consume(user.userId, transactionId, dto);
   }
 
   @Public()
   @Post('daraja/callback')
+  @HttpCode(HttpStatus.OK)
+  callback(@Body() dto: DarajaCallbackDto) {
+    return this.payments.handleCallback(dto as unknown as Record<string, unknown>);
+  }
+
+  @Public()
+  @Post('callback')
+  @HttpCode(HttpStatus.OK)
+  callbackAlias(@Body() dto: DarajaCallbackDto) {
+    return this.payments.handleCallback(dto as unknown as Record<string, unknown>);
+  }
+}
+
+@Controller('daraja')
+export class DarajaWebhookController {
+  constructor(private readonly payments: PaymentsService) {}
+
+  @Public()
+  @Post('callback')
   @HttpCode(HttpStatus.OK)
   callback(@Body() dto: DarajaCallbackDto) {
     return this.payments.handleCallback(dto as unknown as Record<string, unknown>);

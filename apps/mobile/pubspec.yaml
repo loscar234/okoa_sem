@@ -66,11 +66,7 @@ hooks:
   user_defines:
     sqlite3:
       source:
-        android: system
         linux: system
-        default: sqlite3
-      name:
-        android: sqlite
         default: sqlite3
 
 # For information on the generic Dart part of this file, see the

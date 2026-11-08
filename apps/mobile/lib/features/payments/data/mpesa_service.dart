@@ -329,9 +329,14 @@ class MpesaService {
           'Insufficient funds: Your M-Pesa account balance is too low for KES 20.',
         );
       }
-      if (resultCode == 1037 || resultCode == 2001) {
-        return const MpesaPollResult.timeout(
-          'M-Pesa prompt timed out: Please try again.',
+      if (resultCode == 2001) {
+        return const MpesaPollResult.failed(
+          'Incorrect M-Pesa PIN or invalid initiator information.',
+        );
+      }
+      if (resultCode == 1037) {
+        return const MpesaPollResult.failed(
+          'M-Pesa prompt timed out. Could not reach user phone.',
         );
       }
 

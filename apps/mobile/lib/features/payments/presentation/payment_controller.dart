@@ -75,6 +75,15 @@ class PaymentController extends Notifier<PaymentState> {
     return const PaymentIdle();
   }
 
+  void reset() {
+    _generation++;
+    _timer?.cancel();
+    _pollingStartedAt = null;
+    _idempotencyKey = null;
+    _transactionId = null;
+    state = const PaymentIdle();
+  }
+
   Future<void> recover(String occurrenceId) async {
     final generation = ++_generation;
     _timer?.cancel();
@@ -132,7 +141,7 @@ class PaymentController extends Notifier<PaymentState> {
       onSuccess: (PaymentTransaction transaction) =>
           _evaluate(transaction, generation),
       onFailure: (Failure failure) {
-        if (state is! PaymentStillChecking) {
+        if (state is! PaymentStillChecking && state is! PaymentPending) {
           state = PaymentFailed(failure.message);
         }
       },

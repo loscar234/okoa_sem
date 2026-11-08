@@ -15,6 +15,7 @@ class PaymentRepositoryImpl implements PaymentRepository {
     required String occurrenceId,
     required String phoneNumber,
     required String idempotencyKey,
+    String? taskId,
   }) => _request(() async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/payments/initiate',
@@ -22,6 +23,7 @@ class PaymentRepositoryImpl implements PaymentRepository {
         'occurrenceId': occurrenceId,
         'phoneNumber': phoneNumber,
         'idempotencyKey': idempotencyKey,
+        'taskId': ?taskId,
       },
     );
     return PaymentTransaction.fromJson(response.data!);

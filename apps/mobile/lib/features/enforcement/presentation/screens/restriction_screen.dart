@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../../shared/layout/responsive_layout.dart';
@@ -11,7 +12,11 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
-import '../../../payments/data/mpesa_service.dart';
+import 'package:uuid/uuid.dart';
+import '../../../payments/domain/entities/payment_transaction.dart';
+import '../../../payments/domain/repositories/payment_repository.dart';
+import '../../../payments/presentation/payment_controller.dart';
+import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
 import '../../../tasks/presentation/controllers/task_list_controller.dart';
 import '../../data/enforcement_audit_service.dart';
@@ -52,6 +57,8 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
   Timer? _mpesaPollTimer;
   bool _isMpesaWaiting = false;
   bool _isMpesaUnlocked = false;
+  bool _isMpesaStillChecking = false;
+  PaymentTransaction? _activePaymentTransaction;
   int _pollSecondsElapsed = 0;
   final TextEditingController _phoneController = TextEditingController(
     text: '254712345678',
@@ -246,28 +253,11 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       return;
     }
 
-    final mpesaService = await ref.read(mpesaServiceProvider.future);
-    final isOnline = await mpesaService.hasInternetConnection();
-    if (!isOnline) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No internet connection'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-      return;
-    }
-
     if (!mounted) return;
-    await _showMpesaPaymentDialog(task, mpesaService);
+    await _showMpesaPaymentDialog(task);
   }
 
-  Future<void> _showMpesaPaymentDialog(
-    TaskEntity? task,
-    MpesaService mpesaService,
-  ) async {
+  Future<void> _showMpesaPaymentDialog(TaskEntity? task) async {
     final remainingOverrides = 3 - (task?.overrideCount ?? 0);
 
     if (!mounted) return;
@@ -366,8 +356,8 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () {
-                final rawPhone = _phoneController.text.trim();
-                if (!mpesaService.isValidKenyanPhoneNumber(rawPhone)) {
+                final rawPhone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+                if (!RegExp(r'^(\+?254|0)?[17]\d{8}$').hasMatch(rawPhone)) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
@@ -388,18 +378,76 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     );
 
     if (confirmed == true && mounted) {
-      final phone = _phoneController.text.trim();
+      final phone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
       setState(() {
         _isMpesaWaiting = true;
+        _isMpesaStillChecking = false;
+        _isMpesaUnlocked = false;
       });
 
       try {
-        final response = await mpesaService.initiateStkPush(
+        final controller = ref.read(enforcementControllerProvider.notifier);
+        var activeOccurrence = controller.currentActiveOccurrence;
+        if (activeOccurrence == null) {
+          try {
+            final occurrences = await ref
+                .read(scheduleRepositoryProvider)
+                .getOccurrencesForDate(DateTime.now());
+            activeOccurrence = occurrences
+                .where((ScheduleOccurrenceEntity o) => o.templateId == task?.templateId)
+                .firstOrNull ?? occurrences.firstOrNull;
+          } catch (_) {}
+        }
+
+        if (activeOccurrence == null) {
+          if (!mounted) return;
+          setState(() {
+            _isMpesaWaiting = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No active schedule occurrence found for this session.'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+          return;
+        }
+
+        final paymentRepo = ref.read(paymentRepositoryProvider);
+        final idempotencyKey = const Uuid().v4();
+        final response = await paymentRepo.initiate(
+          occurrenceId: activeOccurrence.id,
           phoneNumber: phone,
-          taskId: task?.id ?? 'override',
-          amount: 20.0,
+          idempotencyKey: idempotencyKey,
+          taskId: task?.id,
         );
-        _startMpesaPolling(response.checkoutRequestId, mpesaService);
+
+        response.when(
+          onSuccess: (PaymentTransaction tx) {
+            if (!mounted) return;
+            _activePaymentTransaction = tx;
+            if (tx.status == PaymentStatus.paidAvailable) {
+              setState(() {
+                _isMpesaWaiting = false;
+                _isMpesaUnlocked = true;
+              });
+            } else {
+              _startMpesaPolling(tx.id, paymentRepo);
+            }
+          },
+          onFailure: (Failure failure) {
+            if (!mounted) return;
+            setState(() {
+              _isMpesaWaiting = false;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(failure.message),
+                backgroundColor: AppColors.error,
+              ),
+            );
+          },
+        );
       } catch (e) {
         if (!mounted) return;
         setState(() {
@@ -415,7 +463,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
     }
   }
 
-  void _startMpesaPolling(String checkoutRequestId, MpesaService mpesaService) {
+  void _startMpesaPolling(String transactionId, PaymentRepository paymentRepo) {
     _mpesaPollTimer?.cancel();
     _pollSecondsElapsed = 0;
     _mpesaPollTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
@@ -429,70 +477,56 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         timer.cancel();
         setState(() {
           _isMpesaWaiting = false;
+          _isMpesaStillChecking = true;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('M-Pesa prompt timed out: Please try again.'),
-            backgroundColor: AppColors.error,
+            content: Text('Payment confirmation taking longer than expected. Tap Check Again to verify.'),
+            backgroundColor: Colors.orange,
           ),
         );
         return;
       }
 
-      final status = await mpesaService.queryStkStatus(checkoutRequestId);
+      final statusResult = await paymentRepo.refresh(transactionId);
       if (!mounted) return;
 
-      switch (status) {
-        case MpesaPollSuccess():
-          timer.cancel();
-          setState(() {
-            _isMpesaWaiting = false;
-            _isMpesaUnlocked = true;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Payment confirmed! Choose Partial or Full Override below.',
+      statusResult.when(
+        onSuccess: (PaymentTransaction tx) {
+          _activePaymentTransaction = tx;
+          if (tx.status == PaymentStatus.paidAvailable) {
+            timer.cancel();
+            setState(() {
+              _isMpesaWaiting = false;
+              _isMpesaUnlocked = true;
+              _isMpesaStillChecking = false;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Payment confirmed! Choose Partial or Full Override below.',
+                ),
+                backgroundColor: AppColors.success,
               ),
-              backgroundColor: AppColors.success,
-            ),
-          );
-        case MpesaPollCancelled(:final message):
-          timer.cancel();
-          setState(() {
-            _isMpesaWaiting = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: AppColors.error),
-          );
-        case MpesaPollInsufficientFunds(:final message):
-          timer.cancel();
-          setState(() {
-            _isMpesaWaiting = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: AppColors.error),
-          );
-        case MpesaPollTimeout(:final message):
-          timer.cancel();
-          setState(() {
-            _isMpesaWaiting = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: AppColors.error),
-          );
-        case MpesaPollFailed(:final message):
-          timer.cancel();
-          setState(() {
-            _isMpesaWaiting = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: AppColors.error),
-          );
-        case MpesaPollPending():
-          // Continue polling while user enters PIN
-          break;
-      }
+            );
+          } else if (tx.status == PaymentStatus.failed) {
+            timer.cancel();
+            setState(() {
+              _isMpesaWaiting = false;
+              _isMpesaStillChecking = false;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(tx.resultDescription ?? 'Payment failed.'),
+                backgroundColor: AppColors.error,
+              ),
+            );
+          }
+        },
+        onFailure: (Failure failure) {
+          // Keep polling during transient failure
+        },
+      );
     });
   }
 
@@ -512,6 +546,19 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
 
     final newStartStr =
         '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
+    final activeTx = _activePaymentTransaction;
+    if (activeTx != null) {
+      try {
+        final paymentRepo = ref.read(paymentRepositoryProvider);
+        final nowDt = DateTime.now();
+        await paymentRepo.consume(
+          transactionId: activeTx.id,
+          type: PaidOverrideType.partial,
+          newStartTime: DateTime(nowDt.year, nowDt.month, nowDt.day, picked.hour, picked.minute),
+        );
+      } catch (_) {}
+    }
 
     final taskRepo = ref.read(taskRepositoryProvider);
     final updatedTask = task.copyWith(
@@ -544,6 +591,17 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
   Future<void> _executeFullOverride() async {
     final task = _resolveTask();
     if (task == null) return;
+
+    final activeTx = _activePaymentTransaction;
+    if (activeTx != null) {
+      try {
+        final paymentRepo = ref.read(paymentRepositoryProvider);
+        await paymentRepo.consume(
+          transactionId: activeTx.id,
+          type: PaidOverrideType.full,
+        );
+      } catch (_) {}
+    }
 
     final taskRepo = ref.read(taskRepositoryProvider);
     final updatedTask = task.copyWith(
@@ -675,6 +733,65 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
               label: 'Full Override (Cancel Task)',
               icon: const Icon(Icons.delete_sweep_outlined, size: 18),
               onPressed: _executeFullOverride,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_isMpesaStillChecking) {
+      return Container(
+        key: const Key('mpesa_still_checking_container'),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: Colors.orange.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: Colors.orange.withValues(alpha: 0.4),
+          ),
+        ),
+        child: Column(
+          children: [
+            const Icon(Icons.hourglass_top_outlined, color: Colors.orange, size: 28),
+            const SizedBox(height: AppSpacing.sm),
+            const Text(
+              'Payment confirmation in progress',
+              key: Key('mpesa_still_checking_text'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: Colors.orange,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'If you completed the PIN prompt on your phone, tap Check Again below.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.icon(
+              key: const Key('mpesa_check_again_button'),
+              onPressed: () {
+                final txId = _activePaymentTransaction?.id;
+                if (txId == null) return;
+                setState(() {
+                  _isMpesaWaiting = true;
+                  _isMpesaStillChecking = false;
+                });
+                final paymentRepo = ref.read(paymentRepositoryProvider);
+                _startMpesaPolling(txId, paymentRepo);
+              },
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Check Again'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: _cancelMpesaWaiting,
+              child: const Text('Cancel / Retry'),
             ),
           ],
         ),

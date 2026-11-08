@@ -8,6 +8,7 @@ abstract interface class PaymentRepository {
     required String occurrenceId,
     required String phoneNumber,
     required String idempotencyKey,
+    String? taskId,
   });
   Future<Result<PaymentTransaction?>> activeForOccurrence(String occurrenceId);
   Future<Result<PaymentTransaction>> refresh(String transactionId);
