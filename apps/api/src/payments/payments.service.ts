@@ -57,8 +57,35 @@ export class PaymentsService {
   }
 
   async initiate(userId: string, dto: InitiatePaymentDto) {
-    const occurrence = await this.prisma.scheduleOccurrence.findFirst({ where: { id: dto.occurrenceId, userId } });
-    if (!occurrence) throw new NotFoundException('Schedule occurrence not found.');
+    let occurrence = await this.prisma.scheduleOccurrence.findFirst({ where: { id: dto.occurrenceId, userId } });
+    if (!occurrence) {
+      // In offline-first architecture, the user may have created the schedule occurrence locally on mobile.
+      // Auto-provision a template and occurrence for this user so they can initiate payment and receive their STK prompt.
+      let template = await this.prisma.scheduleTemplate.findFirst({ where: { userId } });
+      if (!template) {
+        template = await this.prisma.scheduleTemplate.create({
+          data: {
+            userId,
+            name: 'Local Mobile Schedule',
+            startTime: '00:00',
+            endTime: '23:59',
+            daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+            recurrenceType: 'daily',
+            isActive: true,
+          },
+        });
+      }
+      occurrence = await this.prisma.scheduleOccurrence.create({
+        data: {
+          id: dto.occurrenceId,
+          templateId: template.id,
+          userId,
+          scheduledDate: new Date().toISOString().slice(0, 10),
+          status: OccurrenceStatus.PENDING,
+        },
+      });
+      this.logger.log(`Provisioned missing local occurrence ${dto.occurrenceId} for user ${userId}`);
+    }
     if (
       occurrence.status === OccurrenceStatus.COMPLETED ||
       occurrence.status === OccurrenceStatus.CANCELLED ||
@@ -89,12 +116,20 @@ export class PaymentsService {
       }
     }
 
+    let validTaskId: string | undefined = undefined;
+    if (dto.taskId) {
+      const task = await this.prisma.task.findFirst({ where: { id: dto.taskId, userId } });
+      if (task) {
+        validTaskId = task.id;
+      }
+    }
+
     const normalizedPhone = this.normalizePhone(dto.phoneNumber);
     const tx = await this.prisma.paymentTransaction.create({
       data: {
         userId,
         occurrenceId: occurrence.id,
-        taskId: dto.taskId,
+        taskId: validTaskId,
         idempotencyKey: dto.idempotencyKey,
         phoneNumber: normalizedPhone,
         amount: new Prisma.Decimal(PAYMENT_AMOUNT),

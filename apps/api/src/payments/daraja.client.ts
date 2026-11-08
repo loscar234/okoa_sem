@@ -42,6 +42,9 @@ export class DarajaClient {
   private readonly passkey = process.env.DARAJA_PASSKEY ?? '';
   private readonly callbackUrl = process.env.DARAJA_CALLBACK_URL ?? '';
 
+  private cachedToken: string | null = null;
+  private tokenExpiresAt = 0;
+
   private requireConfig(): void {
     if (!this.consumerKey || !this.consumerSecret || !this.shortcode || !this.passkey || !this.callbackUrl) {
       throw new ServiceUnavailableException('M-Pesa payment service is not configured.');
@@ -63,14 +66,28 @@ export class DarajaClient {
 
   private async accessToken(): Promise<string> {
     this.requireConfig();
+    const now = Date.now();
+    if (this.cachedToken && now < this.tokenExpiresAt - 60000) {
+      return this.cachedToken;
+    }
+
     const credentials = Buffer.from(`${this.consumerKey}:${this.consumerSecret}`).toString('base64');
     const response = await fetch(`${this.baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
       headers: { Authorization: `Basic ${credentials}` },
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) throw new ServiceUnavailableException('M-Pesa authentication failed.');
-    const data = (await response.json()) as { access_token?: string };
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      this.logger.error(`M-Pesa OAuth failed with HTTP ${response.status}: ${errorText}`);
+      throw new ServiceUnavailableException('M-Pesa authentication failed.');
+    }
+    const data = (await response.json()) as { access_token?: string; expires_in?: string };
     if (!data.access_token) throw new ServiceUnavailableException('M-Pesa authentication response was invalid.');
+
+    const ttlSeconds = parseInt(data.expires_in ?? '3599', 10);
+    this.cachedToken = data.access_token;
+    this.tokenExpiresAt = now + ttlSeconds * 1000;
+
     return data.access_token;
   }
 

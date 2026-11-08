@@ -127,7 +127,9 @@ class AuthInterceptor extends QueuedInterceptor {
                     'Bearer $newAccessToken';
                 retryOptions.extra['isRetry'] = true;
 
-                final retryResponse = await dio.fetch<dynamic>(retryOptions);
+                final retryResponse = await refreshDio.fetch<dynamic>(
+                  retryOptions,
+                );
                 return handler.resolve(retryResponse);
               }
             }
