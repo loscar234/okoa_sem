@@ -62,6 +62,13 @@ dev_dependencies:
   build_runner: ^2.16.2
   mocktail: ^1.0.5
 
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        linux: system
+        default: sqlite3
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
