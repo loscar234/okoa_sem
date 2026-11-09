@@ -133,7 +133,7 @@ void main() {
           data: {'tasks': <dynamic>[]},
         );
 
-        when(() => mockDio.fetch<dynamic>(any()))
+        when(() => mockRefreshDio.fetch<dynamic>(any()))
             .thenAnswer((_) async => retryResponse);
 
         final handler = MockErrorInterceptorHandler();
@@ -161,7 +161,7 @@ void main() {
           equals('Bearer new_rotated_access_token'),
         );
         expect(requestOptions.extra['isRetry'], isTrue);
-        verify(() => mockDio.fetch<dynamic>(requestOptions)).called(1);
+        verify(() => mockRefreshDio.fetch<dynamic>(requestOptions)).called(1);
         verify(() => handler.resolve(retryResponse)).called(1);
         expect(sessionExpiredCalled, isFalse);
       },
