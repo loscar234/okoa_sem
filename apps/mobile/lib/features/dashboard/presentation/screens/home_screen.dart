@@ -101,6 +101,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final authState = ref.watch(authControllerProvider);
     final user = authState.value;
 
+    final taskListAsync = ref.watch(taskListControllerProvider);
+    final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
+    final agendaAsync = ref.watch(agendaControllerProvider);
+
+    final tasks = taskListAsync.value ?? const <TaskEntity>[];
+    final folders = foldersAsync.value ?? const <ScheduleFolderEntity>[];
+    final occurrences = agendaAsync.value ?? const <ScheduleOccurrenceEntity>[];
+
+    final commitments = _computeTodayCommitments(
+      allTasks: tasks,
+      folders: folders,
+      allOccurrences: occurrences,
+      now: now,
+    );
+
     return Scaffold(
       key: const Key('home_screen'),
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -134,10 +149,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         ref.read(authControllerProvider.notifier).logout(),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  _TodayProgressCard(now: now),
+                  _TodayProgressCard(commitments: commitments),
                   const SizedBox(height: AppSpacing.lg),
                   const _QuickActionsRow(),
-                  _TodayTasksSection(now: now),
+                  _TodayTasksSection(
+                    commitments: commitments,
+                    hasError: taskListAsync.hasError,
+                    onRetry: () => _triggerFullRefresh(),
+                  ),
                   const SizedBox(height: AppSpacing.lg),
                   const _TomorrowUnwrittenCard(),
                   const SizedBox(height: AppSpacing.xl),
@@ -153,44 +172,94 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 }
 
 // =============================================================================
-// Helper Functions for Dynamic Task Filtering and Status Evaluation
+// Helper Functions and State for Canonical Current-Day Commitments
 // =============================================================================
 
+/// Canonical state representing the user's current-day commitments and derived progress metrics.
+class TodayCommitmentsState {
+  final List<TaskEntity> tasks;
+  final int total;
+  final int completed;
+  final int notCompleted;
+  final int percentage;
+  final double progressValue;
+  final bool Function(TaskEntity task) isTaskCompleted;
+
+  const TodayCommitmentsState({
+    required this.tasks,
+    required this.total,
+    required this.completed,
+    required this.notCompleted,
+    required this.percentage,
+    required this.progressValue,
+    required this.isTaskCompleted,
+  });
+}
+
+/// Parses a 'YYYY-MM-DD' date string into a local [DateTime] at midnight.
+DateTime? _parseDateKey(String? dateKey) {
+  if (dateKey == null || dateKey.trim().isEmpty) return null;
+  final parts = dateKey.trim().split('-');
+  if (parts.length == 3) {
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final d = int.tryParse(parts[2]);
+    if (y != null && m != null && d != null) {
+      return DateTime(y, m, d);
+    }
+  }
+  return null;
+}
+
+/// Checks whether [dateTime] belongs within the current local calendar day:
+/// [startOfToday, startOfTomorrow).
+bool _isDateInTodayRange(
+  DateTime dateTime,
+  DateTime startOfToday,
+  DateTime startOfTomorrow,
+) {
+  final local = dateTime.toLocal();
+  return !local.isBefore(startOfToday) && local.isBefore(startOfTomorrow);
+}
+
+/// Filters [allTasks] to return ONLY tasks whose scheduled occurrence belongs within
+/// the user's current local calendar day: [startOfToday, startOfTomorrow).
 List<TaskEntity> _getTodayTasks({
   required List<TaskEntity> allTasks,
   required List<ScheduleFolderEntity> folders,
   required DateTime now,
 }) {
-  final todayKey =
-      '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final startOfTomorrow = DateTime(now.year, now.month, now.day + 1);
 
   return allTasks.where((t) {
     if (t.isArchived && t.status.toUpperCase() != 'OVERRIDDEN') {
       return false;
     }
-    // 1. Explicit dateKey matching today
-    if (t.dateKey != null && t.dateKey!.isNotEmpty) {
-      if (t.dateKey == todayKey) return true;
+
+    // 1. Explicit authoritative dateKey assigned to this task
+    final explicitDate = _parseDateKey(t.dateKey);
+    if (explicitDate != null) {
+      return _isDateInTodayRange(explicitDate, startOfToday, startOfTomorrow);
     }
-    // 2. Belongs to a schedule folder that is scheduled for today
+
+    // 2. Parent schedule folder dateKey or recurring recurrence rules
     if (t.templateId != null && t.templateId!.isNotEmpty) {
       final folder = folders.where((f) => f.id == t.templateId).firstOrNull;
-      if (folder != null && folder.isToday) return true;
-    }
-    // 3. Has a scheduled start time matching today's calendar date
-    if (t.scheduledStartDateTime != null) {
-      final start = t.scheduledStartDateTime!.toLocal();
-      if (start.year == now.year &&
-          start.month == now.month &&
-          start.day == now.day) {
-        return true;
+      if (folder != null) {
+        final folderDate = _parseDateKey(folder.template.dateKey);
+        if (folderDate != null) {
+          return _isDateInTodayRange(folderDate, startOfToday, startOfTomorrow);
+        }
+        if (folder.template.isRecurring) {
+          return folder.template.recurrenceRules.contains(now.weekday);
+        }
       }
     }
-    // 4. Was created today
-    final created = t.createdAt.toLocal();
-    return created.year == now.year &&
-        created.month == now.month &&
-        created.day == now.day;
+
+    // 3. Fallback for standalone/legacy tasks or unit-test fixtures without dateKey:
+    // strictly bound createdAt local calendar date to [startOfToday, startOfTomorrow)
+    return _isDateInTodayRange(t.createdAt, startOfToday, startOfTomorrow);
   }).toList();
 }
 
@@ -198,6 +267,94 @@ bool _isTaskCompleted(TaskEntity task) {
   return task.isCompleted ||
       task.status.toUpperCase() == 'COMPLETED' ||
       task.status.toUpperCase() == 'OVERRIDDEN';
+}
+
+/// Establishes the single canonical source of truth for the Home Dashboard:
+/// Computes today's commitments, progress ratio, and completion status identically.
+TodayCommitmentsState _computeTodayCommitments({
+  required List<TaskEntity> allTasks,
+  required List<ScheduleFolderEntity> folders,
+  required List<ScheduleOccurrenceEntity> allOccurrences,
+  required DateTime now,
+}) {
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final startOfTomorrow = DateTime(now.year, now.month, now.day + 1);
+
+  // 1. Authoritative today's tasks
+  final tasksToday = _getTodayTasks(
+    allTasks: allTasks,
+    folders: folders,
+    now: now,
+  );
+
+  // 2. Authoritative today's occurrences (for occurrence-based completion or standalone occurrences)
+  final todayOccurrences = allOccurrences.where((occ) {
+    if (occ.status.toLowerCase() == 'cancelled') return false;
+    final occDate = occ.scheduledDate.toLocal();
+    return !occDate.isBefore(startOfToday) && occDate.isBefore(startOfTomorrow);
+  }).toList();
+
+  // 3. Resolve completed occurrences and templates
+  final completedOccurrences = todayOccurrences
+      .where((occ) => occ.status.toLowerCase() == 'completed')
+      .toList();
+  final completedTemplateIds = completedOccurrences
+      .map((occ) => occ.templateId)
+      .toSet();
+
+  final completedTaskIdsFromOccurrences = <String>{};
+  for (final folder in folders) {
+    if (completedTemplateIds.contains(folder.id)) {
+      completedTaskIdsFromOccurrences.add(folder.template.taskId);
+      for (final t in folder.tasks) {
+        completedTaskIdsFromOccurrences.add(t.id);
+      }
+    }
+  }
+
+  bool isTaskItemCompleted(TaskEntity task) {
+    if (_isTaskCompleted(task)) return true;
+    if (completedTaskIdsFromOccurrences.contains(task.id)) return true;
+    if (task.templateId != null &&
+        completedTemplateIds.contains(task.templateId)) {
+      return true;
+    }
+    return false;
+  }
+
+  // 4. Single canonical source of truth for total & completed metrics:
+  // When tasks are scheduled for today, tasksToday is the authoritative dataset.
+  // When only schedule occurrences exist (e.g. pure calendar occurrences without tasks),
+  // todayOccurrences serves as the data source.
+  final int total;
+  final int completed;
+
+  if (tasksToday.isNotEmpty) {
+    total = tasksToday.length;
+    completed = tasksToday.where(isTaskItemCompleted).length;
+  } else if (todayOccurrences.isNotEmpty) {
+    total = todayOccurrences.length;
+    completed = completedOccurrences.length;
+  } else {
+    total = 0;
+    completed = 0;
+  }
+
+  final int notCompleted = (total - completed).clamp(0, total);
+  final int percentage = total > 0 ? ((completed / total) * 100).round() : 0;
+  final double progressValue = total > 0
+      ? (completed / total).clamp(0.0, 1.0)
+      : 0.0;
+
+  return TodayCommitmentsState(
+    tasks: tasksToday,
+    total: total,
+    completed: completed,
+    notCompleted: notCompleted,
+    percentage: percentage,
+    progressValue: progressValue,
+    isTaskCompleted: isTaskItemCompleted,
+  );
 }
 
 // =============================================================================
@@ -332,13 +489,13 @@ class _CircularHeaderButton extends StatelessWidget {
 // 2. Today's Progress Card (Live Dynamic Database Binding)
 // =============================================================================
 
-class _TodayProgressCard extends ConsumerWidget {
-  final DateTime now;
+class _TodayProgressCard extends StatelessWidget {
+  final TodayCommitmentsState commitments;
 
-  const _TodayProgressCard({required this.now});
+  const _TodayProgressCard({required this.commitments});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final primaryColor = colorScheme.primary;
@@ -347,87 +504,11 @@ class _TodayProgressCard extends ConsumerWidget {
     final onSurfaceVariant = colorScheme.onSurfaceVariant;
     final outline = colorScheme.outline;
 
-    // 1. Listen to TaskListController (backed by local SQLite database)
-    final taskListAsync = ref.watch(taskListControllerProvider);
-    // 2. Listen to Schedule Folders (backed by joined SQLite template + tasks)
-    final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
-    // 3. Listen to AgendaController (backed by local SQLite occurrences)
-    final agendaAsync = ref.watch(agendaControllerProvider);
-
-    final tasks = taskListAsync.value ?? const <TaskEntity>[];
-    final folders = foldersAsync.value ?? const <ScheduleFolderEntity>[];
-
-    final tasksToday = _getTodayTasks(
-      allTasks: tasks,
-      folders: folders,
-      now: now,
-    );
-
-    final occurrences = agendaAsync.value ?? const <ScheduleOccurrenceEntity>[];
-    final todayOccurrences = occurrences.where((occ) {
-      final d = occ.scheduledDate.toLocal();
-      return d.year == now.year && d.month == now.month && d.day == now.day;
-    }).toList();
-
-    int totalTasks = 0;
-    int completedTasks = 0;
-
-    // Build sets of completed templates and completed tasks from occurrences
-    final completedOccurrences = todayOccurrences
-        .where((occ) => occ.status.toLowerCase() == 'completed')
-        .toList();
-    final completedTemplateIds = completedOccurrences
-        .map((occ) => occ.templateId)
-        .toSet();
-
-    final completedTaskIdsFromOccurrences = <String>{};
-    for (final folder in folders) {
-      if (completedTemplateIds.contains(folder.id)) {
-        completedTaskIdsFromOccurrences.add(folder.template.taskId);
-        for (final t in folder.tasks) {
-          completedTaskIdsFromOccurrences.add(t.id);
-        }
-      }
-    }
-
-    bool isTaskItemCompleted(TaskEntity task) {
-      if (_isTaskCompleted(task)) return true;
-      if (completedTaskIdsFromOccurrences.contains(task.id)) return true;
-      if (task.templateId != null &&
-          completedTemplateIds.contains(task.templateId)) {
-        return true;
-      }
-      return false;
-    }
-
-    if (tasksToday.isNotEmpty) {
-      totalTasks = tasksToday.length >= todayOccurrences.length
-          ? tasksToday.length
-          : todayOccurrences.length;
-      completedTasks = tasksToday.where(isTaskItemCompleted).length;
-      if (completedTasks < completedOccurrences.length) {
-        completedTasks = completedOccurrences.length;
-      }
-      if (totalTasks < completedTasks) {
-        totalTasks = completedTasks;
-      }
-    } else if (todayOccurrences.isNotEmpty) {
-      totalTasks = todayOccurrences.length;
-      completedTasks = completedOccurrences.length;
-    }
-
-    final int uncompletedTasks = (totalTasks - completedTasks).clamp(
-      0,
-      totalTasks,
-    );
-
-    final int percentage = totalTasks > 0
-        ? ((completedTasks / totalTasks) * 100).round()
-        : 0;
-
-    final double progressValue = totalTasks > 0
-        ? (completedTasks / totalTasks).clamp(0.0, 1.0)
-        : 0.0;
+    final totalTasks = commitments.total;
+    final completedTasks = commitments.completed;
+    final uncompletedTasks = commitments.notCompleted;
+    final percentage = commitments.percentage;
+    final progressValue = commitments.progressValue;
 
     return Container(
       key: const Key('home_progress_card'),
@@ -542,13 +623,16 @@ class _TodayProgressCard extends ConsumerWidget {
                     ],
                   ),
                 ],
-                // Off-screen semantics keys for compatibility
-                Opacity(
-                  opacity: 0.0,
-                  child: SizedBox(
-                    width: 0,
-                    height: 0,
-                    child: Row(
+                // Semantic compatibility keys for testing without layout overflow
+                SizedBox(
+                  width: 0,
+                  height: 0,
+                  child: OverflowBox(
+                    minWidth: 0,
+                    maxWidth: 0,
+                    minHeight: 0,
+                    maxHeight: 0,
+                    child: Stack(
                       children: [
                         Text(
                           '$totalTasks',
@@ -686,13 +770,19 @@ class _QuickActionsRow extends StatelessWidget {
 // 4. Today's Commitments Section (Active Task Overview)
 // =============================================================================
 
-class _TodayTasksSection extends ConsumerWidget {
-  final DateTime now;
+class _TodayTasksSection extends StatelessWidget {
+  final TodayCommitmentsState commitments;
+  final bool hasError;
+  final VoidCallback? onRetry;
 
-  const _TodayTasksSection({required this.now});
+  const _TodayTasksSection({
+    required this.commitments,
+    this.hasError = false,
+    this.onRetry,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final primaryColor = colorScheme.primary;
@@ -701,17 +791,51 @@ class _TodayTasksSection extends ConsumerWidget {
     final onSurfaceVariant = colorScheme.onSurfaceVariant;
     final outline = colorScheme.outline;
 
-    final taskListAsync = ref.watch(taskListControllerProvider);
-    final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
+    final tasksToday = commitments.tasks;
 
-    final tasks = taskListAsync.value ?? const <TaskEntity>[];
-    final folders = foldersAsync.value ?? const <ScheduleFolderEntity>[];
-
-    final tasksToday = _getTodayTasks(
-      allTasks: tasks,
-      folders: folders,
-      now: now,
-    );
+    if (hasError && tasksToday.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            "TODAY'S COMMITMENTS",
+            style: TextStyle(
+              color: onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: colorScheme.error.withValues(alpha: 0.5),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, color: colorScheme.error, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Failed to load commitments for today.',
+                    style: TextStyle(color: colorScheme.error, fontSize: 13),
+                  ),
+                ),
+                if (onRetry != null)
+                  TextButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     if (tasksToday.isEmpty) {
       return const SizedBox.shrink();
@@ -746,7 +870,7 @@ class _TodayTasksSection extends ConsumerWidget {
         const SizedBox(height: 12),
         Column(
           children: tasksToday.map((task) {
-            final isCompleted = _isTaskCompleted(task);
+            final isCompleted = commitments.isTaskCompleted(task);
             final isRunning = task.isRunning && !isCompleted;
 
             final IconData typeIcon = switch (task.taskType) {
@@ -772,7 +896,7 @@ class _TodayTasksSection extends ConsumerWidget {
               ),
               child: InkWell(
                 onTap: () {
-                  if (task.canEdit) {
+                  if (task.canEdit && !isCompleted) {
                     context.push('/tasks/edit/${task.id}');
                   } else {
                     final reason = task.isRunning

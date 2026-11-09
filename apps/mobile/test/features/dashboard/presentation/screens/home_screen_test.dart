@@ -502,5 +502,205 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      '12. Historical tasks exclusion: tasks from yesterday and 2 days ago are excluded from commitments',
+      (tester) async {
+        final taskYesterday = TaskEntity(
+          id: 'task-yesterday',
+          title: 'Past Task Yesterday',
+          description: '',
+          dateKey: '2026-10-20',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final taskTwoDaysAgo = TaskEntity(
+          id: 'task-2days-ago',
+          title: 'Past Task Two Days Ago',
+          description: '',
+          dateKey: '2026-10-19',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final taskToday = TaskEntity(
+          id: 'task-today-12',
+          title: 'Active Today Task',
+          description: '',
+          dateKey: '2026-10-21',
+          taskType: TaskType.time,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        await tester.pumpWidget(
+          createSubject(tasks: [taskYesterday, taskTwoDaysAgo, taskToday]),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Past Task Yesterday'), findsNothing);
+        expect(find.text('Past Task Two Days Ago'), findsNothing);
+        expect(find.text('Active Today Task'), findsOneWidget);
+
+        expect(find.text('0 of 1 commitments met'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
+        expect(find.text('1 task'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '13. Future tasks exclusion: tasks scheduled for tomorrow are excluded from commitments and progress',
+      (tester) async {
+        final taskTomorrow = TaskEntity(
+          id: 'task-tomorrow',
+          title: 'Future Task Tomorrow',
+          description: '',
+          dateKey: '2026-10-22',
+          taskType: TaskType.time,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final taskToday = TaskEntity(
+          id: 'task-today-13',
+          title: 'Today Task 13',
+          description: '',
+          dateKey: '2026-10-21',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        await tester.pumpWidget(
+          createSubject(tasks: [taskTomorrow, taskToday]),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Future Task Tomorrow'), findsNothing);
+        expect(find.text('Today Task 13'), findsOneWidget);
+        expect(find.text('1 of 1 commitments met'), findsOneWidget);
+        expect(find.text('100%'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '14. Progress percentage is derived strictly from today tasks: completed yesterday + pending today gives 0%',
+      (tester) async {
+        final completedYesterday = TaskEntity(
+          id: 'task-c-yesterday',
+          title: 'Finished Yesterday',
+          description: '',
+          dateKey: '2026-10-20',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final pendingToday = TaskEntity(
+          id: 'task-p-today',
+          title: 'Due Today',
+          description: '',
+          dateKey: '2026-10-21',
+          taskType: TaskType.time,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        await tester.pumpWidget(
+          createSubject(tasks: [completedYesterday, pendingToday]),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('0 of 1 commitments met'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
+        expect(find.text('1 not completed'), findsOneWidget);
+        expect(find.text('Finished Yesterday'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '15. Date boundary separation: only today occurrences in [startOfToday, startOfTomorrow) are included',
+      (tester) async {
+        final yesterdayTask = TaskEntity(
+          id: 'task-d-yesterday',
+          title: 'Yesterday Boundary',
+          description: '',
+          dateKey: '2026-10-20',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final todayTask1 = TaskEntity(
+          id: 'task-d-today-1',
+          title: 'Today Task One',
+          description: '',
+          dateKey: '2026-10-21',
+          taskType: TaskType.time,
+          status: 'COMPLETED',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final todayTask2 = TaskEntity(
+          id: 'task-d-today-2',
+          title: 'Today Task Two',
+          description: '',
+          dateKey: '2026-10-21',
+          taskType: TaskType.time,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        final tomorrowTask = TaskEntity(
+          id: 'task-d-tomorrow',
+          title: 'Tomorrow Boundary',
+          description: '',
+          dateKey: '2026-10-22',
+          taskType: TaskType.time,
+          status: 'PENDING',
+          isArchived: false,
+          createdAt: fixedDate,
+          updatedAt: fixedDate,
+        );
+
+        await tester.pumpWidget(
+          createSubject(
+            tasks: [yesterdayTask, todayTask1, todayTask2, tomorrowTask],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Yesterday Boundary'), findsNothing);
+        expect(find.text('Tomorrow Boundary'), findsNothing);
+        expect(find.text('Today Task One'), findsOneWidget);
+        expect(find.text('Today Task Two'), findsOneWidget);
+        expect(find.text('2 tasks'), findsOneWidget);
+        expect(find.text('1 of 2 commitments met'), findsOneWidget);
+        expect(find.text('50%'), findsOneWidget);
+      },
+    );
   });
 }

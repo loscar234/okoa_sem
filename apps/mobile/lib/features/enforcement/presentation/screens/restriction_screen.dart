@@ -1066,7 +1066,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                             ),
                           ),
                           Text(
-                            'â€¢',
+                            '•',
                             style: TextStyle(
                               color: theme.colorScheme.outline,
                               fontWeight: FontWeight.bold,
