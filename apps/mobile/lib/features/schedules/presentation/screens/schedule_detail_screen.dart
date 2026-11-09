@@ -11,7 +11,7 @@ import '../../../../shared/widgets/section_heading.dart';
 import '../../../../shared/widgets/status_indicator.dart';
 import '../controllers/agenda_controller.dart';
 
-/// Screen displaying the complete details of a specific schedule occurrence,
+/// Screen displaying the complete details of a specific schedule occurrence or template,
 /// including its parent task, timing specifications, and recurrence pattern.
 class ScheduleDetailScreen extends ConsumerWidget {
   final String occurrenceId;
@@ -54,199 +54,376 @@ class ScheduleDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final occurrenceAsync = ref.watch(occurrenceByIdProvider(occurrenceId));
+    final templateDirectAsync = ref.watch(templateByIdProvider(occurrenceId));
+
+    // Handle loading state
+    if (occurrenceAsync.isLoading && templateDirectAsync.isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Schedule Details')),
+        body: const AppLoadingState(message: 'Loading schedule details...'),
+      );
+    }
+
+    final occurrence = occurrenceAsync.value;
+    final directTemplate = templateDirectAsync.value;
+
+    // Both not found or error
+    if (occurrence == null && directTemplate == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Schedule Details'),
+          actions: [
+            IconButton(
+              key: const Key('refresh_schedule_detail_button'),
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
+              onPressed: () {
+                ref.invalidate(occurrenceByIdProvider(occurrenceId));
+                ref.invalidate(templateByIdProvider(occurrenceId));
+              },
+            ),
+          ],
+        ),
+        body: AppErrorState(
+          errorMessage: 'Schedule occurrence not found.',
+          onRetry: () {
+            ref.invalidate(occurrenceByIdProvider(occurrenceId));
+            ref.invalidate(templateByIdProvider(occurrenceId));
+          },
+        ),
+      );
+    }
+
+    // Render occurrence view if occurrence exists
+    if (occurrence != null) {
+      final templateAsync = ref.watch(
+        templateByIdProvider(occurrence.templateId),
+      );
+      final taskAsync = ref.watch(
+        taskForTemplateProvider(occurrence.templateId),
+      );
+      final template = templateAsync.value;
+      final task = taskAsync.value;
+
+      final dateFormatted = occurrence.scheduledDate
+          .toLocal()
+          .toString()
+          .split(' ')
+          .first;
+      final timeWindow =
+          (occurrence.actualStartTime != null &&
+              occurrence.actualEndTime != null)
+          ? '${_formatTime(occurrence.actualStartTime!)} - ${_formatTime(occurrence.actualEndTime!)}'
+          : template != null
+          ? '${template.startTime} - ${template.endTime}'
+          : 'Time not specified';
+
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Schedule Details'),
+          actions: [
+            IconButton(
+              key: const Key('refresh_schedule_detail_button'),
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
+              onPressed: () =>
+                  ref.invalidate(occurrenceByIdProvider(occurrenceId)),
+            ),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: AppSpacing.paddingLg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Task Card
+              AppCard(
+                key: const Key('detail_task_card'),
+                padding: AppSpacing.paddingMd,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHeading(title: 'Associated Task'),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      task?.title ??
+                          (template?.name.isNotEmpty == true
+                              ? template!.name
+                              : 'Task unavailable'),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    if (task?.description.isNotEmpty ?? false) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        task!.description,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    if (task != null)
+                      StatusIndicator(
+                        label: 'TYPE: ${task.taskType.name.toUpperCase()}',
+                        status: StatusType.active,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Timing & Recurrence Card
+              AppCard(
+                key: const Key('detail_timing_card'),
+                padding: AppSpacing.paddingMd,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SectionHeading(
+                      title: 'Timing & Execution',
+                      trailing: StatusIndicator(
+                        label: occurrence.status.toUpperCase(),
+                        status: _mapStatus(occurrence.status),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _DetailRow(
+                      label: 'Scheduled Date',
+                      value: dateFormatted,
+                      icon: Icons.calendar_today_outlined,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _DetailRow(
+                      label: 'Time Window',
+                      value: timeWindow,
+                      icon: Icons.access_time_outlined,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _DetailRow(
+                      label: 'Recurrence Pattern',
+                      value: template != null
+                          ? _formatWeekdays(template.recurrenceRules)
+                          : 'Loading...',
+                      icon: Icons.repeat_outlined,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _DetailRow(
+                      label: 'Timezone Policy',
+                      value: template?.timezonePolicy ?? 'Local',
+                      icon: Icons.public_outlined,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              if (occurrence.status.toLowerCase() == 'pending' ||
+                  occurrence.status.toLowerCase() == 'active') ...[
+                AppButton.primary(
+                  key: const Key('open_paid_resolution_button'),
+                  label: 'Resolve with M-Pesa (KES 20)',
+                  icon: const Icon(Icons.payments_outlined, size: 18),
+                  onPressed: () => context.push('/payments/${occurrence.id}'),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+
+              // Technical Identifiers Card
+              AppCard(
+                key: const Key('detail_identifiers_card'),
+                padding: AppSpacing.paddingMd,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHeading(title: 'System Metadata'),
+                    const SizedBox(height: AppSpacing.sm),
+                    _DetailRow(
+                      label: 'Occurrence ID',
+                      value: occurrence.id,
+                      icon: Icons.tag,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    _DetailRow(
+                      label: 'Template ID',
+                      value: occurrence.templateId,
+                      icon: Icons.bookmark_border,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              if (task != null)
+                AppButton.secondary(
+                  key: const Key('edit_associated_task_button'),
+                  label: 'View / Edit Task',
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  onPressed: () => context.push('/tasks/edit/${task.id}'),
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton.primary(
+                key: const Key('back_to_agenda_button'),
+                label: 'Back to Agenda',
+                onPressed: () => context.pop(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Direct recurring template view
+    final template = directTemplate!;
+    final taskAsync = ref.watch(taskForTemplateProvider(template.id));
+    final task = taskAsync.value;
+    final status = (task != null && task.isArchived) ? 'PAUSED' : 'ACTIVE';
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Schedule Details'),
+        title: const Text('Recurring Schedule Details'),
         actions: [
           IconButton(
             key: const Key('refresh_schedule_detail_button'),
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: () => ref.refresh(occurrenceByIdProvider(occurrenceId)),
+            onPressed: () => ref.invalidate(templateByIdProvider(occurrenceId)),
           ),
         ],
       ),
-      body: occurrenceAsync.when(
-        loading: () =>
-            const AppLoadingState(message: 'Loading schedule details...'),
-        error: (error, _) => AppErrorState(
-          errorMessage: 'Failed to load schedule occurrence: $error',
-          onRetry: () => ref.refresh(occurrenceByIdProvider(occurrenceId)),
-        ),
-        data: (occurrence) {
-          if (occurrence == null) {
-            return AppErrorState(
-              errorMessage: 'Schedule occurrence not found.',
-              onRetry: () => ref.refresh(occurrenceByIdProvider(occurrenceId)),
-            );
-          }
-
-          final templateAsync = ref.watch(
-            templateByIdProvider(occurrence.templateId),
-          );
-          final taskAsync = ref.watch(
-            taskForTemplateProvider(occurrence.templateId),
-          );
-
-          final template = templateAsync.value;
-          final task = taskAsync.value;
-
-          final dateFormatted = occurrence.scheduledDate
-              .toLocal()
-              .toString()
-              .split(' ')
-              .first;
-
-          final timeWindow =
-              (occurrence.actualStartTime != null &&
-                  occurrence.actualEndTime != null)
-              ? '${_formatTime(occurrence.actualStartTime!)} - ${_formatTime(occurrence.actualEndTime!)}'
-              : template != null
-              ? '${template.startTime} - ${template.endTime}'
-              : 'Time not specified';
-
-          return SingleChildScrollView(
-            padding: AppSpacing.paddingLg,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Task Card
-                AppCard(
-                  key: const Key('detail_task_card'),
-                  padding: AppSpacing.paddingMd,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeading(title: 'Associated Task'),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        task?.title ?? 'Loading task...',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      if (task?.description.isNotEmpty ?? false) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          task!.description,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.sm),
-                      if (task != null)
-                        StatusIndicator(
-                          label: 'TYPE: ${task.taskType.name.toUpperCase()}',
-                          status: StatusType.active,
-                        ),
-                    ],
+      body: SingleChildScrollView(
+        padding: AppSpacing.paddingLg,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Task Card
+            AppCard(
+              key: const Key('detail_task_card'),
+              padding: AppSpacing.paddingMd,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionHeading(title: 'Associated Task'),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    task?.title ??
+                        (template.name.isNotEmpty
+                            ? template.name
+                            : 'Task unavailable'),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
+                  if (task?.description.isNotEmpty ?? false) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      task!.description,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  if (task != null)
+                    StatusIndicator(
+                      label: 'TYPE: ${task.taskType.name.toUpperCase()}',
+                      status: StatusType.active,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
 
-                // Timing & Recurrence Card
-                AppCard(
-                  key: const Key('detail_timing_card'),
-                  padding: AppSpacing.paddingMd,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionHeading(
-                        title: 'Timing & Execution',
-                        trailing: StatusIndicator(
-                          label: occurrence.status.toUpperCase(),
-                          status: _mapStatus(occurrence.status),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _DetailRow(
-                        label: 'Scheduled Date',
-                        value: dateFormatted,
-                        icon: Icons.calendar_today_outlined,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _DetailRow(
-                        label: 'Time Window',
-                        value: timeWindow,
-                        icon: Icons.access_time_outlined,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _DetailRow(
-                        label: 'Recurrence Pattern',
-                        value: template != null
-                            ? _formatWeekdays(template.recurrenceRules)
-                            : 'Loading...',
-                        icon: Icons.repeat_outlined,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _DetailRow(
-                        label: 'Timezone Policy',
-                        value: template?.timezonePolicy ?? 'Local',
-                        icon: Icons.public_outlined,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                if (occurrence.status.toLowerCase() == 'pending' ||
-                    occurrence.status.toLowerCase() == 'active') ...[
-                  AppButton.primary(
-                    key: const Key('open_paid_resolution_button'),
-                    label: 'Resolve with M-Pesa (KES 20)',
-                    icon: const Icon(Icons.payments_outlined, size: 18),
-                    onPressed: () => context.push('/payments/${occurrence.id}'),
+            // Timing & Recurrence Card
+            AppCard(
+              key: const Key('detail_timing_card'),
+              padding: AppSpacing.paddingMd,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SectionHeading(
+                    title: 'Timing & Recurrence',
+                    trailing: StatusIndicator(
+                      label: status,
+                      status: status == 'ACTIVE'
+                          ? StatusType.active
+                          : StatusType.warning,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                  _DetailRow(
+                    label: 'Time Window',
+                    value: '${template.startTime} - ${template.endTime}',
+                    icon: Icons.access_time_outlined,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(
+                    label: 'Recurrence Pattern',
+                    value: _formatWeekdays(template.recurrenceRules),
+                    icon: Icons.repeat_outlined,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(
+                    label: 'Timezone Policy',
+                    value: template.timezonePolicy.isNotEmpty
+                        ? template.timezonePolicy
+                        : 'Local',
+                    icon: Icons.public_outlined,
+                  ),
                 ],
-
-                // Technical Identifiers Card
-                AppCard(
-                  key: const Key('detail_identifiers_card'),
-                  padding: AppSpacing.paddingMd,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeading(title: 'System Metadata'),
-                      const SizedBox(height: AppSpacing.sm),
-                      _DetailRow(
-                        label: 'Occurrence ID',
-                        value: occurrence.id,
-                        icon: Icons.tag,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      _DetailRow(
-                        label: 'Template ID',
-                        value: occurrence.templateId,
-                        icon: Icons.bookmark_border,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
-                if (task != null)
-                  AppButton.secondary(
-                    key: const Key('edit_associated_task_button'),
-                    label: 'View / Edit Task',
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    onPressed: () => context.push('/tasks/edit/${task.id}'),
-                  ),
-                const SizedBox(height: AppSpacing.sm),
-                AppButton.primary(
-                  key: const Key('back_to_agenda_button'),
-                  label: 'Back to Agenda',
-                  onPressed: () => context.pop(),
-                ),
-              ],
+              ),
             ),
-          );
-        },
+            const SizedBox(height: AppSpacing.md),
+
+            // Technical Identifiers Card
+            AppCard(
+              key: const Key('detail_identifiers_card'),
+              padding: AppSpacing.paddingMd,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionHeading(title: 'System Metadata'),
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(
+                    label: 'Template ID',
+                    value: template.id,
+                    icon: Icons.bookmark_border,
+                  ),
+                  if (template.taskId.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    _DetailRow(
+                      label: 'Task ID',
+                      value: template.taskId,
+                      icon: Icons.task_alt,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            if (task != null)
+              AppButton.secondary(
+                key: const Key('edit_associated_task_button'),
+                label: 'View / Edit Task',
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                onPressed: () => context.push('/tasks/edit/${task.id}'),
+              ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton.primary(
+              key: const Key('back_to_agenda_button'),
+              label: 'Back to Agenda',
+              onPressed: () => context.pop(),
+            ),
+          ],
+        ),
       ),
     );
   }

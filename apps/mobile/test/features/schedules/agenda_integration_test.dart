@@ -38,12 +38,23 @@ void main() {
     updatedAt: testNow,
   );
 
-  const sampleTemplate = ScheduleTemplateEntity(
+  const sampleRecurringTemplate = ScheduleTemplateEntity(
     id: 'template-101',
+    name: 'Weekly Architecture Study',
     taskId: 'task-101',
     startTime: '09:00',
     endTime: '11:00',
-    recurrenceRules: [1, 3, 5],
+    recurrenceRules: [1, 3, 5], // Monday, Wednesday, Friday
+    timezonePolicy: 'UTC',
+  );
+
+  const sampleOneTimeTemplate = ScheduleTemplateEntity(
+    id: 'template-onetime',
+    name: 'One-Time Cram Session',
+    taskId: 'task-101',
+    startTime: '14:00',
+    endTime: '15:00',
+    recurrenceRules: [], // One-time: no recurrence rules
     timezonePolicy: 'UTC',
   );
 
@@ -57,7 +68,7 @@ void main() {
   );
 
   setUpAll(() {
-    registerFallbackValue(sampleTemplate);
+    registerFallbackValue(sampleRecurringTemplate);
     registerFallbackValue(sampleOccurrence);
     registerFallbackValue(DateTime.now());
   });
@@ -66,13 +77,18 @@ void main() {
     mockScheduleRepository = MockScheduleRepository();
     mockTaskRepository = MockTaskRepository();
 
+    when(
+      () => mockScheduleRepository.getAllTemplates(),
+    ).thenAnswer((_) async => [sampleRecurringTemplate, sampleOneTimeTemplate]);
     when(() => mockScheduleRepository.getOccurrencesForDateRange(any(), any()))
         .thenAnswer((_) async => [sampleOccurrence]);
     when(() => mockScheduleRepository.getTemplateById('template-101'))
-        .thenAnswer((_) async => sampleTemplate);
+        .thenAnswer((_) async => sampleRecurringTemplate);
     when(() => mockScheduleRepository.getOccurrenceById('occ-101'))
         .thenAnswer((_) async => sampleOccurrence);
     when(() => mockScheduleRepository.getOccurrenceById('non-existent'))
+        .thenThrow(Exception('Not found'));
+    when(() => mockScheduleRepository.getTemplateById('non-existent'))
         .thenThrow(Exception('Not found'));
 
     when(() => mockTaskRepository.getTaskById('task-101'))
@@ -81,13 +97,19 @@ void main() {
         .thenAnswer((_) async => [sampleTask]);
   });
 
-  Widget buildAgendaScreen() {
+  Widget buildAgendaScreen({ThemeData? theme, TextScaler? textScaler}) {
     return ProviderScope(
       overrides: [
         scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
         taskRepositoryProvider.overrideWithValue(mockTaskRepository),
       ],
-      child: const MaterialApp(home: AgendaScreen()),
+      child: MaterialApp(
+        theme: theme ?? ThemeData.dark(),
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: textScaler ?? TextScaler.noScaling),
+          child: const AgendaScreen(),
+        ),
+      ),
     );
   }
 
@@ -101,62 +123,81 @@ void main() {
     );
   }
 
-  group('Agenda Presentation & Controller Tests', () {
-    test(
-      'AgendaController fetches occurrences in upcoming 7-day window',
-      () async {
-        final containerRef = ProviderContainer(
-          overrides: [
-            scheduleRepositoryProvider.overrideWithValue(
-              mockScheduleRepository,
-            ),
-            taskRepositoryProvider.overrideWithValue(mockTaskRepository),
-          ],
-        );
+  group('Agenda Presentation & Controller Tests (Recurring Only)', () {
+    test('RecurringAgendaController fetches and filters ONLY recurring templates, excluding one-time templates', () async {
+      final containerRef = ProviderContainer(
+        overrides: [
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+        ],
+      );
 
-        final result = await containerRef.read(agendaControllerProvider.future);
-        expect(result, equals([sampleOccurrence]));
-        verify(
-          () => mockScheduleRepository.getOccurrencesForDateRange(any(), any()),
-        ).called(1);
-      },
-    );
+      final result = await containerRef.read(
+        recurringAgendaControllerProvider.future,
+      );
+
+      // Verify only 1 item returned (the recurring one), and one-time is excluded
+      expect(result.length, equals(1));
+      expect(result.first.id, equals('template-101'));
+      expect(result.first.title, equals('Computer Architecture Revision'));
+      expect(result.first.recurrenceDays, equals([1, 3, 5]));
+      expect(result.first.status, equals('ACTIVE'));
+      verify(() => mockScheduleRepository.getAllTemplates()).called(1);
+    });
+
+    testWidgets('renders AppEmptyState when no recurring schedules exist', (
+      tester,
+    ) async {
+      when(() => mockScheduleRepository.getAllTemplates()).thenAnswer(
+        (_) async => [sampleOneTimeTemplate],
+      ); // Only one-time template
+
+      await tester.pumpWidget(buildAgendaScreen());
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('agenda_empty_state')), findsOneWidget);
+      expect(find.text('No recurring schedules yet'), findsOneWidget);
+      expect(
+        find.text(
+          'Create a repeating schedule to organize your regular study and focus sessions.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Create Recurring Schedule'), findsOneWidget);
+    });
 
     testWidgets(
-      'renders AppEmptyState when no upcoming schedule occurrences exist',
+      'renders recurring schedule card with task title, repeat day chips, and timing',
       (tester) async {
-        when(
-          () => mockScheduleRepository.getOccurrencesForDateRange(any(), any()),
-        ).thenAnswer((_) async => []);
-
         await tester.pumpWidget(buildAgendaScreen());
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('agenda_empty_state')), findsOneWidget);
-        expect(find.text('No Upcoming Sessions'), findsOneWidget);
         expect(
-          find.text('You have no scheduled focus sessions in the next 7 days.'),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets(
-      'renders occurrences list with task title and status without direct SQLite access',
-      (tester) async {
-        await tester.pumpWidget(buildAgendaScreen());
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(Key('schedule_occurrence_card_${sampleOccurrence.id}')),
+          find.byKey(
+            Key('schedule_occurrence_card_${sampleRecurringTemplate.id}'),
+          ),
           findsOneWidget,
         );
         expect(find.text('Computer Architecture Revision'), findsOneWidget);
-        expect(find.text('PENDING'), findsOneWidget);
+        expect(find.text('09:00 – 11:00'), findsOneWidget);
+        expect(find.text('ACTIVE'), findsOneWidget);
+
+        // Verify recurrence day chips MON, WED, FRI
+        expect(find.text('MON'), findsOneWidget);
+        expect(find.text('WED'), findsOneWidget);
+        expect(find.text('FRI'), findsOneWidget);
+
+        // Verify summary card exists and shows count
+        expect(find.byKey(const Key('agenda_summary_card')), findsOneWidget);
+        expect(find.textContaining('Total'), findsOneWidget);
+
+        // Verify the FAB is dedicated to adding recurring schedule
+        expect(find.byKey(const Key('schedule_session_fab')), findsOneWidget);
+        expect(find.text('Add Recurring Schedule'), findsOneWidget);
       },
     );
 
-    testWidgets('refresh button triggers reload of occurrences list', (
+    testWidgets('refresh button triggers reload of recurring schedules', (
       tester,
     ) async {
       await tester.pumpWidget(buildAgendaScreen());
@@ -168,9 +209,70 @@ void main() {
       await tester.tap(refreshBtn);
       await tester.pumpAndSettle();
 
-      verify(
-        () => mockScheduleRepository.getOccurrencesForDateRange(any(), any()),
-      ).called(greaterThanOrEqualTo(2));
+      verify(() => mockScheduleRepository.getAllTemplates())
+          .called(greaterThanOrEqualTo(2));
+    });
+
+    testWidgets('renders error view on repository failure and allows retry', (
+      tester,
+    ) async {
+      when(() => mockScheduleRepository.getAllTemplates())
+          .thenThrow(Exception('Database error'));
+
+      await tester.pumpWidget(buildAgendaScreen());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unable to load recurring schedules.'), findsOneWidget);
+
+      // Now fix mock and tap retry
+      when(() => mockScheduleRepository.getAllTemplates())
+          .thenAnswer((_) async => [sampleRecurringTemplate]);
+
+      final retryBtn = find.text('Retry');
+      expect(retryBtn, findsOneWidget);
+      await tester.tap(retryBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Computer Architecture Revision'), findsOneWidget);
+    });
+
+    testWidgets('no overflow at narrow screen width (320px)', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(buildAgendaScreen());
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Recurring Schedules'), findsWidgets);
+    });
+
+    testWidgets('no overflow at 1.4x text scale', (tester) async {
+      await tester.pumpWidget(
+        buildAgendaScreen(textScaler: const TextScaler.linear(1.4)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Computer Architecture Revision'), findsOneWidget);
+    });
+
+    testWidgets('dynamic accent/theme color adapts correctly', (tester) async {
+      final customTheme = ThemeData.dark().copyWith(
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF00FFCC), // Custom accent teal
+        ),
+      );
+
+      await tester.pumpWidget(buildAgendaScreen(theme: customTheme));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Recurring Schedules'), findsWidgets);
     });
   });
 
@@ -200,6 +302,22 @@ void main() {
         expect(find.text('template-101'), findsOneWidget);
       },
     );
+
+    testWidgets('renders recurring schedule details directly from templateId', (
+      tester,
+    ) async {
+      when(() => mockScheduleRepository.getOccurrenceById('template-101'))
+          .thenThrow(Exception('Not an occurrence'));
+
+      await tester.pumpWidget(buildScheduleDetailScreen('template-101'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Recurring Schedule Details'), findsOneWidget);
+      expect(find.byKey(const Key('detail_task_card')), findsOneWidget);
+      expect(find.text('Computer Architecture Revision'), findsOneWidget);
+      expect(find.text('09:00 - 11:00'), findsOneWidget);
+      expect(find.text('template-101'), findsOneWidget);
+    });
 
     testWidgets('renders error view when occurrence cannot be found', (
       tester,
@@ -242,12 +360,12 @@ void main() {
           );
 
       // 2. Insert template
-      await scheduleRepo.createRecurringSchedule(sampleTemplate);
+      await scheduleRepo.createRecurringSchedule(sampleRecurringTemplate);
 
       // 3. Insert multiple occurrences with different times and statuses
       final occDay1 = ScheduleOccurrenceEntity(
         id: 'occ-1',
-        templateId: sampleTemplate.id,
+        templateId: sampleRecurringTemplate.id,
         scheduledDate: DateTime.utc(2026, 10, 22),
         actualStartTime: DateTime.utc(2026, 10, 22, 14, 0),
         actualEndTime: DateTime.utc(2026, 10, 22, 16, 0),
@@ -256,7 +374,7 @@ void main() {
 
       final occDay2 = ScheduleOccurrenceEntity(
         id: 'occ-2',
-        templateId: sampleTemplate.id,
+        templateId: sampleRecurringTemplate.id,
         scheduledDate: DateTime.utc(2026, 10, 21),
         actualStartTime: DateTime.utc(2026, 10, 21, 9, 0),
         actualEndTime: DateTime.utc(2026, 10, 21, 11, 0),
@@ -265,7 +383,7 @@ void main() {
 
       final occCancelled = ScheduleOccurrenceEntity(
         id: 'occ-3',
-        templateId: sampleTemplate.id,
+        templateId: sampleRecurringTemplate.id,
         scheduledDate: DateTime.utc(2026, 10, 21),
         actualStartTime: DateTime.utc(2026, 10, 21, 8, 0),
         actualEndTime: DateTime.utc(2026, 10, 21, 9, 0),
@@ -327,7 +445,7 @@ void main() {
       // Test getOccurrenceById
       final fetched = await scheduleRepo.getOccurrenceById('occ-1');
       expect(fetched.id, equals('occ-1'));
-      expect(fetched.templateId, equals(sampleTemplate.id));
+      expect(fetched.templateId, equals(sampleRecurringTemplate.id));
       expect(fetched.status, equals('pending'));
     });
   });

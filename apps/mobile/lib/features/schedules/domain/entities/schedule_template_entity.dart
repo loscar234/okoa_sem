@@ -20,6 +20,9 @@ class ScheduleTemplateEntity {
     required this.timezonePolicy,
   });
 
+  /// Whether this template defines a repeating weekly schedule.
+  bool get isRecurring => recurrenceRules.isNotEmpty;
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
