@@ -40,7 +40,9 @@ export class DarajaClient {
   private readonly consumerSecret = process.env.DARAJA_CONSUMER_SECRET ?? '';
   private readonly shortcode = process.env.DARAJA_SHORTCODE ?? '';
   private readonly passkey = process.env.DARAJA_PASSKEY ?? '';
-  private readonly callbackUrl = process.env.DARAJA_CALLBACK_URL ?? '';
+  private readonly callbackUrl =
+    process.env.DARAJA_CALLBACK_URL ??
+    'https://october-claim-factsheet.ngrok-free.dev/payments/daraja/callback';
 
   private cachedToken: string | null = null;
   private tokenExpiresAt = 0;

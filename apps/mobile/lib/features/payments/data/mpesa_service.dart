@@ -187,10 +187,10 @@ class MpesaService {
     final timestamp = _formatTimestamp(now);
     final shortcode = _config.shortcode;
     final passkey = _config.passkey;
-    var callbackUrl = dotenv.env['MPESA_CALLBACK_URL']?.trim();
-    final callbackUri = callbackUrl == null ? null : Uri.tryParse(callbackUrl);
-    if (callbackUrl == null ||
-        callbackUrl.isEmpty ||
+    var callbackUrl =
+        (dotenv.env['MPESA_CALLBACK_URL'] ?? _config.mpesaCallbackUrl).trim();
+    final callbackUri = Uri.tryParse(callbackUrl);
+    if (callbackUrl.isEmpty ||
         callbackUri == null ||
         callbackUri.scheme != 'https' ||
         callbackUri.host.isEmpty) {

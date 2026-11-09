@@ -62,7 +62,7 @@ class EnvConfig {
   String get apiBaseUrl =>
       dotenv.env['API_BASE_URL'] ??
       _envVars['API_BASE_URL'] ??
-      'http://192.168.1.133:3000';
+      'http://192.168.0.105:3000';
 
   String get darajaBaseUrl =>
       dotenv.env['DARAJA_BASE_URL'] ??
@@ -86,6 +86,11 @@ class EnvConfig {
 
   String get passkey =>
       dotenv.env['DARAJA_PASSKEY'] ?? _envVars['DARAJA_PASSKEY'] ?? '';
+
+  String get mpesaCallbackUrl =>
+      dotenv.env['MPESA_CALLBACK_URL'] ??
+      _envVars['MPESA_CALLBACK_URL'] ??
+      'https://october-claim-factsheet.ngrok-free.dev';
 
   double get paidOverrideAmount =>
       double.tryParse(
