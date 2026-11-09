@@ -52,7 +52,8 @@ void main() {
   late MockPreferencesRepository mockPrefsRepo;
   late MockPlatformCapabilityService mockPlatformService;
 
-  final now = DateTime.now();
+  // Keep the fixture away from midnight so "today" remains deterministic in CI.
+  final now = DateTime(2026, 6, 15, 10);
 
   const testUser = UserEntity(
     id: 'user-1',
@@ -158,7 +159,7 @@ void main() {
     bool isArchived = false,
     bool isFuture = true,
   }) {
-    final currentNow = DateTime.now();
+    final currentNow = now;
     final targetTime = isFuture
         ? currentNow.add(const Duration(hours: 2))
         : currentNow.subtract(const Duration(hours: 2));
