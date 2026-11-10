@@ -16,7 +16,8 @@ describe("OKOA SEM Public Website Pages", () => {
     process.env = { ...originalEnv };
   });
 
-  it("renders Homepage with hero CTAs, verified capabilities, and all 8 screenshot slots", () => {
+  it("renders Homepage with hero CTAs, all 8 real screenshots, and working lightbox preview", async () => {
+    const user = userEvent.setup();
     render(<HomePage />);
 
     expect(
@@ -25,10 +26,33 @@ describe("OKOA SEM Public Website Pages", () => {
     expect(
       screen.getByRole("link", { name: /Explore Features/i })
     ).toHaveAttribute("href", "/features");
+    expect(screen.getByText("8 / 8 Screenshots Ready")).toBeInTheDocument();
 
     for (const slot of APP_SCREENSHOT_SLOTS) {
       expect(screen.getAllByText(slot.title).length).toBeGreaterThanOrEqual(1);
     }
+
+    const inspectFirstBtn = screen.getByRole("button", {
+      name: /Inspect screenshot 1: Home \/ Dashboard/i,
+    });
+    await user.click(inspectFirstBtn);
+
+    const dialog = screen.getByRole("dialog", {
+      name: /Screenshot preview: Home \/ Dashboard/i,
+    });
+    expect(dialog).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Next screenshot/i })
+    );
+    expect(
+      screen.getByRole("dialog", {
+        name: /Screenshot preview: Task Scheduling/i,
+      })
+    ).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("renders Features page with strict vs movement-gated task comparisons", () => {

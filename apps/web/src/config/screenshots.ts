@@ -44,7 +44,7 @@ export const APP_SCREENSHOT_SLOTS: readonly AppScreenshotSlot[] = [
     fileStem: "03-restriction-screen",
     title: "Restriction Screen",
     caption:
-      "Full-screen Android focus enforcement wall blocking distracting applications during scheduled sessions.",
+      "Active Focus & Protection monitoring panel showing healthy enforcement status, active block timer, and locked distracting apps.",
     essential: true,
     imagePath: null,
   },

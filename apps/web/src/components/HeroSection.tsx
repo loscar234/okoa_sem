@@ -111,13 +111,13 @@ export function HeroSection({ release, heroScreenshot }: HeroSectionProps) {
               </div>
 
               {hasRealHeroImage && heroScreenshot?.imagePath ? (
-                <div className="relative aspect-[9/19.5] overflow-hidden rounded-[1.5rem] border border-[#262636] bg-[#08080D]">
+                <div className="relative aspect-[9/20] overflow-hidden rounded-[1.5rem] border border-[#262636] bg-[#08080D]">
                   <Image
                     src={heroScreenshot.imagePath}
                     alt={`${heroScreenshot.title} screen on OKOA SEM Android app`}
                     fill
                     priority
-                    className="object-cover"
+                    className="object-contain"
                   />
                 </div>
               ) : (
