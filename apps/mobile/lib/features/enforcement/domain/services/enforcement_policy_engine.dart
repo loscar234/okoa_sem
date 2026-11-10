@@ -364,20 +364,25 @@ class EnforcementPolicyEngine {
   /// Evaluates active schedule occurrences and their associated tasks to determine
   /// the real-time [EnforcementPolicyResult].
   ///
-  /// Mathematical Overlap Rules:
+  /// Mathematical Overlap & Movement Precedence Rules:
   /// 1. If [activeOccurrences] is empty (or contains only completed/cancelled/overridden/expired/out-of-window sessions),
   ///    returns [EnforcementStatus.idle] with empty sets.
-  /// 2. Only tasks with [TaskType.application] that are not archived and have eligible status are evaluated.
-  /// 3. If no active application-restricted tasks exist, returns [EnforcementStatus.idle].
-  /// 4. Combined Restricted Apps ($R$) is the mathematical union of all restricted apps:
-  ///    $$R = \bigcup_{i} R_i$$
-  /// 5. Combined Permitted Apps ($P$) is the union of permitted apps minus any app in $R$:
-  ///    $$P = \left(\bigcup_{i} P_i\right) \setminus R$$
-  ///    (A permitted app is only allowed if it is NOT restricted by another simultaneous task).
+  /// 2. Strict [TaskType.application] tasks that are not archived and have eligible status contribute to $R_{\text{strict}}$.
+  /// 3. Incomplete [TaskType.movement] tasks with restricted apps contribute to $R_{\text{move}}$ (occurrences listed
+  ///    in [completedMovementOccurrenceIds] or tasks in [completedMovementTaskIds] are excluded).
+  /// 4. [TaskType.time] tasks do not restrict applications.
+  /// 5. Combined Effective Restricted Apps:
+  ///    $$R_{\text{effective}} = R_{\text{strict}} \cup \left(\text{isMovementUnlockActive} ? \emptyset : R_{\text{move}}\right)$$
+  /// 6. Combined Permitted Apps ($P$) is the union of permitted apps minus any app in $R_{\text{effective}}$:
+  ///    $$P = \left(\bigcup_{i} P_i\right) \setminus R_{\text{effective}}$$
+  ///    (Strict restrictions ALWAYS win over movement unlock or permitted lists).
   static EnforcementPolicyResult evaluate({
     required List<ScheduleOccurrenceEntity> activeOccurrences,
     required List<TaskEntity> relatedTasks,
     DateTime? now,
+    bool isMovementUnlockActive = false,
+    Set<String> completedMovementOccurrenceIds = const {},
+    Set<String> completedMovementTaskIds = const {},
   }) {
     final validOccurrences = activeOccurrences.where((o) {
       if (!isOccurrenceStatusEligible(o.status)) return false;
@@ -391,27 +396,46 @@ class EnforcementPolicyEngine {
       return const EnforcementPolicyResult.idle();
     }
 
-    final applicationTasks = relatedTasks
+    final strictTasks = relatedTasks
         .where(
           (t) => t.taskType == TaskType.application && isTaskStatusEligible(t),
         )
         .toList();
 
-    if (applicationTasks.isEmpty) {
+    final incompleteMovementOccurrences = validOccurrences
+        .where((o) => !completedMovementOccurrenceIds.contains(o.id))
+        .toList();
+
+    final movementRestrictedTasks = relatedTasks.where((t) {
+      if (t.taskType != TaskType.movement || !t.hasAppRestrictions) {
+        return false;
+      }
+      if (!isTaskStatusEligible(t)) return false;
+      if (completedMovementTaskIds.contains(t.id)) return false;
+      if (incompleteMovementOccurrences.isEmpty) return false;
+
+      final tplId = t.templateId?.trim();
+      if (tplId != null && tplId.isNotEmpty) {
+        return incompleteMovementOccurrences.any((o) => o.templateId == tplId);
+      }
+      return true;
+    }).toList();
+
+    if (strictTasks.isEmpty && movementRestrictedTasks.isEmpty) {
       return const EnforcementPolicyResult.idle();
     }
 
-    final Set<String> restricted = {};
+    final Set<String> strictRestricted = {};
+    final Set<String> movementRestricted = {};
     final Set<String> permittedRaw = {};
 
-    for (final task in applicationTasks) {
+    for (final task in strictTasks) {
       for (final app in task.restrictedApps) {
         final trimmed = app.trim();
         if (trimmed.isNotEmpty) {
-          restricted.add(trimmed);
+          strictRestricted.add(trimmed);
         }
       }
-
       for (final app in task.permittedApps) {
         final trimmed = app.trim();
         if (trimmed.isNotEmpty) {
@@ -419,6 +443,26 @@ class EnforcementPolicyEngine {
         }
       }
     }
+
+    for (final task in movementRestrictedTasks) {
+      for (final app in task.restrictedApps) {
+        final trimmed = app.trim();
+        if (trimmed.isNotEmpty) {
+          movementRestricted.add(trimmed);
+        }
+      }
+      for (final app in task.permittedApps) {
+        final trimmed = app.trim();
+        if (trimmed.isNotEmpty) {
+          permittedRaw.add(trimmed);
+        }
+      }
+    }
+
+    final Set<String> restricted = {
+      ...strictRestricted,
+      if (!isMovementUnlockActive) ...movementRestricted,
+    };
 
     if (restricted.isEmpty) {
       return const EnforcementPolicyResult.idle();

@@ -240,39 +240,64 @@ void main() {
       },
     );
 
-    test(
-      'EnforcementPolicyEngine strictly ignores TaskType.movement tasks',
-      () {
-        final now = DateTime.now().toUtc();
-        final occurrence = ScheduleOccurrenceEntity(
-          id: 'occ-move-1',
-          templateId: 'tmpl-move-1',
-          scheduledDate: now,
-          actualStartTime: now.subtract(const Duration(minutes: 10)),
-          actualEndTime: now.add(const Duration(minutes: 50)),
-        );
+    test('EnforcementPolicyEngine ignores plain movement tasks and gates movement-restricted tasks on movement lease', () {
+      final now = DateTime.now().toUtc();
+      final occurrence = ScheduleOccurrenceEntity(
+        id: 'occ-move-1',
+        templateId: 'tmpl-move-1',
+        scheduledDate: now,
+        actualStartTime: now.subtract(const Duration(minutes: 10)),
+        actualEndTime: now.add(const Duration(minutes: 50)),
+      );
 
-        final movementTask = TaskEntity(
-          id: 'move-task-1',
-          title: 'Walk to Class',
-          description: 'Physical transit',
-          taskType: TaskType.movement,
-          movementConfig: const MovementTaskConfiguration(targetSteps: 2000),
-          restrictedApps: const ['com.instagram.android'], // Should be ignored
-          createdAt: now,
-          updatedAt: now,
-        );
+      final plainMovementTask = TaskEntity(
+        id: 'move-task-plain',
+        title: 'Walk to Class',
+        description: 'Physical transit without app restrictions',
+        taskType: TaskType.movement,
+        movementConfig: const MovementTaskConfiguration(targetSteps: 2000),
+        restrictedApps: const [],
+        createdAt: now,
+        updatedAt: now,
+      );
 
-        final policyResult = EnforcementPolicyEngine.evaluate(
-          activeOccurrences: [occurrence],
-          relatedTasks: [movementTask],
-        );
+      final plainResult = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occurrence],
+        relatedTasks: [plainMovementTask],
+      );
+      expect(plainResult.status, equals(EnforcementStatus.idle));
+      expect(plainResult.restrictedApps, isEmpty);
 
-        // Must remain idle with empty restricted and permitted apps
-        expect(policyResult.status, equals(EnforcementStatus.idle));
-        expect(policyResult.restrictedApps, isEmpty);
-        expect(policyResult.permittedApps, isEmpty);
-      },
-    );
+      final restrictedMovementTask = TaskEntity(
+        id: 'move-task-restricted',
+        templateId: 'tmpl-move-1',
+        title: 'Walk to Unlock Socials',
+        description: 'Conditional unlock on qualifying movement',
+        taskType: TaskType.movement,
+        movementConfig: const MovementTaskConfiguration(targetSteps: 2000),
+        restrictedApps: const ['com.instagram.android'],
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final stationaryResult = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occurrence],
+        relatedTasks: [restrictedMovementTask],
+        isMovementUnlockActive: false,
+      );
+      expect(stationaryResult.status, equals(EnforcementStatus.active));
+      expect(
+        stationaryResult.restrictedApps,
+        equals({'com.instagram.android'}),
+      );
+
+      final movingResult = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occurrence],
+        relatedTasks: [restrictedMovementTask],
+        isMovementUnlockActive: true,
+      );
+      expect(movingResult.status, equals(EnforcementStatus.idle));
+      expect(movingResult.restrictedApps, isEmpty);
+    });
   });
 }

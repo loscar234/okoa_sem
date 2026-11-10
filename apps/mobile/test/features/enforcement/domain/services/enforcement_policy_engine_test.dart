@@ -167,29 +167,117 @@ void main() {
       expect(result.isPackagePermitted('com.slack'), isTrue);
     });
 
-    test('d) ignores non-application tasks (e.g. TaskType.time or TaskType.movement)', () {
-      final occ = createOccurrence(id: 'occ-1', templateId: 'tpl-1');
-      final timeTask = createTask(
-        id: 'task-time',
-        title: 'Time Only Task',
-        taskType: TaskType.time,
-        restrictedApps: ['com.android.chrome'],
+    test(
+      'd) ignores time-only tasks and movement tasks without restricted apps',
+      () {
+        final occ = createOccurrence(id: 'occ-1', templateId: 'tpl-1');
+        final timeTask = createTask(
+          id: 'task-time',
+          title: 'Time Only Task',
+          taskType: TaskType.time,
+          restrictedApps: ['com.android.chrome'],
+        );
+        final movementTaskNoApps = createTask(
+          id: 'task-movement-plain',
+          title: 'Plain Movement Task',
+          taskType: TaskType.movement,
+          restrictedApps: const [],
+        );
+
+        final result = EnforcementPolicyEngine.evaluate(
+          activeOccurrences: [occ],
+          relatedTasks: [timeTask, movementTaskNoApps],
+        );
+
+        expect(result.status, equals(EnforcementStatus.idle));
+        expect(result.restrictedApps, isEmpty);
+        expect(result.permittedApps, isEmpty);
+      },
+    );
+
+    test('evaluates movement tasks with restricted apps and applies movement unlock lease precedence', () {
+      final occStrict = createOccurrence(
+        id: 'occ-strict',
+        templateId: 'tpl-strict',
       );
-      final movementTask = createTask(
-        id: 'task-movement',
-        title: 'Movement Task',
+      final occMove1 = createOccurrence(
+        id: 'occ-move-1',
+        templateId: 'tpl-move-1',
+      );
+      final occMove2 = createOccurrence(
+        id: 'occ-move-2',
+        templateId: 'tpl-move-2',
+      );
+
+      final strictTask = TaskEntity(
+        id: 'task-strict',
+        templateId: 'tpl-strict',
+        title: 'Exam Prep',
+        description: 'Strict block',
+        taskType: TaskType.application,
+        restrictedApps: const ['com.instagram.android'],
+        createdAt: now,
+        updatedAt: now,
+      );
+      final movementTask1 = TaskEntity(
+        id: 'task-move-1',
+        templateId: 'tpl-move-1',
+        title: 'Walk 1',
+        description: 'Walk to unlock YouTube',
         taskType: TaskType.movement,
-        restrictedApps: ['com.instagram.android'],
+        restrictedApps: const ['com.youtube.android'],
+        targetSteps: 1000,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final movementTask2 = TaskEntity(
+        id: 'task-move-2',
+        templateId: 'tpl-move-2',
+        title: 'Walk 2',
+        description: 'Walk to unlock TikTok',
+        taskType: TaskType.movement,
+        restrictedApps: const ['com.tiktok'],
+        targetSteps: 2000,
+        createdAt: now,
+        updatedAt: now,
       );
 
-      final result = EnforcementPolicyEngine.evaluate(
-        activeOccurrences: [occ],
-        relatedTasks: [timeTask, movementTask],
+      // Verify entity classification helpers
+      expect(strictTask.hasAppRestrictions, isTrue);
+      expect(strictTask.isMovementGatedRestriction, isFalse);
+      expect(movementTask1.hasMovementRequirement, isTrue);
+      expect(movementTask1.isMovementGatedRestriction, isTrue);
+
+      // 1. Stationary -> both R_strict and R_move restricted
+      final stationaryResult = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occStrict, occMove1, occMove2],
+        relatedTasks: [strictTask, movementTask1, movementTask2],
+        isMovementUnlockActive: false,
+      );
+      expect(
+        stationaryResult.restrictedApps,
+        equals({'com.instagram.android', 'com.youtube.android', 'com.tiktok'}),
       );
 
-      expect(result.status, equals(EnforcementStatus.idle));
-      expect(result.restrictedApps, isEmpty);
-      expect(result.permittedApps, isEmpty);
+      // 2. Moving -> R_move unlocked, R_strict ALWAYS enforced
+      final movingResult = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occStrict, occMove1, occMove2],
+        relatedTasks: [strictTask, movementTask1, movementTask2],
+        isMovementUnlockActive: true,
+      );
+      expect(movingResult.restrictedApps, equals({'com.instagram.android'}));
+
+      // 3. Occ-move-1 completed independently while occ-move-2 still incomplete & user stationary
+      final partialCompletionResult = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occStrict, occMove1, occMove2],
+        relatedTasks: [strictTask, movementTask1, movementTask2],
+        isMovementUnlockActive: false,
+        completedMovementOccurrenceIds: const {'occ-move-1'},
+      );
+      expect(
+        partialCompletionResult.restrictedApps,
+        equals({'com.instagram.android', 'com.tiktok'}),
+      );
     });
 
     test('ignores archived application tasks during active evaluation', () {

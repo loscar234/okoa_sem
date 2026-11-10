@@ -50,3 +50,58 @@ enum MovementSessionStatus {
       this == MovementSessionStatus.interrupted ||
       this == MovementSessionStatus.needsReconciliation;
 }
+
+/// Physical movement activity classification derived from native step sensors
+/// and sustained cadence verification.
+///
+/// Deliberately separated from [MovementTaskProgressStatus] so task completion
+/// can validly coexist with [stationary] or other activity states.
+enum MovementActivityStatus {
+  inactive,
+  stationary,
+  verifying,
+  moving,
+  sensorUnavailable;
+
+  static MovementActivityStatus fromString(String value) {
+    final normalized = value.trim().toUpperCase();
+    switch (normalized) {
+      case 'STATIONARY':
+        return MovementActivityStatus.stationary;
+      case 'VERIFYING':
+        return MovementActivityStatus.verifying;
+      case 'MOVING':
+        return MovementActivityStatus.moving;
+      case 'SENSOR_UNAVAILABLE':
+      case 'SENSORUNAVAILABLE':
+        return MovementActivityStatus.sensorUnavailable;
+      case 'INACTIVE':
+      default:
+        return MovementActivityStatus.inactive;
+    }
+  }
+}
+
+/// Occurrence-level task completion lifecycle for a movement task occurrence.
+///
+/// Tracks per-occurrence progress independently of physical movement cadence.
+enum MovementTaskProgressStatus {
+  notStarted,
+  inProgress,
+  completed;
+
+  static MovementTaskProgressStatus fromString(String value) {
+    final normalized = value.trim().toUpperCase();
+    switch (normalized) {
+      case 'IN_PROGRESS':
+      case 'INPROGRESS':
+        return MovementTaskProgressStatus.inProgress;
+      case 'COMPLETED':
+        return MovementTaskProgressStatus.completed;
+      case 'NOT_STARTED':
+      case 'NOTSTARTED':
+      default:
+        return MovementTaskProgressStatus.notStarted;
+    }
+  }
+}

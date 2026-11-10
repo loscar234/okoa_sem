@@ -74,6 +74,20 @@ class TaskEntity {
   /// Checks if this task has reached the maximum permitted paid overrides (3 per task).
   bool get isMaxOverridesReached => overrideCount >= 3;
 
+  /// Whether this task defines at least one restricted application package.
+  bool get hasAppRestrictions =>
+      restrictedApps.any((pkg) => pkg.trim().isNotEmpty);
+
+  /// Whether this task defines a step-based movement requirement.
+  bool get hasMovementRequirement =>
+      taskType == TaskType.movement ||
+      (targetSteps != null && targetSteps! > 0) ||
+      (movementConfig != null && movementConfig!.targetSteps > 0);
+
+  /// Whether this task combines movement execution with conditional app restrictions.
+  bool get isMovementGatedRestriction =>
+      taskType == TaskType.movement && hasAppRestrictions;
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
