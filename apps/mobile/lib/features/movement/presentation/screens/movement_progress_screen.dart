@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/status_indicator.dart';
 import '../../domain/entities/movement_session_status.dart';
 import '../../domain/entities/movement_task_configuration.dart';
+import '../../domain/services/movement_distance_calculator.dart';
 import '../controllers/movement_tracking_controller.dart';
 import '../controllers/movement_tracking_state.dart';
 import '../widgets/movement_recovery_widget.dart';
@@ -265,6 +266,16 @@ class MovementProgressScreen extends ConsumerWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                const SizedBox(height: 2),
+                Text(
+                  'Est. ${MovementDistanceCalculator.formatDistanceKm(state.accumulatedSteps)}',
+                  key: const Key('movement_estimated_distance_text'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accent,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -300,6 +311,21 @@ class MovementProgressScreen extends ConsumerWidget {
   }
 
   Widget _buildStatusBanner(MovementTrackingState state) {
+    final String bannerTitle = switch (state.activityStatus) {
+      MovementActivityStatus.moving =>
+        state.taskProgressStatus == MovementTaskProgressStatus.completed
+            ? state.status.canonicalMessage
+            : 'Moving • Qualifying cadence verified',
+      MovementActivityStatus.verifying =>
+        'Verifying movement (${state.recentStepsInWindow}/12 steps)',
+      MovementActivityStatus.stationary
+          when state.status == MovementSessionStatus.tracking &&
+              state.occurrenceId != null =>
+        'Movement paused • Walk to unlock apps',
+      MovementActivityStatus.sensorUnavailable => 'Sensor unavailable',
+      _ => state.status.canonicalMessage,
+    };
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -335,7 +361,7 @@ class MovementProgressScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  state.status.canonicalMessage,
+                  bannerTitle,
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,

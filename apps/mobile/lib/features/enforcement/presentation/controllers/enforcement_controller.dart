@@ -8,6 +8,9 @@ import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
+import '../../../movement/data/movement_sensor_service.dart';
+import '../../../movement/presentation/controllers/movement_tracking_controller.dart';
+import '../../../movement/presentation/controllers/movement_tracking_state.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../schedules/domain/repositories/schedule_repository.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
@@ -83,6 +86,27 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
         WidgetsBinding.instance.removeObserver(this);
       } catch (_) {}
     });
+
+    ref.listen<AsyncValue<MovementTrackingState>>(
+      movementTrackingControllerProvider,
+      (prev, next) {
+        final pVal = prev?.value;
+        final nVal = next.value;
+        if (nVal == null) return;
+        final changed = pVal != null
+            ? (pVal.isMoving != nVal.isMoving ||
+                  pVal.taskProgressStatus != nVal.taskProgressStatus ||
+                  pVal.activityStatus != nVal.activityStatus)
+            : (nVal.isMoving ||
+                  nVal.taskProgressStatus ==
+                      MovementTaskProgressStatus.completed ||
+                  nVal.activityStatus ==
+                      MovementActivityStatus.sensorUnavailable);
+        if (changed) {
+          refreshEnforcement();
+        }
+      },
+    );
 
     return _evaluateAndSynchronize();
   }
@@ -335,11 +359,36 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       return idleResult;
     }
 
-    // 4. Otherwise evaluate normal enforcement policy
+    // 4. Read authoritative native movement state before falling back to UI controller
+    MovementNativeStateSnapshot? nativeMovement;
+    try {
+      nativeMovement = await ref
+          .read(movementSensorServiceProvider)
+          .getMovementState();
+    } catch (_) {}
+
+    final trackingState = ref.read(movementTrackingControllerProvider).value;
+    final bool isMovementUnlockActive = nativeMovement != null
+        ? (nativeMovement.sensorAvailable && nativeMovement.isMoving)
+        : (trackingState?.isMoving == true &&
+              trackingState?.isSensorAvailable == true);
+
+    final Set<String> completedMovementOccurrenceIds = {
+      ...?nativeMovement?.completedOccurrenceIds,
+      if (nativeMovement == null &&
+          trackingState?.taskProgressStatus ==
+              MovementTaskProgressStatus.completed &&
+          trackingState?.occurrenceId != null)
+        trackingState!.occurrenceId!,
+    };
+
+    // 5. Evaluate combined strict + movement-gated policy
     final evaluated = EnforcementPolicyEngine.evaluate(
       activeOccurrences: eligibleOccurrences,
       relatedTasks: relatedTasks,
       now: now,
+      isMovementUnlockActive: isMovementUnlockActive,
+      completedMovementOccurrenceIds: completedMovementOccurrenceIds,
     );
 
     // Filter out all system whitelisted packages to guarantee loop prevention
@@ -413,7 +462,10 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       // 1. Export eligible dated/active tasks whose end timestamp is still in the future
       for (final t in allTasks) {
         if (!EnforcementPolicyEngine.isTaskStatusEligible(t)) continue;
-        if (t.taskType != TaskType.application || t.restrictedApps.isEmpty) {
+        final isAppTask =
+            t.taskType == TaskType.application && t.restrictedApps.isNotEmpty;
+        final isMovementTask = t.taskType == TaskType.movement;
+        if (!isAppTask && !isMovementTask) {
           continue;
         }
         final window = EnforcementPolicyEngine.resolveTaskWindow(t);
@@ -424,11 +476,18 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
         serializedByKey[t.id] = {
           'id': t.id,
           'title': t.title,
+          'taskType': t.taskType.name,
           'dateKey': t.dateKey,
           'status': t.status,
           'startEpochMs': window.start.toUtc().millisecondsSinceEpoch,
           'endEpochMs': window.end.toUtc().millisecondsSinceEpoch,
           'restrictedApps': t.restrictedApps,
+          'targetSteps': t.targetSteps ?? t.movementConfig?.targetSteps ?? 0,
+          'enforceWithTime': t.enforceWithTime,
+          'minimumQualifyingDurationMinutes':
+              t.movementConfig?.minimumQualifyingDurationMinutes ?? 0,
+          'allowEarlyCompletion':
+              t.movementConfig?.allowEarlyCompletion ?? true,
         };
       }
 
@@ -454,17 +513,29 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
             );
             if (template.taskId.isNotEmpty) {
               final task = await taskRepository.getTaskById(template.taskId);
-              if (EnforcementPolicyEngine.isTaskStatusEligible(task) &&
+              final eligibleApp =
                   task.taskType == TaskType.application &&
-                  task.restrictedApps.isNotEmpty) {
+                  task.restrictedApps.isNotEmpty;
+              final eligibleMove = task.taskType == TaskType.movement;
+              if (EnforcementPolicyEngine.isTaskStatusEligible(task) &&
+                  (eligibleApp || eligibleMove)) {
                 serializedByKey['occ_${occ.id}'] = {
                   'id': task.id,
                   'occurrenceId': occ.id,
                   'title': task.title,
+                  'taskType': task.taskType.name,
                   'status': occ.status,
                   'startEpochMs': startUtc.millisecondsSinceEpoch,
                   'endEpochMs': endUtc.millisecondsSinceEpoch,
                   'restrictedApps': task.restrictedApps,
+                  'targetSteps':
+                      task.targetSteps ?? task.movementConfig?.targetSteps ?? 0,
+                  'enforceWithTime': task.enforceWithTime,
+                  'minimumQualifyingDurationMinutes':
+                      task.movementConfig?.minimumQualifyingDurationMinutes ??
+                      0,
+                  'allowEarlyCompletion':
+                      task.movementConfig?.allowEarlyCompletion ?? true,
                 };
               }
             }

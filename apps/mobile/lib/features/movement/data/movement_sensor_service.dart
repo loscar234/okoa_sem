@@ -197,6 +197,13 @@ class MethodChannelMovementSensorService implements MovementSensorService {
 
   @override
   Stream<MovementNativeStateSnapshot> get movementStateStream {
+    try {
+      // Guard EventChannel subscription when ServicesBinding is not initialized
+      // (e.g. non-widget unit tests).
+      ServicesBinding.instance.defaultBinaryMessenger;
+    } catch (_) {
+      return const Stream<MovementNativeStateSnapshot>.empty();
+    }
     return _stateEventChannel
         .receiveBroadcastStream()
         .where((event) => event is Map)

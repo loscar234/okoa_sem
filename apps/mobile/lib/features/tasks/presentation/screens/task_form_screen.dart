@@ -15,6 +15,7 @@ import '../../../../shared/widgets/section_heading.dart';
 import '../../../enforcement/presentation/widgets/app_selector_widget.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
+import '../../../movement/domain/services/movement_distance_calculator.dart';
 import '../../domain/entities/task_entity.dart';
 import '../controllers/task_list_controller.dart';
 
@@ -112,8 +113,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   String _calculateEstimatedDistanceDisplay() {
     final steps = int.tryParse(_targetStepsController.text) ?? 0;
-    final distanceKm = (steps * 0.762) / 1000.0;
-    return 'Estimated Distance: ${distanceKm.toStringAsFixed(2)} km';
+    return 'Estimated Distance: ${MovementDistanceCalculator.formatDistanceKm(steps)}';
   }
 
   Future<void> _loadExistingTask() async {
@@ -195,17 +195,17 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         }
       }
 
+      final retainAppLists =
+          _selectedType == TaskType.application ||
+          _selectedType == TaskType.movement;
+
       if (_existingTask != null) {
         final updated = _existingTask!.copyWith(
           title: title,
           description: description,
           taskType: _selectedType,
-          restrictedApps: _selectedType == TaskType.application
-              ? _restrictedApps.toList()
-              : const [],
-          permittedApps: _selectedType == TaskType.application
-              ? _permittedApps.toList()
-              : const [],
+          restrictedApps: retainAppLists ? _restrictedApps.toList() : const [],
+          permittedApps: retainAppLists ? _permittedApps.toList() : const [],
           movementConfig: movementConfig,
           startTime: startTime,
           durationMinutes: durationMinutes,
@@ -221,10 +221,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               description,
               _selectedType,
               templateId: widget.templateId,
-              restrictedApps: _selectedType == TaskType.application
+              restrictedApps: retainAppLists
                   ? _restrictedApps.toList()
                   : const [],
-              permittedApps: _selectedType == TaskType.application
+              permittedApps: retainAppLists
                   ? _permittedApps.toList()
                   : const [],
               movementConfig: movementConfig,
@@ -464,10 +464,77 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           ),
           contentPadding: EdgeInsets.zero,
         ),
+        _buildRestrictedAppsFields(
+          title: 'Conditionally Restricted Apps (Optional)',
+          description: 'Selected apps remain blocked while stationary and unlock only during verified walking.',
+        ),
+        const SizedBox(height: AppSpacing.md),
         if (_enforceWithTime) ...[
           const SizedBox(height: AppSpacing.xs),
           _buildTimeEnforcementFields(),
         ],
+      ],
+    );
+  }
+
+  Widget _buildRestrictedAppsFields({
+    String title = 'Restricted Applications',
+    String description =
+        'Select installed apps to block during this study session.',
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpacing.lg),
+        const Divider(color: AppColors.border),
+        const SizedBox(height: AppSpacing.sm),
+        SectionHeading(title: title, description: description),
+        const SizedBox(height: AppSpacing.sm),
+        if (_restrictedApps.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Text(
+              'No applications restricted yet.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+          )
+        else
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: _restrictedApps.map((pkg) {
+              return Chip(
+                key: Key('restricted_app_chip_$pkg'),
+                label: Text(pkg, style: const TextStyle(fontSize: 12)),
+                deleteIcon: const Icon(Icons.close, size: 14),
+                onDeleted: () {
+                  setState(() {
+                    _restrictedApps.remove(pkg);
+                  });
+                },
+              );
+            }).toList(),
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        AppButton.secondary(
+          key: const Key('select_restricted_apps_button'),
+          label: _restrictedApps.isEmpty
+              ? 'Select Restricted Apps'
+              : 'Edit Restricted Apps (${_restrictedApps.length})',
+          icon: const Icon(Icons.apps_outlined, size: 18),
+          onPressed: () async {
+            final result = await showAppSelectorModal(
+              context: context,
+              initialSelectedPackages: _restrictedApps,
+              title: 'Select Restricted Apps',
+            );
+            if (result != null && mounted) {
+              setState(() {
+                _restrictedApps = result;
+              });
+            }
+          },
+        ),
       ],
     );
   }
@@ -613,67 +680,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         _buildMovementEnforcementFields(),
                       ],
                       if (_selectedType == TaskType.application) ...[
-                        const SizedBox(height: AppSpacing.lg),
-                        const Divider(color: AppColors.border),
-                        const SizedBox(height: AppSpacing.sm),
-                        const SectionHeading(
-                          title: 'Restricted Applications',
-                          description: 'Select installed apps to block during this study session.',
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        if (_restrictedApps.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: AppSpacing.xs,
-                            ),
-                            child: Text(
-                              'No applications restricted yet.',
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          )
-                        else
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            children: _restrictedApps.map((pkg) {
-                              return Chip(
-                                key: Key('restricted_app_chip_$pkg'),
-                                label: Text(
-                                  pkg,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                deleteIcon: const Icon(Icons.close, size: 14),
-                                onDeleted: () {
-                                  setState(() {
-                                    _restrictedApps.remove(pkg);
-                                  });
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AppButton.secondary(
-                          key: const Key('select_restricted_apps_button'),
-                          label: _restrictedApps.isEmpty
-                              ? 'Select Restricted Apps'
-                              : 'Edit Restricted Apps (${_restrictedApps.length})',
-                          icon: const Icon(Icons.apps_outlined, size: 18),
-                          onPressed: () async {
-                            final result = await showAppSelectorModal(
-                              context: context,
-                              initialSelectedPackages: _restrictedApps,
-                              title: 'Select Restricted Apps',
-                            );
-                            if (result != null && mounted) {
-                              setState(() {
-                                _restrictedApps = result;
-                              });
-                            }
-                          },
-                        ),
+                        _buildRestrictedAppsFields(),
                         const SizedBox(height: AppSpacing.lg),
                         const Divider(color: AppColors.border),
                         const SizedBox(height: AppSpacing.sm),

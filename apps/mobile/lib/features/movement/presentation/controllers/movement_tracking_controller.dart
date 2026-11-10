@@ -20,6 +20,8 @@ import 'movement_tracking_state.dart';
 class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
     with WidgetsBindingObserver {
   StreamSubscription<int>? _stepSubscription;
+  StreamSubscription<MovementNativeStateSnapshot>? _nativeStateSubscription;
+  final Set<String> _handledNativeCompletedIds = <String>{};
   StepTrackerEngine _engine = const StepTrackerEngine();
 
   // Battery-conscious checkpoint bounding thresholds
@@ -41,12 +43,32 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
       // Binding might not be initialized in non-widget unit test environments.
     }
 
+    unawaited(_nativeStateSubscription?.cancel());
+    try {
+      _nativeStateSubscription = _sensorService.movementStateStream.listen((
+        snapshot,
+      ) {
+        unawaited(_onNativeStateReceived(snapshot));
+      }, onError: (_) {});
+    } catch (_) {}
+
     ref.onDispose(() {
-      _stepSubscription?.cancel();
+      unawaited(_stepSubscription?.cancel());
+      unawaited(_nativeStateSubscription?.cancel());
       try {
         WidgetsBinding.instance.removeObserver(this);
       } catch (_) {}
     });
+
+    try {
+      final initialNative = await _sensorService.getMovementState();
+      if (initialNative != null && initialNative.occurrenceId != null) {
+        return await _applyNativeSnapshot(
+          const MovementTrackingState(),
+          initialNative,
+        );
+      }
+    } catch (_) {}
 
     return const MovementTrackingState();
   }
@@ -417,9 +439,112 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
     }
   }
 
+  Future<void> _onNativeStateReceived(
+    MovementNativeStateSnapshot native,
+  ) async {
+    final currentState = state.value ?? const MovementTrackingState();
+    final updated = await _applyNativeSnapshot(currentState, native);
+    if (ref.mounted) {
+      state = AsyncData(updated);
+    }
+  }
+
+  Future<MovementTrackingState> _applyNativeSnapshot(
+    MovementTrackingState currentState,
+    MovementNativeStateSnapshot native,
+  ) async {
+    for (final completedOccId in native.pendingCompletedOccurrenceIds) {
+      if (_handledNativeCompletedIds.add(completedOccId)) {
+        try {
+          if (await _isOccurrenceEligible(completedOccId)) {
+            await _sessionRepository.recordCompletion(
+              occurrenceId: completedOccId,
+              isVerifiedBySystem: true,
+            );
+            await _sessionRepository.clearCheckpoint(completedOccId);
+          }
+          await _sensorService.acknowledgeMovementCompletion(completedOccId);
+        } catch (e, st) {
+          AppLogger.instance.warning(
+            'Native completion persistence warning for $completedOccId: $e',
+            e,
+            st,
+          );
+        }
+      }
+    }
+
+    if (native.occurrenceId == null) {
+      return currentState;
+    }
+
+    final target = native.targetSteps > 0
+        ? native.targetSteps
+        : currentState.targetSteps;
+    final steps = native.accumulatedSteps;
+
+    final MovementSessionStatus mappedSessionStatus;
+    if (!native.sensorAvailable ||
+        native.activityStatus == MovementActivityStatus.sensorUnavailable) {
+      mappedSessionStatus = MovementSessionStatus.sensorUnavailable;
+    } else if (native.taskProgressStatus ==
+        MovementTaskProgressStatus.completed) {
+      mappedSessionStatus = MovementSessionStatus.completed;
+    } else if (currentState.status == MovementSessionStatus.paused &&
+        currentState.occurrenceId == native.occurrenceId) {
+      mappedSessionStatus = MovementSessionStatus.paused;
+    } else {
+      mappedSessionStatus = MovementSessionStatus.tracking;
+    }
+
+    final leaseExpiresAt = native.isMoving && native.leaseRemainingMs > 0
+        ? DateTime.now().toUtc().add(
+            Duration(milliseconds: native.leaseRemainingMs),
+          )
+        : null;
+
+    return currentState.copyWith(
+      occurrenceId: native.occurrenceId,
+      taskTitle: native.taskTitle ?? currentState.taskTitle,
+      config: target > 0
+          ? (currentState.config ??
+                    MovementTaskConfiguration(targetSteps: target))
+                .copyWith(targetSteps: target)
+          : currentState.config,
+      status: mappedSessionStatus,
+      activityStatus: native.activityStatus,
+      taskProgressStatus: native.taskProgressStatus,
+      accumulatedSteps: steps,
+      targetSteps: target,
+      isMoving: native.isMoving,
+      leaseExpiresAt: leaseExpiresAt,
+      clearLeaseExpiresAt: leaseExpiresAt == null,
+      recentStepsInWindow: native.recentStepsInWindow,
+      stepsNeededToVerify: native.stepsNeededToVerify,
+      pendingCompletedOccurrenceId: native.pendingCompletedOccurrenceId,
+      clearPendingCompletedOccurrenceId:
+          native.pendingCompletedOccurrenceId == null,
+      isSensorAvailable: native.sensorAvailable,
+      clearErrorMessage: native.sensorAvailable,
+      errorMessage: native.sensorAvailable ? null : 'Step sensor or Activity Recognition permission is unavailable. Restricted apps remain blocked.',
+    );
+  }
+
   /// Lifecycle recovery callback invoked when the app transitions from background
   /// (inactive/paused) back to the foreground (resumed).
   Future<void> reconcileOnResume() async {
+    try {
+      final native = await _sensorService.getMovementState();
+      if (native != null &&
+          native.occurrenceId != null &&
+          (native.activityStatus != MovementActivityStatus.inactive ||
+              native.accumulatedSteps > 0 ||
+              native.pendingCompletedOccurrenceIds.isNotEmpty)) {
+        await _onNativeStateReceived(native);
+        return;
+      }
+    } catch (_) {}
+
     final currentState = state.value;
     if (currentState == null ||
         currentState.status.isTerminal ||

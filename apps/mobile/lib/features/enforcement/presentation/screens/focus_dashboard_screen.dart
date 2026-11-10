@@ -12,6 +12,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../movement/domain/entities/movement_session_status.dart';
+import '../../../movement/domain/services/movement_distance_calculator.dart';
 import '../../../movement/presentation/controllers/movement_tracking_controller.dart';
 import '../../../movement/presentation/controllers/movement_tracking_state.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
@@ -1000,6 +1001,25 @@ class _ActiveMovementCard extends StatelessWidget {
     final remainingSteps = targetSteps - accumulatedSteps > 0
         ? targetSteps - accumulatedSteps
         : 0;
+    final estimatedDistanceLabel = MovementDistanceCalculator.formatDistanceKm(
+      accumulatedSteps,
+    );
+
+    final (statusLabel, statusColor) = switch (movementState?.activityStatus) {
+      MovementActivityStatus.moving => ('MOVING', AppColors.success),
+      MovementActivityStatus.verifying => ('VERIFYING', AppColors.warning),
+      MovementActivityStatus.stationary => ('STATIONARY', AppColors.warning),
+      MovementActivityStatus.sensorUnavailable => (
+        'SENSOR UNAVAILABLE',
+        AppColors.error,
+      ),
+      _ =>
+        (movementState?.taskProgressStatus ==
+                    MovementTaskProgressStatus.completed ||
+                movementState?.status == MovementSessionStatus.completed)
+            ? ('COMPLETED', AppColors.success)
+            : ('TRACKING', AppColors.success),
+    };
 
     final scheduleWindow = _formatScheduleWindow(task, now);
 
@@ -1042,16 +1062,16 @@ class _ActiveMovementCard extends StatelessWidget {
                   Container(
                     width: 8,
                     height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.success,
+                    decoration: BoxDecoration(
+                      color: statusColor,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Text(
-                    'TRACKING',
+                  Text(
+                    statusLabel,
                     style: TextStyle(
-                      color: AppColors.success,
+                      color: statusColor,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.8,
@@ -1105,6 +1125,34 @@ class _ActiveMovementCard extends StatelessWidget {
                   color: primaryColor,
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Est. Distance: $estimatedDistanceLabel',
+                key: const Key('focus_movement_distance_text'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (task.isMovementGatedRestriction)
+                Text(
+                  movementState?.isMoving == true
+                      ? '${task.restrictedApps.length} app(s) unlocked'
+                      : '${task.restrictedApps.length} app(s) locked until walking',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: movementState?.isMoving == true
+                        ? AppColors.success
+                        : AppColors.warning,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),

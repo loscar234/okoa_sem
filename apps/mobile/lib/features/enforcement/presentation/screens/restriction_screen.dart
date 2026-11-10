@@ -23,6 +23,10 @@ import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../tasks/data/services/task_notification_service.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
 import '../../../tasks/presentation/controllers/task_list_controller.dart';
+import '../../../movement/domain/entities/movement_session_status.dart';
+import '../../../movement/domain/services/movement_distance_calculator.dart';
+import '../../../movement/presentation/controllers/movement_tracking_controller.dart';
+import '../../../movement/presentation/controllers/movement_tracking_state.dart';
 import '../../data/enforcement_audit_service.dart';
 import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
@@ -1045,11 +1049,27 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
               : <String>[]);
 
     // 5. Movement Task Details
+    final movementState = ref.watch(movementTrackingControllerProvider).value;
     final isMovementTask =
         task?.taskType == TaskType.movement || task?.movementConfig != null;
     final targetSteps =
-        task?.targetSteps ?? task?.movementConfig?.targetSteps ?? 2000;
-    final targetKm = (targetSteps * 0.00075).toStringAsFixed(1);
+        (movementState != null &&
+            movementState.occurrenceId != null &&
+            movementState.targetSteps > 0)
+        ? movementState.targetSteps
+        : (task?.targetSteps ?? task?.movementConfig?.targetSteps ?? 2000);
+    final currentSteps =
+        (movementState != null && movementState.occurrenceId != null)
+        ? movementState.accumulatedSteps
+        : 0;
+    final targetKm = MovementDistanceCalculator.calculateDistanceKm(targetSteps)
+        .toStringAsFixed(1);
+    final liveDistanceFormatted = MovementDistanceCalculator.formatDistanceKm(
+      currentSteps,
+    );
+    final movementProgressFraction = targetSteps > 0
+        ? (currentSteps / targetSteps).clamp(0.0, 1.0)
+        : 0.0;
 
     // 6. Override Button State
     final canRequestOverride = !(task?.isMaxOverridesReached ?? false);
@@ -1250,7 +1270,7 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                       ),
                     ),
 
-                    // 5. Movement Task Target (if applicable)
+                    // 5. Movement Task Target & Real-Time Telemetry (if applicable)
                     if (isMovementTask) ...[
                       const SizedBox(height: AppSpacing.md),
                       Container(
@@ -1267,49 +1287,137 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
                             ),
                           ),
                         ),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(AppSpacing.xs),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary.withValues(
-                                  alpha: 0.2,
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(AppSpacing.xs),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: 0.2,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.directions_walk_rounded,
+                                    color: theme.colorScheme.primary,
+                                    size: 22,
+                                  ),
                                 ),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.directions_walk_rounded,
-                                color: theme.colorScheme.primary,
-                                size: 22,
-                              ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Movement Goal',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: theme.colorScheme.primary,
+                                          letterSpacing: 0.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$targetSteps steps (~$targetKm km)',
+                                        key: const Key(
+                                          'restriction_movement_goal_text',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: theme.colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Movement Goal',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: theme.colorScheme.primary,
-                                      letterSpacing: 0.5,
-                                    ),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildMovementStatusPill(theme, movementState),
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'CURRENT STEPS',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.6,
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$currentSteps / $targetSteps steps',
+                                        key: const Key(
+                                          'restriction_current_steps_text',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: theme.colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '$targetSteps steps (~$targetKm km)',
-                                    key: const Key(
-                                      'restriction_movement_goal_text',
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      'ESTIMATED DISTANCE',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.6,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
                                     ),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.colorScheme.onSurface,
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      liveDistanceFormatted,
+                                      key: const Key(
+                                        'restriction_estimated_distance_text',
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.colorScheme.primary,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                key: const Key(
+                                  'restriction_movement_progress_bar',
+                                ),
+                                value: movementProgressFraction,
+                                minHeight: 6,
+                                backgroundColor: theme.colorScheme.primary
+                                    .withValues(alpha: 0.15),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  theme.colorScheme.primary,
+                                ),
                               ),
                             ),
                           ],
@@ -1436,6 +1544,55 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMovementStatusPill(
+    ThemeData theme,
+    MovementTrackingState? movementState,
+  ) {
+    final (label, color) = switch (movementState?.activityStatus) {
+      MovementActivityStatus.moving => (
+        'MOVING \u2022 UNLOCK ACTIVE',
+        AppColors.success,
+      ),
+      MovementActivityStatus.verifying => (
+        'VERIFYING MOVEMENT (${movementState?.recentStepsInWindow ?? 0}/12)',
+        AppColors.warning,
+      ),
+      MovementActivityStatus.sensorUnavailable => (
+        'SENSOR UNAVAILABLE \u2022 RESTRICTED',
+        theme.colorScheme.error,
+      ),
+      _ =>
+        (movementState?.taskProgressStatus ==
+                    MovementTaskProgressStatus.completed ||
+                movementState?.status == MovementSessionStatus.completed)
+            ? ('GOAL COMPLETED', AppColors.success)
+            : (
+                'MOVEMENT PAUSED \u2022 WALK TO UNLOCK',
+                theme.colorScheme.primary,
+              ),
+    };
+
+    return Container(
+      key: const Key('restriction_movement_status_badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+          color: color,
         ),
       ),
     );
