@@ -52,8 +52,8 @@ void main() {
   late MockPreferencesRepository mockPrefsRepo;
   late MockPlatformCapabilityService mockPlatformService;
 
-  // Keep the fixture away from midnight so "today" remains deterministic in CI.
-  final now = DateTime(2026, 6, 15, 10);
+  // Capture one current-day value so the fixture remains stable across midnight.
+  final now = DateTime.now();
 
   const testUser = UserEntity(
     id: 'user-1',
@@ -157,16 +157,10 @@ void main() {
     required String title,
     String status = 'PENDING',
     bool isArchived = false,
-    bool isFuture = true,
   }) {
     final currentNow = now;
-    final targetTime = isFuture
-        ? currentNow.add(const Duration(hours: 2))
-        : currentNow.subtract(const Duration(hours: 2));
     final targetDateKey =
-        '${targetTime.year.toString().padLeft(4, '0')}-${targetTime.month.toString().padLeft(2, '0')}-${targetTime.day.toString().padLeft(2, '0')}';
-    final timeStr =
-        '${targetTime.hour.toString().padLeft(2, '0')}:${targetTime.minute.toString().padLeft(2, '0')}';
+        '${currentNow.year.toString().padLeft(4, '0')}-${currentNow.month.toString().padLeft(2, '0')}-${currentNow.day.toString().padLeft(2, '0')}';
 
     return TaskEntity(
       id: id,
@@ -174,8 +168,6 @@ void main() {
       description: 'Study description',
       taskType: TaskType.time,
       dateKey: targetDateKey,
-      startTime: timeStr,
-      durationMinutes: 60,
       status: status,
       isArchived: isArchived,
       createdAt: currentNow,
@@ -191,7 +183,6 @@ void main() {
         id: 'task-incomplete-1',
         title: 'Operating Systems',
         status: 'PENDING',
-        isFuture: true,
       );
 
       await tester.pumpWidget(createSubject(tasks: [incompleteTask]));
@@ -229,8 +220,7 @@ void main() {
           id: 'task-completed-1',
           title: 'Distributed Systems',
           status: 'COMPLETED',
-          isFuture: true,
-        );
+          );
 
         await tester.pumpWidget(createSubject(tasks: [completedTask]));
         await tester.pumpAndSettle();
@@ -262,8 +252,7 @@ void main() {
           id: 'task-locked-1',
           title: 'Database Architecture',
           status: 'PENDING',
-          isFuture: true,
-        );
+          );
 
         await tester.pumpWidget(createSubject(tasks: [incompleteTask]));
         await tester.pumpAndSettle();
@@ -296,15 +285,13 @@ void main() {
           id: 'task-reactive-1',
           title: 'Algorithms Revision',
           status: 'PENDING',
-          isFuture: true,
-        );
+          );
 
         final taskVerifiedCompleted = createTodayTask(
           id: 'task-reactive-1',
           title: 'Algorithms Revision',
           status: 'COMPLETED',
-          isFuture: true,
-        );
+          );
 
         // Start with pending task
         when(() => mockTaskRepo.getAllTasks())
@@ -349,8 +336,7 @@ void main() {
           id: 'task-nav-1',
           title: 'Compiler Construction',
           status: 'PENDING',
-          isFuture: true,
-        );
+          );
 
         await tester.pumpWidget(createSubject(tasks: [task]));
         await tester.pumpAndSettle();
@@ -372,15 +358,13 @@ void main() {
           id: 'task-multi-1',
           title: 'Machine Learning',
           status: 'COMPLETED',
-          isFuture: true,
-        );
+          );
 
         final taskIncomplete = createTodayTask(
           id: 'task-multi-2',
           title: 'Computer Networks',
           status: 'PENDING',
-          isFuture: true,
-        );
+          );
 
         await tester.pumpWidget(
           createSubject(tasks: [taskCompleted, taskIncomplete]),
