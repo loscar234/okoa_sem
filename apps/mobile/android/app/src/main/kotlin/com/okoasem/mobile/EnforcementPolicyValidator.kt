@@ -3,18 +3,55 @@ package com.okoasem.mobile
 import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * Shared native enforcement validator ensuring Android services evaluate schedules using:
- * Full calendar date + concrete DateTime window [start, end) + non-terminal status.
+ * Pure Kotlin representation of a currently eligible active task/occurrence
+ * entry resolved from either scheduled JSON policy or local SQLite database.
+ */
+data class EvaluatedScheduleEntry(
+    val occurrenceId: String,
+    val taskId: String,
+    val title: String,
+    val taskType: String,
+    val restrictedApps: Set<String>,
+    val endEpochMs: Long,
+    val targetSteps: Int = 0,
+    val enforceWithTime: Boolean = false,
+    val minimumQualifyingDurationMinutes: Int = 0,
+    val allowEarlyCompletion: Boolean = true,
+    val scheduledStartWallMs: Long = 0L,
+)
+
+/**
+ * Result of combining active strict (`application`) tasks and conditional
+ * (`movement`) tasks under OKOA SEM precedence rules:
  *
- * Prevents completed, overridden, cancelled, expired, or historical tasks from
- * reactivating on subsequent days when clock time matches.
+ * `R_effective = R_strict UNION (isMovementUnlockActive ? EMPTY_SET : R_move)`
+ */
+data class EvaluatedEnforcementPolicy(
+    val primaryTaskId: String = "",
+    val primaryTaskTitle: String = "",
+    val strictRestrictedApps: Set<String> = emptySet(),
+    val movementRestrictedApps: Set<String> = emptySet(),
+    val effectiveRestrictedApps: Set<String> = emptySet(),
+    val maxEndEpochMs: Long = 0L,
+    val activeMovementOccurrences: List<MovementOccurrenceSpec> = emptyList(),
+) {
+    val hasAnyRestrictions: Boolean
+        get() = effectiveRestrictedApps.isNotEmpty()
+}
+
+/**
+ * Shared native enforcement validator ensuring Android services evaluate schedules using:
+ * Full calendar date + concrete DateTime window [start, end) + non-terminal status +
+ * strict vs movement-gated app restriction precedence.
  */
 object EnforcementPolicyValidator {
     private const val TAG = "OkoaPolicyValidator"
@@ -42,6 +79,7 @@ object EnforcementPolicyValidator {
         val title: String,
         val restrictedApps: Set<String>,
         val endEpochMs: Long,
+        val isMovementGated: Boolean = false,
     )
 
     fun isStatusEligible(status: String?): Boolean {
@@ -51,6 +89,147 @@ object EnforcementPolicyValidator {
 
     fun isOverrideActive(prefs: SharedPreferences, now: Long): Boolean {
         return prefs.getLong(KEY_OVERRIDE_EXPIRES_AT, 0L) > now
+    }
+
+    /**
+     * Pure JVM-testable combiner applying movement unlock lease & completion isolation rules.
+     */
+    fun evaluatePolicyEntries(
+        entries: List<EvaluatedScheduleEntry>,
+        completedMovementOccurrenceIds: Set<String>,
+        isMovementUnlockActive: Boolean,
+    ): EvaluatedEnforcementPolicy {
+        if (entries.isEmpty()) {
+            return EvaluatedEnforcementPolicy()
+        }
+
+        val strictRestricted = linkedSetOf<String>()
+        val movementRestricted = linkedSetOf<String>()
+        val movementSpecs = mutableListOf<MovementOccurrenceSpec>()
+        var strictEndMs = 0L
+        var movementEndMs = 0L
+        var strictFirstId = ""
+        var strictFirstTitle = ""
+        var moveFirstId = ""
+        var moveFirstTitle = ""
+
+        for (entry in entries) {
+            when (entry.taskType.trim().lowercase()) {
+                "application" -> {
+                    if (entry.restrictedApps.isNotEmpty()) {
+                        if (strictFirstId.isEmpty()) {
+                            strictFirstId = entry.taskId
+                            strictFirstTitle = entry.title
+                        }
+                        strictRestricted.addAll(entry.restrictedApps)
+                        if (entry.endEpochMs > strictEndMs) strictEndMs = entry.endEpochMs
+                    }
+                }
+                "movement" -> {
+                    if (completedMovementOccurrenceIds.contains(entry.occurrenceId)) {
+                        continue
+                    }
+                    movementSpecs.add(
+                        MovementOccurrenceSpec(
+                            occurrenceId = entry.occurrenceId,
+                            taskId = entry.taskId,
+                            taskTitle = entry.title,
+                            targetSteps = if (entry.targetSteps > 0) entry.targetSteps else 2000,
+                            restrictedApps = entry.restrictedApps,
+                            enforceWithTime = entry.enforceWithTime,
+                            minimumQualifyingDurationMinutes = entry.minimumQualifyingDurationMinutes,
+                            allowEarlyCompletion = entry.allowEarlyCompletion,
+                            scheduledStartWallMs = entry.scheduledStartWallMs,
+                            scheduledEndWallMs = entry.endEpochMs,
+                        ),
+                    )
+                    if (entry.restrictedApps.isNotEmpty()) {
+                        if (moveFirstId.isEmpty()) {
+                            moveFirstId = entry.taskId
+                            moveFirstTitle = entry.title
+                        }
+                        movementRestricted.addAll(entry.restrictedApps)
+                        if (entry.endEpochMs > movementEndMs) movementEndMs = entry.endEpochMs
+                    }
+                }
+            }
+        }
+
+        val effectiveRestricted = linkedSetOf<String>().apply {
+            addAll(strictRestricted)
+            if (!isMovementUnlockActive) {
+                addAll(movementRestricted)
+            }
+        }
+
+        val primaryId = when {
+            strictRestricted.isNotEmpty() -> strictFirstId
+            movementRestricted.isNotEmpty() -> moveFirstId
+            else -> movementSpecs.firstOrNull()?.taskId ?: ""
+        }
+        val primaryTitle = when {
+            strictRestricted.isNotEmpty() -> strictFirstTitle
+            movementRestricted.isNotEmpty() -> moveFirstTitle
+            else -> movementSpecs.firstOrNull()?.taskTitle ?: ""
+        }
+
+        return EvaluatedEnforcementPolicy(
+            primaryTaskId = primaryId,
+            primaryTaskTitle = primaryTitle.ifBlank { "Focus Session" },
+            strictRestrictedApps = strictRestricted,
+            movementRestrictedApps = movementRestricted,
+            effectiveRestrictedApps = effectiveRestricted,
+            maxEndEpochMs = maxOf(strictEndMs, movementEndMs),
+            activeMovementOccurrences = movementSpecs,
+        )
+    }
+
+    /**
+     * Checks persisted movement state safely using boot identity and monotonic
+     * elapsed realtime (failing closed on reboot, missing sensor, or expired lease).
+     */
+    fun isPersistedMovementUnlockActive(
+        context: Context,
+        prefs: SharedPreferences,
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+    ): Boolean {
+        val sensorAvailable = prefs.getBoolean(MovementLeaseManager.KEY_MOVEMENT_SENSOR_AVAILABLE, true)
+        if (!sensorAvailable) return false
+
+        val storedBootId = prefs.getString(MovementLeaseManager.KEY_BOOT_SESSION_ID, null)
+        if (storedBootId.isNullOrBlank()) return false
+        val currentBootId = AndroidBootSessionProvider(context).currentBootSessionId()
+        if (storedBootId != currentBootId) return false
+
+        val leaseUntilElapsed = prefs.getLong(MovementLeaseManager.KEY_MOVEMENT_LEASE_UNTIL_MS, 0L)
+        val remaining = leaseUntilElapsed - nowElapsedMs
+        return leaseUntilElapsed > 0L && remaining > 0L && remaining <= MovementLeaseManager.MAX_LEASE_LOOKAHEAD_MS
+    }
+
+    /**
+     * Reads persisted completed movement occurrence IDs so completed occurrences are
+     * immediately excluded from restriction checks before async SQLite refresh completes.
+     */
+    fun readPersistedCompletedOccurrenceIds(prefs: SharedPreferences): Set<String> {
+        val result = linkedSetOf<String>()
+        val rawSet = prefs.getString(MovementLeaseManager.KEY_MOVEMENT_COMPLETED_SET, null)
+        if (!rawSet.isNullOrBlank()) {
+            rawSet.split(",")
+                .map {
+                    it.replace("%2C", ",")
+                        .replace("%0A", "\n")
+                        .replace("%09", "\t")
+                        .replace("%25", "%")
+                        .trim()
+                }
+                .filter { it.isNotEmpty() }
+                .forEach { result.add(it) }
+        }
+        val legacySingle = prefs.getString(MovementLeaseManager.KEY_MOVEMENT_PENDING_COMPLETED_OCC, null)
+        if (!legacySingle.isNullOrBlank()) {
+            result.add(legacySingle.trim())
+        }
+        return result
     }
 
     /**
@@ -201,12 +380,27 @@ object EnforcementPolicyValidator {
         return false
     }
 
-    fun resolveActiveScheduledTask(
+    /**
+     * Full native policy evaluation returning both strict restrictions and conditional
+     * movement-gated restrictions alongside active movement occurrence specs.
+     */
+    fun resolveActivePolicy(
         context: Context,
         prefs: SharedPreferences,
-        now: Long,
-    ): ScheduledTaskInfo? {
-        if (isOverrideActive(prefs, now)) return null
+        nowWallMs: Long,
+        leaseManager: MovementLeaseManager? = null,
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+    ): EvaluatedEnforcementPolicy {
+        if (isOverrideActive(prefs, nowWallMs)) {
+            return EvaluatedEnforcementPolicy()
+        }
+
+        val completedIds = linkedSetOf<String>().apply {
+            addAll(readPersistedCompletedOccurrenceIds(prefs))
+            leaseManager?.getCompletedOccurrenceIds()?.let { addAll(it) }
+        }
+        val unlockActive = leaseManager?.isMovementUnlockActive(nowElapsedMs)
+            ?: isPersistedMovementUnlockActive(context, prefs, nowElapsedMs)
 
         val dbFile = getDatabaseFile(context)
         val db = if (dbFile.exists()) {
@@ -220,12 +414,7 @@ object EnforcementPolicyValidator {
         }
 
         try {
-            val activeApps = mutableSetOf<String>()
-            var activeId = ""
-            var activeTitle = ""
-            var maxEndMs = 0L
-
-            // 1. Check SharedPreferences JSON cache (already pre-filtered to non-terminal future/current tasks)
+            val entries = mutableListOf<EvaluatedScheduleEntry>()
             val jsonStr = prefs.getString(KEY_SCHEDULED_TASKS, null)
             if (!jsonStr.isNullOrEmpty()) {
                 try {
@@ -238,51 +427,53 @@ object EnforcementPolicyValidator {
                         val startEpochMs = obj.optLong("startEpochMs", 0L)
                         val endEpochMs = obj.optLong("endEpochMs", 0L)
                         if (startEpochMs <= 0L || endEpochMs <= startEpochMs) continue
-                        if (now < startEpochMs || now >= endEpochMs) continue
+                        if (nowWallMs < startEpochMs || nowWallMs >= endEpochMs) continue
 
                         val taskId = obj.optString("id", "")
-                        val occurrenceId = obj.optString("occurrenceId", "")
-                        if (db != null && isTaskOrOccurrenceTerminated(db, taskId, occurrenceId)) {
+                        val occId = obj.optString("occurrenceId", "").ifBlank { "task_$taskId" }
+                        if (db != null && isTaskOrOccurrenceTerminated(db, taskId, obj.optString("occurrenceId", ""))) {
                             continue
                         }
 
-                        val appsArray = obj.optJSONArray("restrictedApps")
-                        val apps = mutableSetOf<String>()
-                        if (appsArray != null) {
-                            for (j in 0 until appsArray.length()) {
-                                val pkg = appsArray.optString(j, "").trim()
-                                if (pkg.isNotEmpty() &&
-                                    !EnforcementAccessibilityService.SYSTEM_WHITELIST.contains(pkg)
-                                ) {
-                                    apps.add(pkg)
-                                }
-                            }
-                        }
-                        if (apps.isNotEmpty()) {
-                            if (activeId.isEmpty()) {
-                                activeId = taskId
-                                activeTitle = obj.optString("title", "Focus Session")
-                            }
-                            activeApps.addAll(apps)
-                            if (endEpochMs > maxEndMs) maxEndMs = endEpochMs
+                        val taskType = obj.optString("taskType", "application").trim().lowercase()
+                            .ifEmpty { "application" }
+                        val apps = parseJsonApps(obj.optJSONArray("restrictedApps")?.toString())
+                        val targetSteps = obj.optInt("targetSteps", 0)
+                        val enforceWithTime = obj.optBoolean("enforceWithTime", false)
+                        val minDuration = obj.optInt("minimumQualifyingDurationMinutes", 0)
+                        val allowEarly = obj.optBoolean("allowEarlyCompletion", true)
+
+                        if ((taskType == "application" && apps.isNotEmpty()) || taskType == "movement") {
+                            entries.add(
+                                EvaluatedScheduleEntry(
+                                    occurrenceId = occId,
+                                    taskId = taskId,
+                                    title = obj.optString("title", "Focus Session"),
+                                    taskType = taskType,
+                                    restrictedApps = apps,
+                                    endEpochMs = endEpochMs,
+                                    targetSteps = targetSteps,
+                                    enforceWithTime = enforceWithTime,
+                                    minimumQualifyingDurationMinutes = minDuration,
+                                    allowEarlyCompletion = allowEarly,
+                                    scheduledStartWallMs = startEpochMs,
+                                ),
+                            )
                         }
                     }
-                    if (activeApps.isNotEmpty()) {
-                        return ScheduledTaskInfo(
-                            id = activeId,
-                            title = activeTitle.ifEmpty { "Focus Session" },
-                            restrictedApps = activeApps,
-                            endEpochMs = maxEndMs,
-                        )
+                    if (entries.isNotEmpty()) {
+                        return evaluatePolicyEntries(entries, completedIds, unlockActive)
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Error parsing scheduled tasks JSON: ${e.message}")
                 }
             }
 
-            // 2. Fallback to direct read-only query of local SQLite database using date + time window + status
             if (db != null) {
-                resolveFromDatabase(db, now)?.let { return it }
+                val dbEntries = resolveEntriesFromDatabase(db, nowWallMs)
+                if (dbEntries.isNotEmpty()) {
+                    return evaluatePolicyEntries(dbEntries, completedIds, unlockActive)
+                }
             }
         } finally {
             try {
@@ -290,14 +481,51 @@ object EnforcementPolicyValidator {
             } catch (_: Exception) {}
         }
 
-        return null
+        return EvaluatedEnforcementPolicy()
     }
 
-    private fun resolveFromDatabase(db: SQLiteDatabase, now: Long): ScheduledTaskInfo? {
-        val activeApps = mutableSetOf<String>()
-        var firstTaskId = ""
-        var firstTitle = ""
-        var maxEndMs = 0L
+    /**
+     * Legacy compatibility entry point returning currently active blocked apps.
+     */
+    fun resolveActiveScheduledTask(
+        context: Context,
+        prefs: SharedPreferences,
+        now: Long,
+    ): ScheduledTaskInfo? {
+        val policy = resolveActivePolicy(context, prefs, now)
+        if (!policy.hasAnyRestrictions) return null
+        return ScheduledTaskInfo(
+            id = policy.primaryTaskId,
+            title = policy.primaryTaskTitle,
+            restrictedApps = policy.effectiveRestrictedApps,
+            endEpochMs = policy.maxEndEpochMs,
+            isMovementGated = policy.movementRestrictedApps.isNotEmpty() && policy.strictRestrictedApps.isEmpty(),
+        )
+    }
+
+    private fun parseMovementConfig(
+        targetStepsCol: Int?,
+        movementConfigRaw: String?,
+    ): Triple<Int, Int, Boolean> {
+        var target = targetStepsCol ?: 0
+        var minDur = 0
+        var allowEarly = true
+        if (!movementConfigRaw.isNullOrBlank()) {
+            try {
+                val obj = JSONObject(movementConfigRaw)
+                if (target <= 0) target = obj.optInt("targetSteps", 2000)
+                minDur = obj.optInt("minimumQualifyingDurationMinutes", 0)
+                allowEarly = obj.optBoolean("allowEarlyCompletion", true)
+            } catch (_: Exception) {}
+        }
+        return Triple(if (target > 0) target else 2000, minDur, allowEarly)
+    }
+
+    private fun resolveEntriesFromDatabase(
+        db: SQLiteDatabase,
+        now: Long,
+    ): List<EvaluatedScheduleEntry> {
+        val entries = mutableListOf<EvaluatedScheduleEntry>()
 
         // 2a. Evaluate concrete ScheduleOccurrences within [actualStart, actualEnd)
         try {
@@ -328,63 +556,107 @@ object EnforcementPolicyValidator {
 
                     if (!linkedTaskId.isNullOrBlank()) {
                         db.rawQuery(
-                            "SELECT id, title, task_type, restricted_apps, is_archived, status FROM local_tasks WHERE id = ? LIMIT 1",
+                            """
+                            SELECT id, title, task_type, restricted_apps, is_archived, status,
+                                   target_steps, movement_config, enforce_with_time
+                            FROM local_tasks WHERE id = ? LIMIT 1
+                            """.trimIndent(),
                             arrayOf(linkedTaskId),
                         ).use { tc ->
                             if (tc.moveToFirst()) {
                                 val tId = tc.getString(0) ?: ""
                                 val tTitle = tc.getString(1) ?: "Focus Session"
-                                val tType = tc.getString(2) ?: ""
+                                val tType = (tc.getString(2) ?: "").trim().lowercase()
                                 val apps = parseJsonApps(tc.getString(3))
                                 val archived = tc.getInt(4) != 0
                                 val tStatus = tc.getString(5)
-                                if (!archived &&
-                                    isStatusEligible(tStatus) &&
-                                    tType == "application" &&
-                                    apps.isNotEmpty()
-                                ) {
-                                    if (firstTaskId.isEmpty()) {
-                                        firstTaskId = tId
-                                        firstTitle = tTitle
+                                val colTarget = if (tc.isNull(6)) null else tc.getInt(6)
+                                val moveCfgRaw = tc.getString(7)
+                                val enforceTime = !tc.isNull(8) && tc.getInt(8) != 0
+
+                                if (!archived && isStatusEligible(tStatus)) {
+                                    if (tType == "application" && apps.isNotEmpty()) {
+                                        entries.add(
+                                            EvaluatedScheduleEntry(
+                                                occurrenceId = occId,
+                                                taskId = tId,
+                                                title = tTitle,
+                                                taskType = "application",
+                                                restrictedApps = apps,
+                                                endEpochMs = endMs,
+                                                scheduledStartWallMs = startMs,
+                                            ),
+                                        )
+                                    } else if (tType == "movement") {
+                                        val (target, minDur, allowEarly) = parseMovementConfig(colTarget, moveCfgRaw)
+                                        entries.add(
+                                            EvaluatedScheduleEntry(
+                                                occurrenceId = occId,
+                                                taskId = tId,
+                                                title = tTitle,
+                                                taskType = "movement",
+                                                restrictedApps = apps,
+                                                endEpochMs = endMs,
+                                                targetSteps = target,
+                                                enforceWithTime = enforceTime,
+                                                minimumQualifyingDurationMinutes = minDur,
+                                                allowEarlyCompletion = allowEarly,
+                                                scheduledStartWallMs = startMs,
+                                            ),
+                                        )
                                     }
-                                    activeApps.addAll(apps)
-                                    if (endMs > maxEndMs) maxEndMs = endMs
                                 }
                             }
                         }
                     } else if (tmplId.isNotBlank()) {
-                        // Daily folder template with multiple tasks
                         val childQuery = """
-                            SELECT t.id, t.title, t.start_time, t.duration_minutes, t.restricted_apps,
-                                   t.is_archived, t.status, t.created_at, COALESCE(tmpl.date_key, ds.date_key)
+                            SELECT t.id, t.title, t.task_type, t.start_time, t.duration_minutes, t.restricted_apps,
+                                   t.is_archived, t.status, t.created_at, COALESCE(tmpl.date_key, ds.date_key),
+                                   t.target_steps, t.movement_config, t.enforce_with_time
                             FROM local_tasks t
                             LEFT JOIN local_schedule_templates tmpl ON t.template_id = tmpl.id
                             LEFT JOIN local_daily_schedules ds ON t.daily_schedule_id = ds.id
-                            WHERE t.template_id = ? AND t.task_type = 'application' AND t.is_archived = 0
+                            WHERE t.template_id = ? AND t.task_type IN ('application', 'movement') AND t.is_archived = 0
                         """.trimIndent()
                         db.rawQuery(childQuery, arrayOf(tmplId)).use { cc ->
                             while (cc.moveToNext()) {
                                 val tId = cc.getString(0) ?: ""
                                 val tTitle = cc.getString(1) ?: "Focus Session"
-                                val tStart = cc.getString(2)
-                                val tDur = if (cc.isNull(3)) 30 else cc.getInt(3)
-                                val apps = parseJsonApps(cc.getString(4))
-                                val tArchived = cc.getInt(5) != 0
-                                val tStatus = cc.getString(6)
-                                val createdRaw = if (cc.isNull(7)) 0L else cc.getLong(7)
-                                val dKey = cc.getString(8) ?: tmplDateKey
+                                val tType = (cc.getString(2) ?: "").trim().lowercase()
+                                val tStart = cc.getString(3)
+                                val tDur = if (cc.isNull(4)) 30 else cc.getInt(4)
+                                val apps = parseJsonApps(cc.getString(5))
+                                val tArchived = cc.getInt(6) != 0
+                                val tStatus = cc.getString(7)
+                                val createdRaw = if (cc.isNull(8)) 0L else cc.getLong(8)
+                                val dKey = cc.getString(9) ?: tmplDateKey
+                                val colTarget = if (cc.isNull(10)) null else cc.getInt(10)
+                                val moveCfgRaw = cc.getString(11)
+                                val enforceTime = !cc.isNull(12) && cc.getInt(12) != 0
 
-                                if (tArchived || !isStatusEligible(tStatus) || apps.isEmpty()) continue
+                                if (tArchived || !isStatusEligible(tStatus)) continue
+                                if (tType == "application" && apps.isEmpty()) continue
                                 if (isTaskOrOccurrenceTerminated(db, tId, null)) continue
                                 val win = parseTaskWindowMs(dKey, createdRaw, tStart, tDur) ?: continue
                                 if (now >= win.first && now < win.second && win.first < endMs && win.second > startMs) {
-                                    if (firstTaskId.isEmpty()) {
-                                        firstTaskId = tId
-                                        firstTitle = tTitle
-                                    }
-                                    activeApps.addAll(apps)
                                     val effectiveEnd = minOf(endMs, win.second)
-                                    if (effectiveEnd > maxEndMs) maxEndMs = effectiveEnd
+                                    val effectiveStart = maxOf(startMs, win.first)
+                                    val (target, minDur, allowEarly) = parseMovementConfig(colTarget, moveCfgRaw)
+                                    entries.add(
+                                        EvaluatedScheduleEntry(
+                                            occurrenceId = occId,
+                                            taskId = tId,
+                                            title = tTitle,
+                                            taskType = tType,
+                                            restrictedApps = apps,
+                                            endEpochMs = effectiveEnd,
+                                            targetSteps = target,
+                                            enforceWithTime = enforceTime,
+                                            minimumQualifyingDurationMinutes = minDur,
+                                            allowEarlyCompletion = allowEarly,
+                                            scheduledStartWallMs = effectiveStart,
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -395,48 +667,59 @@ object EnforcementPolicyValidator {
             Log.w(TAG, "Error querying occurrences fallback: ${e.message}")
         }
 
-        if (activeApps.isNotEmpty()) {
-            return ScheduledTaskInfo(
-                id = firstTaskId,
-                title = firstTitle.ifEmpty { "Focus Session" },
-                restrictedApps = activeApps,
-                endEpochMs = maxEndMs,
-            )
+        if (entries.isNotEmpty()) {
+            return entries
         }
 
         // 2b. Fallback directly on local_tasks with explicit date_key/created_at DateTime validation
         try {
             val taskQuery = """
-                SELECT t.id, t.title, t.start_time, t.duration_minutes, t.restricted_apps,
-                       t.status, t.created_at, COALESCE(tmpl.date_key, ds.date_key)
+                SELECT t.id, t.title, t.task_type, t.start_time, t.duration_minutes, t.restricted_apps,
+                       t.status, t.created_at, COALESCE(tmpl.date_key, ds.date_key),
+                       t.target_steps, t.movement_config, t.enforce_with_time
                 FROM local_tasks t
                 LEFT JOIN local_schedule_templates tmpl ON t.template_id = tmpl.id
                 LEFT JOIN local_daily_schedules ds ON t.daily_schedule_id = ds.id
-                WHERE t.is_archived = 0 AND t.task_type = 'application' AND t.start_time IS NOT NULL
+                WHERE t.is_archived = 0 AND t.task_type IN ('application', 'movement') AND t.start_time IS NOT NULL
             """.trimIndent()
 
             db.rawQuery(taskQuery, null).use { c ->
                 while (c.moveToNext()) {
                     val tId = c.getString(0) ?: continue
                     val tTitle = c.getString(1) ?: "Focus Session"
-                    val tStart = c.getString(2)
-                    val tDur = if (c.isNull(3)) 30 else c.getInt(3)
-                    val apps = parseJsonApps(c.getString(4))
-                    val tStatus = c.getString(5)
-                    val createdRaw = if (c.isNull(6)) 0L else c.getLong(6)
-                    val dateKey = c.getString(7)
+                    val tType = (c.getString(2) ?: "").trim().lowercase()
+                    val tStart = c.getString(3)
+                    val tDur = if (c.isNull(4)) 30 else c.getInt(4)
+                    val apps = parseJsonApps(c.getString(5))
+                    val tStatus = c.getString(6)
+                    val createdRaw = if (c.isNull(7)) 0L else c.getLong(7)
+                    val dateKey = c.getString(8)
+                    val colTarget = if (c.isNull(9)) null else c.getInt(9)
+                    val moveCfgRaw = c.getString(10)
+                    val enforceTime = !c.isNull(11) && c.getInt(11) != 0
 
-                    if (!isStatusEligible(tStatus) || apps.isEmpty()) continue
+                    if (!isStatusEligible(tStatus)) continue
+                    if (tType == "application" && apps.isEmpty()) continue
                     if (isTaskOrOccurrenceTerminated(db, tId, null)) continue
 
                     val win = parseTaskWindowMs(dateKey, createdRaw, tStart, tDur) ?: continue
                     if (now >= win.first && now < win.second) {
-                        if (firstTaskId.isEmpty()) {
-                            firstTaskId = tId
-                            firstTitle = tTitle
-                        }
-                        activeApps.addAll(apps)
-                        if (win.second > maxEndMs) maxEndMs = win.second
+                        val (target, minDur, allowEarly) = parseMovementConfig(colTarget, moveCfgRaw)
+                        entries.add(
+                            EvaluatedScheduleEntry(
+                                occurrenceId = "task_$tId",
+                                taskId = tId,
+                                title = tTitle,
+                                taskType = tType,
+                                restrictedApps = apps,
+                                endEpochMs = win.second,
+                                targetSteps = target,
+                                enforceWithTime = enforceTime,
+                                minimumQualifyingDurationMinutes = minDur,
+                                allowEarlyCompletion = allowEarly,
+                                scheduledStartWallMs = win.first,
+                            ),
+                        )
                     }
                 }
             }
@@ -444,16 +727,7 @@ object EnforcementPolicyValidator {
             Log.w(TAG, "Error querying dated local_tasks fallback: ${e.message}")
         }
 
-        if (activeApps.isNotEmpty()) {
-            return ScheduledTaskInfo(
-                id = firstTaskId,
-                title = firstTitle.ifEmpty { "Focus Session" },
-                restrictedApps = activeApps,
-                endEpochMs = maxEndMs,
-            )
-        }
-
-        return null
+        return entries
     }
 
     /**

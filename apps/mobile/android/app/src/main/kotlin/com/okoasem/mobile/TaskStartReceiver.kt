@@ -49,9 +49,24 @@ class TaskStartReceiver : BroadcastReceiver() {
 
             Log.d("OkoaTaskStart", "TaskStartReceiver triggered for: $taskTitle ($taskId), restricted=${restrictedPackages.size}")
 
+            // Ensure foreground service starts/re-evaluates movement sensors and policies immediately
+            EnforcementForegroundService.start(context.applicationContext)
+            EnforcementForegroundService.notifyPolicyUpdated(context.applicationContext)
+
+            val policy = EnforcementPolicyValidator.resolveActivePolicy(
+                context = context,
+                prefs = prefs,
+                nowWallMs = now,
+            )
+            val resolvedRestricted = if (policy.hasAnyRestrictions) {
+                policy.effectiveRestrictedApps.toCollection(ArrayList())
+            } else {
+                restrictedPackages
+            }
+
             // 1. Update native accessibility service restricted packages ONLY when packages exist
-            if (restrictedPackages.isNotEmpty()) {
-                EnforcementAccessibilityService.updateRestrictedPackages(restrictedPackages, context)
+            if (resolvedRestricted.isNotEmpty()) {
+                EnforcementAccessibilityService.updateRestrictedPackages(resolvedRestricted, context)
                 if (endEpochMs > now) {
                     prefs.edit().putLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, endEpochMs).apply()
                 }
@@ -60,7 +75,7 @@ class TaskStartReceiver : BroadcastReceiver() {
             }
 
             // 2. Prepare full-screen lock intent targeting MainActivity
-            val firstBlocked = restrictedPackages.firstOrNull() ?: "Application"
+            val firstBlocked = resolvedRestricted.firstOrNull() ?: "Application"
             val lockIntent = Intent(context, MainActivity::class.java).apply {
                 action = "com.okoasem.mobile.RESTRICTION_LOCK"
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -69,8 +84,9 @@ class TaskStartReceiver : BroadcastReceiver() {
                 putExtra("active_task_title", taskTitle)
                 putExtra("start_time", startTime)
                 putExtra("end_time", endTime)
-                putStringArrayListExtra("restricted_packages", restrictedPackages)
+                putStringArrayListExtra("restricted_packages", resolvedRestricted)
                 putExtra("task_started_trigger", true)
+                putExtra("is_movement_task", policy.activeMovementOccurrences.isNotEmpty())
             }
 
             // 3. Attempt direct activity launch via EnforcementAccessibilityService or Context

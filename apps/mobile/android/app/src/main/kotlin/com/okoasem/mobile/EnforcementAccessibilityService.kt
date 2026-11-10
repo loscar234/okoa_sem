@@ -134,11 +134,20 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         } else {
             val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
-                val activeTask = EnforcementPolicyValidator.resolveActiveScheduledTask(applicationContext, prefs, now)
-                if (activeTask != null) {
+                val policy = EnforcementPolicyValidator.resolveActivePolicy(
+                    context = applicationContext,
+                    prefs = prefs,
+                    nowWallMs = now,
+                )
+                if (policy.hasAnyRestrictions) {
                     isEnforcementActive = true
-                    restrictedPackages = activeTask.restrictedApps
-                    shouldBlock = activeTask.restrictedApps.contains(packageName)
+                    restrictedPackages = policy.effectiveRestrictedApps
+                    shouldBlock = policy.effectiveRestrictedApps.contains(packageName)
+                } else if (policy.activeMovementOccurrences.isNotEmpty()) {
+                    // Movement task active and unlocked (and no strict restrictions active)
+                    isEnforcementActive = false
+                    restrictedPackages = emptySet()
+                    shouldBlock = false
                 } else {
                     val windowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
                     val hasAuthoritativeStore =

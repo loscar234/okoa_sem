@@ -1,5 +1,6 @@
 package com.okoasem.mobile
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,25 +10,33 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
 /**
- * Autonomous, persistent Android Foreground Service that runs task enforcement
- * continuously on the device, independent of ADB, USB debugging, or active Flutter isolates.
+ * Autonomous, persistent Android Foreground Service that owns both background
+ * movement cadence verification and foreground app enforcement, independent of
+ * Flutter isolates or screen lock state.
  *
- * Key Capabilities:
- * 1. Persistent Foreground Service with ongoing notification prevents OS from killing process.
- * 2. Uses UsageStatsManager (PACKAGE_USAGE_STATS) to accurately identify the active foreground app.
- * 3. Autonomous timestamp-based schedule evaluation (via SharedPreferences & fallback SQLite).
- * 4. Forcefully intercepts restricted apps and redirects to RestrictionScreen via SYSTEM_ALERT_WINDOW.
+ * Architecture:
+ * - Hardware step sensors (`TYPE_STEP_COUNTER` + optional `TYPE_STEP_DETECTOR`) push
+ *   event-driven callbacks to [MovementLeaseManager] only while movement monitoring is needed.
+ * - The 750ms monitor loop checks monotonic lease expiration, evaluates strict vs
+ *   movement-gated restrictions, updates the ongoing notification, and immediately re-locks
+ *   any open restricted app when a movement lease expires.
  */
-class EnforcementForegroundService : Service() {
+class EnforcementForegroundService : Service(), SensorEventListener {
 
     companion object {
         private const val TAG = "OkoaForegroundService"
@@ -72,7 +81,7 @@ class EnforcementForegroundService : Service() {
             }
             try {
                 context.startService(intent)
-            } catch (e: Exception) {}
+            } catch (_: Exception) {}
         }
 
         fun notifyPolicyUpdated(context: Context) {
@@ -81,12 +90,21 @@ class EnforcementForegroundService : Service() {
             }
             try {
                 context.startService(intent)
-            } catch (e: Exception) {}
+            } catch (_: Exception) {}
         }
     }
 
     private var handlerThread: HandlerThread? = null
     private var backgroundHandler: Handler? = null
+
+    private var sensorManager: SensorManager? = null
+    private var stepCounterSensor: Sensor? = null
+    private var stepDetectorSensor: Sensor? = null
+    private var isSensorRegistered: Boolean = false
+    private var hasStepDetector: Boolean = false
+
+    private var leaseManager: MovementLeaseManager? = null
+    private var lastNotificationSignature: String = ""
 
     private val monitorRunnable = object : Runnable {
         override fun run() {
@@ -103,7 +121,26 @@ class EnforcementForegroundService : Service() {
         super.onCreate()
         isRunning = true
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("OKOA SEM Focus Guard", "Standing by • Monitoring scheduled tasks"))
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification("OKOA SEM Focus Guard", "Standing by • Monitoring scheduled tasks"),
+        )
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        leaseManager = MovementLeaseManager(
+            cadenceDetector = MovementCadenceDetector(),
+            store = SharedPrefsMovementStateStore(prefs),
+            bootSessionProvider = AndroidBootSessionProvider(applicationContext),
+            initialNowElapsedMs = SystemClock.elapsedRealtime(),
+        ).also { mgr ->
+            NativeMovementRuntime.publishSnapshot(
+                mgr.snapshotAt(SystemClock.elapsedRealtime(), System.currentTimeMillis()),
+            )
+        }
+
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        stepCounterSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        stepDetectorSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
 
         handlerThread = HandlerThread("OkoaEnforcementThread").apply {
             start()
@@ -119,14 +156,26 @@ class EnforcementForegroundService : Service() {
             ACTION_STOP -> {
                 Log.d(TAG, "Stop action received. Terminating EnforcementForegroundService.")
                 isRunning = false
+                unregisterSensors()
                 backgroundHandler?.removeCallbacks(monitorRunnable)
                 handlerThread?.quitSafely()
-                stopForeground(true)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_UPDATE_POLICY -> {
-                refreshNotification()
+                backgroundHandler?.post {
+                    try {
+                        checkAndEnforce()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Policy update check failed: ${e.message}")
+                    }
+                }
             }
             ACTION_START -> {
                 if (backgroundHandler == null) {
@@ -136,7 +185,11 @@ class EnforcementForegroundService : Service() {
                         backgroundHandler?.post(monitorRunnable)
                     }
                 }
-                refreshNotification()
+                backgroundHandler?.post {
+                    try {
+                        checkAndEnforce()
+                    } catch (_: Exception) {}
+                }
             }
         }
         return START_STICKY
@@ -146,10 +199,100 @@ class EnforcementForegroundService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        unregisterSensors()
         backgroundHandler?.removeCallbacks(monitorRunnable)
         handlerThread?.quitSafely()
         super.onDestroy()
         Log.d(TAG, "EnforcementForegroundService destroyed.")
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event == null) return
+        val mgr = leaseManager ?: return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+
+        when (event.sensor.type) {
+            Sensor.TYPE_STEP_COUNTER -> {
+                val rawSteps = event.values.firstOrNull()?.toLong() ?: return
+                val snapshot = mgr.onRawStepCounterReading(
+                    rawSteps = rawSteps,
+                    nowMs = nowElapsed,
+                    useForCadence = !hasStepDetector,
+                    nowWallMs = nowWall,
+                )
+                NativeMovementRuntime.publishRawSteps(rawSteps.toInt())
+                NativeMovementRuntime.publishSnapshot(snapshot)
+                enforceWithCurrentState(nowWall, nowElapsed, snapshot)
+            }
+            Sensor.TYPE_STEP_DETECTOR -> {
+                val snapshot = mgr.onStepDetectorPulse(
+                    nowMs = nowElapsed,
+                    nowWallMs = nowWall,
+                )
+                NativeMovementRuntime.publishSnapshot(snapshot)
+                enforceWithCurrentState(nowWall, nowElapsed, snapshot)
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        // Do not tear down tracking on temporary accuracy calibration hints.
+    }
+
+    private fun canReadHardwareSteps(): Boolean {
+        if (stepCounterSensor == null) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun updateSensorRegistration(shouldListen: Boolean) {
+        if (shouldListen) {
+            if (!canReadHardwareSteps()) {
+                if (isSensorRegistered) unregisterSensors()
+                return
+            }
+            if (!isSensorRegistered) {
+                val sm = sensorManager ?: return
+                val counter = stepCounterSensor ?: return
+                val registered = sm.registerListener(
+                    this,
+                    counter,
+                    SensorManager.SENSOR_DELAY_NORMAL,
+                    backgroundHandler,
+                )
+                var detectorRegistered = false
+                if (stepDetectorSensor != null) {
+                    detectorRegistered = sm.registerListener(
+                        this,
+                        stepDetectorSensor,
+                        SensorManager.SENSOR_DELAY_NORMAL,
+                        backgroundHandler,
+                    )
+                }
+                isSensorRegistered = registered
+                hasStepDetector = detectorRegistered
+                NativeMovementRuntime.isServiceSensorOwnerActive = registered
+                Log.d(TAG, "Registered movement hardware sensors (counter=$registered, detector=$detectorRegistered)")
+            }
+        } else if (isSensorRegistered) {
+            unregisterSensors()
+        }
+    }
+
+    private fun unregisterSensors() {
+        if (isSensorRegistered) {
+            try {
+                sensorManager?.unregisterListener(this)
+            } catch (_: Exception) {}
+            isSensorRegistered = false
+            hasStepDetector = false
+            NativeMovementRuntime.isServiceSensorOwnerActive = false
+            Log.d(TAG, "Unregistered movement hardware sensors to save battery.")
+        }
     }
 
     private fun createNotificationChannel() {
@@ -157,9 +300,9 @@ class EnforcementForegroundService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Persistent autonomous service maintaining focus sessions and app restrictions"
+                description = "Persistent autonomous service maintaining focus sessions and movement-gated restrictions"
                 setShowBadge(false)
             }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -175,7 +318,7 @@ class EnforcementForegroundService : Service() {
             this,
             0,
             openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -189,92 +332,167 @@ class EnforcementForegroundService : Service() {
             .build()
     }
 
-    private fun refreshNotification() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val overrideExpiresAt = prefs.getLong(KEY_OVERRIDE_EXPIRES_AT, 0L)
-        val isOverridden = overrideExpiresAt > now
-
-        val isEnforcementActive = EnforcementAccessibilityService.isEnforcementActive ||
-                prefs.getBoolean(KEY_ENFORCEMENT_ACTIVE, false)
-        val activeTaskTitle = prefs.getString(KEY_ACTIVE_TASK_TITLE, null)
-
-        val notification = if (isOverridden) {
-            buildNotification("OKOA SEM Focus Guard", "Override Active • Restrictions temporarily paused")
-        } else if (isEnforcementActive) {
-            val title = if (!activeTaskTitle.isNullOrEmpty()) "🔒 Focus Active: $activeTaskTitle" else "🔒 Focus Enforcement Active"
-            buildNotification(title, "Restricted applications are locked.")
-        } else {
-            buildNotification("OKOA SEM Focus Guard", "Standing by • Monitoring scheduled tasks")
+    private fun refreshNotificationIfNeeded(
+        isOverridden: Boolean,
+        policy: EvaluatedEnforcementPolicy,
+        movementSnapshot: MovementNativeSnapshot?,
+    ) {
+        val (title, text) = when {
+            isOverridden -> Pair(
+                "OKOA SEM Focus Guard",
+                "Override Active • Restrictions temporarily paused",
+            )
+            policy.activeMovementOccurrences.isNotEmpty() && movementSnapshot != null -> {
+                val steps = movementSnapshot.accumulatedSteps
+                val target = movementSnapshot.targetSteps
+                when {
+                    !movementSnapshot.sensorAvailable -> Pair(
+                        "Movement Sensor Unavailable",
+                        "Apps remain restricted until step permissions/sensor recover",
+                    )
+                    policy.strictRestrictedApps.isNotEmpty() && movementSnapshot.isMoving -> Pair(
+                        "Moving • Strict Apps Locked",
+                        "$steps / $target steps • Movement apps unlocked, strict rules active",
+                    )
+                    movementSnapshot.isMoving -> Pair(
+                        "Moving • Restricted Apps Unlocked",
+                        "$steps / $target steps • Keep walking to stay unlocked",
+                    )
+                    movementSnapshot.activityStatus == MovementActivityStatus.VERIFYING -> Pair(
+                        "Verifying Movement • ${movementSnapshot.recentStepsInWindow}/12 steps",
+                        "$steps / $target steps • Walk continuously to unlock apps",
+                    )
+                    policy.hasAnyRestrictions -> Pair(
+                        "Movement Paused • Apps Restricted",
+                        "$steps / $target steps • Start walking to unlock apps",
+                    )
+                    else -> Pair(
+                        "Movement Tracking Active",
+                        "$steps / $target steps recorded",
+                    )
+                }
+            }
+            policy.hasAnyRestrictions -> {
+                val label = policy.primaryTaskTitle.ifEmpty { "Focus Session" }
+                Pair("Focus Active: $label", "Restricted applications are locked.")
+            }
+            else -> Pair("OKOA SEM Focus Guard", "Standing by • Monitoring scheduled tasks")
         }
 
+        val signature = "$title|$text"
+        if (signature == lastNotificationSignature) return
+        lastNotificationSignature = signature
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.notify(NOTIFICATION_ID, notification)
+        manager?.notify(NOTIFICATION_ID, buildNotification(title, text))
     }
 
-    /**
-     * Core monitoring logic:
-     * 1. Evaluates overrides and schedule windows.
-     * 2. Detects foreground package via UsageStatsManager.
-     * 3. Intercepts and redirects if restricted application is active.
-     */
     private fun checkAndEnforce() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        enforceWithCurrentState(nowWall, nowElapsed, null)
+    }
 
-        // 1. Check if temporary override is active
-        if (EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
+    private fun enforceWithCurrentState(
+        nowWall: Long,
+        nowElapsed: Long,
+        existingSnapshot: MovementNativeSnapshot?,
+    ) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val mgr = leaseManager ?: return
+
+        val isOverridden = EnforcementPolicyValidator.isOverrideActive(prefs, nowWall)
+        if (isOverridden) {
+            updateSensorRegistration(false)
+            mgr.evaluateTick(nowElapsed, nowWall)
+            refreshNotificationIfNeeded(true, EvaluatedEnforcementPolicy(), null)
             return
         }
 
-        // 2. Resolve active restriction policy (authoritative schedule/DB first; expire stale cache)
-        val isTotalLockdown = EnforcementAccessibilityService.isTotalLockdownActive || prefs.getBoolean("is_total_lockdown", false)
-        var isEnforcementActive = EnforcementAccessibilityService.isEnforcementActive || prefs.getBoolean(KEY_ENFORCEMENT_ACTIVE, false)
-        var restrictedPackages = EnforcementAccessibilityService.restrictedPackages
+        // Re-sync lease manager with active scheduled movement tasks + any manual UI session
+        val basePolicy = EnforcementPolicyValidator.resolveActivePolicy(
+            context = applicationContext,
+            prefs = prefs,
+            nowWallMs = nowWall,
+            leaseManager = mgr,
+            nowElapsedMs = nowElapsed,
+        )
 
-        if (restrictedPackages.isEmpty()) {
-            restrictedPackages = prefs.getStringSet(KEY_RESTRICTED_PACKAGES, emptySet()) ?: emptySet()
+        val combinedMovementSpecs = mutableListOf<MovementOccurrenceSpec>().apply {
+            addAll(basePolicy.activeMovementOccurrences)
+            NativeMovementRuntime.getManualSession()?.let { manual ->
+                if (none { it.occurrenceId == manual.occurrenceId } &&
+                    !mgr.getCompletedOccurrenceIds().contains(manual.occurrenceId)
+                ) {
+                    add(manual)
+                }
+            }
         }
 
-        var activeTaskTitle = prefs.getString(KEY_ACTIVE_TASK_TITLE, null)
+        val sensorHealthy = canReadHardwareSteps()
+        updateSensorRegistration(combinedMovementSpecs.isNotEmpty())
 
-        // Autonomous timestamp + date + status evaluation
-        val activeTask = EnforcementPolicyValidator.resolveActiveScheduledTask(applicationContext, prefs, now)
-        if (activeTask != null) {
-            isEnforcementActive = true
+        val snapshot = existingSnapshot ?: mgr.syncActiveOccurrences(
+            specs = combinedMovementSpecs,
+            sensorAvailable = sensorHealthy,
+            nowElapsedMs = nowElapsed,
+            nowWallMs = nowWall,
+        )
+        NativeMovementRuntime.publishSnapshot(snapshot)
+
+        // Resolve final policy using latest completed IDs & unlock lease
+        val finalPolicy = EnforcementPolicyValidator.resolveActivePolicy(
+            context = applicationContext,
+            prefs = prefs,
+            nowWallMs = nowWall,
+            leaseManager = mgr,
+            nowElapsedMs = nowElapsed,
+        )
+
+        val isTotalLockdown = EnforcementAccessibilityService.isTotalLockdownActive ||
+            prefs.getBoolean("is_total_lockdown", false)
+
+        var restrictedPackages = finalPolicy.effectiveRestrictedApps
+        var isEnforcementActive = finalPolicy.hasAnyRestrictions
+        var activeTaskTitle = finalPolicy.primaryTaskTitle
+
+        if (isEnforcementActive) {
             EnforcementAccessibilityService.isEnforcementActive = true
-            if (activeTask.restrictedApps.isNotEmpty()) {
-                restrictedPackages = activeTask.restrictedApps
-                EnforcementAccessibilityService.restrictedPackages = activeTask.restrictedApps
+            EnforcementAccessibilityService.restrictedPackages = restrictedPackages
+            val editor = prefs.edit()
+                .putStringSet(KEY_RESTRICTED_PACKAGES, restrictedPackages)
+                .putBoolean(KEY_ENFORCEMENT_ACTIVE, true)
+                .putString(KEY_ACTIVE_TASK_TITLE, activeTaskTitle)
+            if (finalPolicy.maxEndEpochMs > 0L) {
+                editor.putLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, finalPolicy.maxEndEpochMs)
             }
-            if (activeTaskTitle.isNullOrEmpty()) {
-                activeTaskTitle = activeTask.title
-            }
-            if (activeTask.endEpochMs > 0L) {
-                prefs.edit()
-                    .putLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, activeTask.endEpochMs)
-                    .putBoolean(KEY_ENFORCEMENT_ACTIVE, true)
-                    .apply()
-            }
+            editor.apply()
         } else {
             val activeWindowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
             val hasAuthoritativeStore =
                 prefs.contains(KEY_SCHEDULED_TASKS) ||
                 EnforcementPolicyValidator.getDatabaseFile(applicationContext).exists() ||
-                (activeWindowEndMs > 0L && now >= activeWindowEndMs)
+                (activeWindowEndMs > 0L && nowWall >= activeWindowEndMs)
 
-            if (hasAuthoritativeStore && isEnforcementActive) {
+            if (hasAuthoritativeStore && (EnforcementAccessibilityService.isEnforcementActive || EnforcementAccessibilityService.restrictedPackages.isNotEmpty())) {
                 EnforcementPolicyValidator.clearStaleEnforcement(applicationContext, prefs)
-                isEnforcementActive = false
-                restrictedPackages = emptySet()
+            } else if (!hasAuthoritativeStore) {
+                restrictedPackages = EnforcementAccessibilityService.restrictedPackages
+                if (restrictedPackages.isEmpty()) {
+                    restrictedPackages = prefs.getStringSet(KEY_RESTRICTED_PACKAGES, emptySet()) ?: emptySet()
+                }
+                isEnforcementActive = (EnforcementAccessibilityService.isEnforcementActive || prefs.getBoolean(KEY_ENFORCEMENT_ACTIVE, false)) &&
+                    restrictedPackages.isNotEmpty()
+                activeTaskTitle = prefs.getString(KEY_ACTIVE_TASK_TITLE, null) ?: "Scheduled Focus Session"
             }
         }
+
+        refreshNotificationIfNeeded(false, finalPolicy, snapshot)
 
         if (!isTotalLockdown && (!isEnforcementActive || restrictedPackages.isEmpty())) {
             return
         }
 
-        // 3. Detect current foreground package using UsageStatsManager (PACKAGE_USAGE_STATS)
+        // Check foreground package using UsageStatsManager; immediately re-locks open app if lease expired!
         val currentForeground = getForegroundPackage(applicationContext) ?: return
         if (EnforcementAccessibilityService.SYSTEM_WHITELIST.contains(currentForeground)) {
             return
@@ -282,10 +500,10 @@ class EnforcementForegroundService : Service() {
 
         val shouldBlock = isTotalLockdown || restrictedPackages.contains(currentForeground)
         if (shouldBlock) {
-            if (now - lastBlockTime < 1000L && lastBlockedPackage == currentForeground) {
+            if (nowWall - lastBlockTime < 1000L && lastBlockedPackage == currentForeground) {
                 return
             }
-            lastBlockTime = now
+            lastBlockTime = nowWall
             lastBlockedPackage = currentForeground
             Log.d(TAG, "Autonomous interception: blocking foreground package $currentForeground")
 
@@ -293,37 +511,36 @@ class EnforcementForegroundService : Service() {
                 action = "com.okoasem.mobile.RESTRICTION_LOCK"
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("blocked_package", currentForeground)
-                putExtra("active_task_title", activeTaskTitle ?: "Scheduled Focus Session")
+                putExtra("active_task_title", activeTaskTitle.ifEmpty { "Scheduled Focus Session" })
+                putExtra("is_movement_task", finalPolicy.movementRestrictedApps.contains(currentForeground))
+                putExtra("active_occurrence_id", snapshot.occurrenceId)
+                putExtra("accumulated_steps", snapshot.accumulatedSteps)
+                putExtra("target_steps", snapshot.targetSteps)
+                putExtra("movement_status", snapshot.activityStatus.wireName)
+                putExtra("is_moving", snapshot.isMoving)
             }
 
-            // Forcefully kick the user out of the restricted app via AccessibilityService if running
             EnforcementAccessibilityService.instance?.let { service ->
                 try {
                     service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
-                } catch (e: Exception) {}
+                } catch (_: Exception) {}
                 try {
                     service.startActivity(lockIntent)
-                } catch (e: Exception) {}
+                } catch (_: Exception) {}
             }
 
-            // Also launch directly from application context (authorized via SYSTEM_ALERT_WINDOW / Foreground Service)
             try {
                 startActivity(lockIntent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to launch restriction activity: ${e.message}")
             }
 
-            // Dispatch callback to Flutter method channel if alive
             Handler(Looper.getMainLooper()).post {
                 EnforcementAccessibilityService.blockedAppCallback?.invoke(currentForeground)
             }
         }
     }
 
-    /**
-     * Accurately determines the current top foreground application package using UsageStatsManager.
-     * Operates completely autonomously without ADB or debugging tools.
-     */
     private fun getForegroundPackage(context: Context): String? {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val now = System.currentTimeMillis()
@@ -334,14 +551,14 @@ class EnforcementForegroundService : Service() {
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            ) {
                 topPackage = event.packageName
             }
         }
 
         if (topPackage != null) return topPackage
 
-        // Fallback to queryUsageStats if no transition events in recent window
         val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 30000L, now)
         if (!stats.isNullOrEmpty()) {
             val mostRecent = stats.maxByOrNull { it.lastTimeUsed }
