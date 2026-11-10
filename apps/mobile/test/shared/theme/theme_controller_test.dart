@@ -9,6 +9,7 @@ import 'package:mobile/features/settings/presentation/appearance_settings_sectio
 import 'package:mobile/shared/theme/app_colors.dart';
 import 'package:mobile/shared/theme/app_theme.dart';
 import 'package:mobile/shared/theme/theme_controller.dart';
+import 'package:mobile/shared/widgets/spatial_theme_gradient_slider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -231,6 +232,35 @@ void main() {
 
       expect(color, equals(AppColors.accent));
     });
+
+    test('previewAccentColor updates in-memory state immediately without writing to SQLite until updateAccentColor', () async {
+      final container = createContainer();
+      await container.read(themeControllerProvider.future);
+
+      const previewColor = Color(0xFF00FFFF);
+      container
+          .read(themeControllerProvider.notifier)
+          .previewAccentColor(previewColor);
+
+      expect(
+        container.read(themeControllerProvider).value,
+        equals(previewColor),
+      );
+      // No SQLite write happened during continuous drag preview
+      expect(
+        await preferencesRepository.getString(ThemeController.accentColorKey),
+        isNull,
+      );
+
+      // Final commit persists once to SQLite
+      await container
+          .read(themeControllerProvider.notifier)
+          .updateAccentColor(previewColor);
+      expect(
+        await preferencesRepository.getString(ThemeController.accentColorKey),
+        equals('#00FFFF'),
+      );
+    });
   });
 
   group('AppTheme Dynamic Theming Tests', () {
@@ -268,7 +298,87 @@ void main() {
 
   group('AppearanceSettingsSection Widget Tests', () {
     testWidgets(
-      'renders all curated color options and shows checkmark on current accent',
+      'renders Spatial Theme Color card, glowing indicator, and gradient slider without legacy swatches',
+      (tester) async {
+        final container = createContainer();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: Consumer(
+              builder: (context, ref, _) {
+                final accent =
+                    ref.watch(themeControllerProvider).value ??
+                    AppColors.accent;
+                return MaterialApp(
+                  theme: AppTheme.darkTheme(accent),
+                  home: const Scaffold(body: AppearanceSettingsSection()),
+                );
+              },
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        // Check updated card title and subtitle
+        expect(find.text('Spatial Theme Color'), findsOneWidget);
+        expect(
+          find.text('Drag the slider to customize your glowing accent color.'),
+          findsOneWidget,
+        );
+        expect(find.byType(SpatialThemeGradientSlider), findsOneWidget);
+
+        // Confirm legacy discrete swatch controls are removed
+        expect(find.byKey(const Key('accent_color_blue')), findsNothing);
+        expect(find.byKey(const Key('accent_color_pink')), findsNothing);
+
+        // Verify glowing indicator matches initial provider color
+        final indicatorFinder = find.byKey(
+          const Key('selected_accent_color_indicator'),
+        );
+        expect(indicatorFinder, findsOneWidget);
+        var indicatorDecoration =
+            tester.widget<Container>(indicatorFinder).decoration
+                as BoxDecoration;
+        expect(indicatorDecoration.color, equals(AppColors.accent));
+
+        // Tap center of gradient track -> Cyan (#00FFFF)
+        final sliderArea = find.byKey(
+          const Key('spatial_theme_slider_gesture_area'),
+        );
+        await tester.tapAt(tester.getRect(sliderArea).center);
+        await tester.pumpAndSettle();
+
+        // Provider state, glowing indicator, Material theme primary, and SQLite all updated
+        const expectedCyan = Color(0xFF00FFFF);
+        expect(
+          container.read(themeControllerProvider).value,
+          equals(expectedCyan),
+        );
+
+        indicatorDecoration =
+            tester.widget<Container>(indicatorFinder).decoration
+                as BoxDecoration;
+        expect(indicatorDecoration.color, equals(expectedCyan));
+
+        final sectionContext = tester.element(
+          find.byType(AppearanceSettingsSection),
+        );
+        expect(
+          Theme.of(sectionContext).colorScheme.primary,
+          equals(expectedCyan),
+        );
+
+        final savedInDb = await preferencesRepository.getString(
+          ThemeController.accentColorKey,
+        );
+        expect(savedInDb, equals('#00FFFF'));
+      },
+    );
+
+    testWidgets(
+      'continuous drag updates provider theme in-memory live and persists final color once on release',
       (tester) async {
         final container = createContainer();
 
@@ -281,44 +391,40 @@ void main() {
             ),
           ),
         );
-
         await tester.pumpAndSettle();
 
-        // Check section title and description
-        expect(find.text('Appearance & Accent'), findsOneWidget);
-        expect(
-          find.text('Personalize your academic focus environment'),
-          findsOneWidget,
+        final sliderRect = tester.getRect(
+          find.byKey(const Key('spatial_theme_slider_gesture_area')),
         );
+        final gesture = await tester.startGesture(
+          Offset(sliderRect.left + 13, sliderRect.center.dy),
+        );
+        await tester.pump();
+        await gesture.moveTo(sliderRect.center);
+        await tester.pump();
 
-        // Verify all 8 colors exist in the widget tree
-        for (final option in curatedAccentColors) {
-          final key = Key('accent_color_${option.name.toLowerCase()}');
-          expect(find.byKey(key), findsOneWidget);
-        }
-
-        // Check that pink has the checkmark initially
-        expect(find.byIcon(Icons.check), findsOneWidget);
-
-        // Tap on Blue color option
-        const blueKey = Key('accent_color_blue');
-        await tester.tap(find.byKey(blueKey));
-        await tester.pumpAndSettle();
-
-        // Verify state was updated to blue
+        // Provider updates mid-drag without hitting SQLite yet
         expect(
           container.read(themeControllerProvider).value,
-          equals(const Color(0xFF3B82F6)),
+          equals(const Color(0xFF00FFFF)),
+        );
+        expect(
+          await preferencesRepository.getString(ThemeController.accentColorKey),
+          isNull,
         );
 
-        // Check persistence
-        final savedInDb = await preferencesRepository.getString(
-          ThemeController.accentColorKey,
-        );
-        expect(savedInDb, equals('#3B82F6'));
+        // Move slightly further right and release
+        await gesture.moveBy(const Offset(45, 0));
+        await tester.pump();
+        final expectedFinal = container.read(themeControllerProvider).value!;
+        await gesture.up();
+        await tester.pumpAndSettle();
 
-        // Check that checkmark is still present (now on Blue)
-        expect(find.byIcon(Icons.check), findsOneWidget);
+        // Persisted settled color in SQLite matches final provider color
+        expect(
+          await preferencesRepository.getString(ThemeController.accentColorKey),
+          equals(ThemeController.colorToHex(expectedFinal)),
+        );
       },
     );
   });

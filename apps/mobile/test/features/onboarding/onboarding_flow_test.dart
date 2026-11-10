@@ -10,6 +10,7 @@ import 'package:mobile/features/onboarding/presentation/screens/onboarding_scree
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/shared/widgets/spatial_theme_gradient_slider.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockPreferencesRepository extends Mock implements PreferencesRepository {}
@@ -98,8 +99,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Personalize Your Theme'), findsOneWidget);
-        expect(find.text('Appearance & Accent'), findsOneWidget);
-        expect(find.byKey(const Key('accent_color_blue')), findsOneWidget);
+        expect(find.text('Spatial Theme Color'), findsOneWidget);
+        expect(find.byType(SpatialThemeGradientSlider), findsOneWidget);
         expect(find.text('Next'), findsOneWidget);
 
         // Tap Next -> Page 4: Permissions

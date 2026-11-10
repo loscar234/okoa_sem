@@ -27,6 +27,18 @@ class ThemeController extends AsyncNotifier<Color> {
     }
   }
 
+  /// Updates the accent color in-memory immediately without writing to SQLite.
+  ///
+  /// Used during continuous slider drags so theme updates apply at frame rate
+  /// without issuing repeated SQLite writes on every pointer movement. Call
+  /// [updateAccentColor] when interaction completes to persist the final color.
+  void previewAccentColor(Color color) {
+    if (state.value?.toARGB32() == color.toARGB32()) {
+      return;
+    }
+    state = AsyncData(color);
+  }
+
   /// Updates the accent color in-memory immediately and persists the hex string in SQLite.
   Future<void> updateAccentColor(Color color) async {
     state = AsyncData(color);

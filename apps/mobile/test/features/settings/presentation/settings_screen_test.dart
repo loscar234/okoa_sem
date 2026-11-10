@@ -18,6 +18,7 @@ import 'package:mobile/features/settings/presentation/controllers/deadline_setti
 import 'package:mobile/features/settings/presentation/deadline_settings_section.dart';
 import 'package:mobile/features/settings/presentation/settings_screen.dart';
 import 'package:mobile/shared/theme/theme_controller.dart';
+import 'package:mobile/shared/widgets/spatial_theme_gradient_slider.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
@@ -155,7 +156,16 @@ void main() {
 
       // Section A: Appearance
       expect(find.byType(AppearanceSettingsSection), findsOneWidget);
-      expect(find.text('Appearance & Accent'), findsOneWidget);
+      expect(find.text('Spatial Theme Color'), findsOneWidget);
+      expect(
+        find.text('Drag the slider to customize your glowing accent color.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('selected_accent_color_indicator')),
+        findsOneWidget,
+      );
+      expect(find.byType(SpatialThemeGradientSlider), findsOneWidget);
 
       // Section B: Planning & Deadlines
       expect(find.byType(DeadlineSettingsSection), findsOneWidget);
@@ -186,21 +196,37 @@ void main() {
       expect(find.text('1.0.0 (1)'), findsOneWidget);
     });
 
-    testWidgets('2. Appearance changes persist via ThemeController', (
-      tester,
-    ) async {
-      await tester.pumpWidget(createSubject());
-      await tester.pumpAndSettle();
+    testWidgets(
+      '2. Appearance gradient slider updates live theme and persists via ThemeController',
+      (tester) async {
+        await tester.pumpWidget(createSubject());
+        await tester.pumpAndSettle();
 
-      final blueOption = find.byKey(const Key('accent_color_blue'));
-      expect(blueOption, findsOneWidget);
+        final sliderArea = find.byKey(
+          const Key('spatial_theme_slider_gesture_area'),
+        );
+        expect(sliderArea, findsOneWidget);
 
-      await tester.tap(blueOption);
-      await tester.pumpAndSettle();
+        // Tap center of gradient track -> Cyan (#00FFFF)
+        await tester.tapAt(tester.getRect(sliderArea).center);
+        await tester.pumpAndSettle();
 
-      verify(() => mockPrefsRepo.setString('accent_color', '#3B82F6'))
-          .called(1);
-    });
+        verify(() => mockPrefsRepo.setString('accent_color', '#00FFFF'))
+            .called(1);
+
+        final settingsText = tester.widget<Text>(find.text('SETTINGS'));
+        expect(settingsText.style?.color, equals(const Color(0xFF00FFFF)));
+
+        final indicatorDecoration =
+            tester
+                    .widget<Container>(
+                      find.byKey(const Key('selected_accent_color_indicator')),
+                    )
+                    .decoration
+                as BoxDecoration;
+        expect(indicatorDecoration.color, equals(const Color(0xFF00FFFF)));
+      },
+    );
 
     testWidgets(
       '3. Deadline section accurately reflects fixed deadline and non-editable policy',
@@ -369,16 +395,42 @@ void main() {
       },
     );
 
-    testWidgets('10. Respects dynamic user-selected accent color', (
-      tester,
-    ) async {
-      const customAccent = Color(0xFF14B8A6);
-      await tester.pumpWidget(createSubject(accentOverride: customAccent));
-      await tester.pumpAndSettle();
+    testWidgets(
+      '10. Respects dynamic user-selected accent color and preserves selection across navigation',
+      (tester) async {
+        const customAccent = Color(0xFF14B8A6);
+        await tester.pumpWidget(createSubject(accentOverride: customAccent));
+        await tester.pumpAndSettle();
 
-      final settingsText = tester.widget<Text>(find.text('SETTINGS'));
-      expect(settingsText.style?.color, equals(customAccent));
-    });
+        final initialSettingsText = tester.widget<Text>(find.text('SETTINGS'));
+        expect(initialSettingsText.style?.color, equals(customAccent));
+
+        final indicatorDecoration =
+            tester
+                    .widget<Container>(
+                      find.byKey(const Key('selected_accent_color_indicator')),
+                    )
+                    .decoration
+                as BoxDecoration;
+        expect(indicatorDecoration.color, equals(customAccent));
+
+        // Navigate away to permissions and back
+        final permButton = find.byKey(const Key('settings_permissions_button'));
+        await tester.ensureVisible(permButton);
+        await tester.tap(permButton);
+        await tester.pumpAndSettle();
+        expect(find.text('Permissions Education Screen'), findsOneWidget);
+
+        final router = GoRouter.of(
+          tester.element(find.text('Permissions Education Screen')),
+        );
+        router.go('/settings');
+        await tester.pumpAndSettle();
+
+        final restoredSettingsText = tester.widget<Text>(find.text('SETTINGS'));
+        expect(restoredSettingsText.style?.color, equals(customAccent));
+      },
+    );
   });
 }
 
