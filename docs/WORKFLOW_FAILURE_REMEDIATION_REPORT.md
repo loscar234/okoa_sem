@@ -195,21 +195,23 @@ Commit `fe036f4` strengthened the enforcement controller so it validates active 
 
 The remediation adds one in-memory `AppDatabase` per widget test, overrides `appDatabaseProvider` with that database, and closes it in `tearDown`. This is strictly test infrastructure: no production enforcement, payment, navigation, or lifecycle logic was changed. It also makes the test atomic and isolated by preventing state from leaking between cases.
 
-### Verification plan
+### Final verification
 
-- Run Dart formatting and the complete Mobile Quality workflow after the fix.
-- Confirm Security Checks remains green because the change is confined to a test fixture.
-- Update this section with the final workflow result and commit once the replacement run completes.
+- [Mobile Quality #152 — passed](https://github.com/loscar234/okoa_sem/actions/runs/42846296889)
+- [Security Checks #190 — passed](https://github.com/loscar234/okoa_sem/actions/runs/42846296957)
+- All workflow stages passed: dependency installation, Dart formatting, Flutter analysis, 505 tests, and Android APK build.
+- The remediation commit is `f9c20c0`; the report-only follow-up is the commit containing this update.
 
 ## Final verification state
 
 At the time of this report:
 
-- `main` points to the latest report update after verified code commit `fe036f4` and the #151 remediation commit.
+- `main` points to the latest report update after verified code commit `f9c20c0` and its documentation follow-up.
 - Mobile Quality #150 passed.
 - Security Checks #187 passed.
-- Mobile Quality #151 is the current failing run being remediated; its replacement run is the final gate for this addendum.
-- The working tree will be clean after the remediation commit and verification push.
+- Mobile Quality #152 passed after the #151 remediation.
+- Security Checks #190 passed after the #151 remediation.
+- The working tree is clean after the remediation and report update.
 - The production current-day filtering and dashboard behavior remain intact; only deterministic test fixtures and formatting were changed for #147–#149.
 
 ## Scope and limitations
