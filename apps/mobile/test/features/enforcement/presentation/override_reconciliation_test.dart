@@ -305,8 +305,13 @@ void main() {
 
       test('c2) An override tied to occurrence A cannot bleed into a newly active occurrence B', () async {
         // occ_2 is active now, but override was for occ_1
+        final activeOcc2 = testOccurrence2.copyWith(
+          scheduledDate: fixedNow,
+          actualStartTime: fixedNow,
+          actualEndTime: fixedNow.add(const Duration(hours: 1)),
+        );
         when(() => mockScheduleRepo.getActiveOccurrencesAt(fixedNow))
-            .thenAnswer((_) async => [testOccurrence2]);
+            .thenAnswer((_) async => [activeOcc2]);
 
         final overrideForOcc1 = OverrideSessionEntity(
           id: 'ov_for_occ1',

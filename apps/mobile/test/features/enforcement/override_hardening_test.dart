@@ -586,9 +586,14 @@ void main() {
 
         // Advance time to 10:15: occurrence 1 ended, occurrence 2 is now active
         final occ2Time = currentTime.add(const Duration(minutes: 15));
+        final activeOcc2 = testOccurrence2.copyWith(
+          scheduledDate: occ2Time,
+          actualStartTime: occ2Time,
+          actualEndTime: occ2Time.add(const Duration(hours: 1)),
+        );
         when(() => mockTimeService.now()).thenReturn(occ2Time);
         when(() => mockScheduleRepository.getActiveOccurrencesAt(occ2Time))
-            .thenAnswer((_) async => [testOccurrence2]);
+            .thenAnswer((_) async => [activeOcc2]);
 
         await container
             .read(enforcementControllerProvider.notifier)

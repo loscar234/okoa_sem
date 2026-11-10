@@ -61,7 +61,10 @@ void main() {
     test('scheduleTaskWarningNotification formats content and schedules 1 minute prior', () async {
       // Choose a time 2 hours from now to guarantee triggerTime is well in the future
       final now = DateTime.now();
-      final targetHour = (now.hour + 2) % 24;
+      final targetDt = now.add(const Duration(hours: 2));
+      final targetHour = targetDt.hour;
+      final dateKeyStr =
+          '${targetDt.year.toString().padLeft(4, '0')}-${targetDt.month.toString().padLeft(2, '0')}-${targetDt.day.toString().padLeft(2, '0')}';
       final startTimeStr = '${targetHour.toString().padLeft(2, '0')}:30';
 
       final task = TaskEntity(
@@ -69,14 +72,15 @@ void main() {
         title: 'Chemistry Revision',
         description: 'Read organic chemistry chapter 4',
         taskType: TaskType.time,
+        dateKey: dateKeyStr,
         startTime: startTimeStr,
         durationMinutes: 60,
         restrictedApps: const [
           'com.instagram.android',
           'com.google.android.youtube',
         ],
-        createdAt: DateTime.now().toUtc(),
-        updatedAt: DateTime.now().toUtc(),
+        createdAt: now.toUtc(),
+        updatedAt: now.toUtc(),
       );
 
       await service.scheduleTaskWarningNotification(task);

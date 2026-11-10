@@ -10,6 +10,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../../../core/logging/app_logger.dart';
 import '../../../enforcement/data/enforcement_platform_service.dart';
+import '../../../enforcement/domain/services/enforcement_policy_engine.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Service responsible for scheduling and managing exact local notifications
@@ -223,7 +224,7 @@ class TaskNotificationService {
   ]) async {
     if (task.startTime == null ||
         task.startTime!.trim().isEmpty ||
-        task.isArchived) {
+        !EnforcementPolicyEngine.isTaskStatusEligible(task)) {
       return;
     }
 
@@ -237,19 +238,28 @@ class TaskNotificationService {
       final startMinute = int.tryParse(startParts[1]);
       if (startHour == null || startMinute == null) return;
 
+      final targetDate = EnforcementPolicyEngine.resolveTaskDate(
+        task,
+        allowCreatedAtFallback: true,
+      );
+      if (targetDate == null) return;
+
       final now = tz.TZDateTime.now(tz.local);
-      var scheduledStart = tz.TZDateTime(
+      final scheduledStart = tz.TZDateTime(
         tz.local,
-        now.year,
-        now.month,
-        now.day,
+        targetDate.year,
+        targetDate.month,
+        targetDate.day,
         startHour,
         startMinute,
       );
 
-      // If scheduled time for today has already elapsed, target tomorrow
-      if (scheduledStart.isBefore(now)) {
-        scheduledStart = scheduledStart.add(const Duration(days: 1));
+      // Never reschedule elapsed/historical tasks onto the next calendar day.
+      if (!scheduledStart.isAfter(now)) {
+        AppLogger.instance.info(
+          'Skipping notification scheduling for "${task.title}": scheduledStart=$scheduledStart is not in the future (now=$now).',
+        );
+        return;
       }
 
       // Schedule native start trigger and full-screen alarm at exact start time
@@ -260,7 +270,7 @@ class TaskNotificationService {
       );
 
       // If task is actively running right now, no 1-min advance warning is needed
-      if (task.isRunning) {
+      if (EnforcementPolicyEngine.isTaskCurrentlyEnforceable(task, now)) {
         AppLogger.instance.info(
           'Skipping 1-min notification for "${task.title}": task is actively running right now.',
         );
@@ -367,6 +377,8 @@ class TaskNotificationService {
     tz.TZDateTime? scheduledStart,
     EnforcementPlatformService? platformService,
   }) async {
+    if (!EnforcementPolicyEngine.isTaskStatusEligible(task)) return;
+
     try {
       _ensureTimeZonesInitialized();
 
@@ -380,18 +392,21 @@ class TaskNotificationService {
         final startHour = int.tryParse(startParts[0]);
         final startMinute = int.tryParse(startParts[1]);
         if (startHour == null || startMinute == null) return;
-        final now = tz.TZDateTime.now(tz.local);
+
+        final targetDate = EnforcementPolicyEngine.resolveTaskDate(
+          task,
+          allowCreatedAtFallback: true,
+        );
+        if (targetDate == null) return;
+
         startDateTime = tz.TZDateTime(
           tz.local,
-          now.year,
-          now.month,
-          now.day,
+          targetDate.year,
+          targetDate.month,
+          targetDate.day,
           startHour,
           startMinute,
         );
-        if (startDateTime.isBefore(now)) {
-          startDateTime = startDateTime.add(const Duration(days: 1));
-        }
       }
 
       final now = tz.TZDateTime.now(tz.local);

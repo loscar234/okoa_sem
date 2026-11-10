@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../../shared/layout/responsive_layout.dart';
@@ -19,11 +20,13 @@ import '../../../payments/domain/entities/payment_transaction.dart';
 import '../../../payments/domain/repositories/payment_repository.dart';
 import '../../../payments/presentation/payment_controller.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
+import '../../../tasks/data/services/task_notification_service.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
 import '../../../tasks/presentation/controllers/task_list_controller.dart';
 import '../../data/enforcement_audit_service.dart';
 import '../../domain/entities/enforcement_audit_event.dart';
 import '../../domain/entities/enforcement_health.dart';
+import '../../domain/services/enforcement_policy_engine.dart';
 import '../controllers/enforcement_controller.dart';
 import '../controllers/enforcement_health_controller.dart';
 
@@ -113,14 +116,36 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
   TaskEntity? _resolveTask() {
     if (widget.activeTask != null) return widget.activeTask;
 
+    final now = ref.read(timeServiceProvider).now();
     final controller = ref.read(enforcementControllerProvider.notifier);
-    if (controller.currentActiveTask != null) {
-      return controller.currentActiveTask;
+    final controllerTask = controller.currentActiveTask;
+    final activeOccurrence = controller.currentActiveOccurrence;
+    if (controllerTask != null &&
+        EnforcementPolicyEngine.isTaskStatusEligible(controllerTask)) {
+      if (activeOccurrence == null ||
+          EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(
+            activeOccurrence,
+            now,
+            relatedTask: controllerTask,
+            logDecision: false,
+          )) {
+        return controllerTask;
+      }
     }
 
     final tasks = ref.read(taskListControllerProvider).value ?? [];
+    final eligibleActiveTasks = tasks
+        .where(
+          (t) => EnforcementPolicyEngine.isTaskCurrentlyEnforceable(
+            t,
+            now,
+            logDecision: false,
+          ),
+        )
+        .toList();
+
     if (widget.activeTaskTitle != null && widget.activeTaskTitle!.isNotEmpty) {
-      final match = tasks
+      final match = eligibleActiveTasks
           .where(
             (t) =>
                 t.title.toLowerCase() == widget.activeTaskTitle!.toLowerCase(),
@@ -129,16 +154,12 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       if (match != null) return match;
     }
 
-    final appMatch = tasks
-        .where(
-          (t) =>
-              !t.isArchived && t.restrictedApps.contains(widget.blockedPackage),
-        )
+    final appMatch = eligibleActiveTasks
+        .where((t) => t.restrictedApps.contains(widget.blockedPackage))
         .firstOrNull;
     if (appMatch != null) return appMatch;
 
-    return tasks.where((t) => !t.isArchived && t.isRunning).firstOrNull ??
-        tasks.where((t) => !t.isArchived).firstOrNull;
+    return eligibleActiveTasks.firstOrNull;
   }
 
   ({String startTime, String endTime, int? remainingMinutes})
@@ -583,13 +604,87 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       } catch (_) {}
     }
 
+    final nowDt = ref.read(timeServiceProvider).now();
+    final todayDateKey =
+        '${nowDt.year.toString().padLeft(4, '0')}-${nowDt.month.toString().padLeft(2, '0')}-${nowDt.day.toString().padLeft(2, '0')}';
+
     final taskRepo = ref.read(taskRepositoryProvider);
     final updatedTask = task.copyWith(
       startTime: newStartStr,
+      dateKey: task.dateKey ?? todayDateKey,
       overrideCount: task.overrideCount + 1,
-      updatedAt: DateTime.now(),
+      updatedAt: nowDt,
     );
     await taskRepo.updateTask(updatedTask);
+
+    // Sync matching schedule occurrence window so DB & Android engine reflect reschedule
+    try {
+      final scheduleRepo = ref.read(scheduleRepositoryProvider);
+      final controller = ref.read(enforcementControllerProvider.notifier);
+      final newLocalStart = DateTime(
+        nowDt.year,
+        nowDt.month,
+        nowDt.day,
+        picked.hour,
+        picked.minute,
+      );
+      final durationMin =
+          (updatedTask.durationMinutes != null &&
+              updatedTask.durationMinutes! > 0)
+          ? updatedTask.durationMinutes!
+          : 30;
+      final newLocalEnd = newLocalStart.add(Duration(minutes: durationMin));
+
+      final syncedIds = <String>{};
+      final activeOcc = controller.currentActiveOccurrence;
+      if (activeOcc != null) {
+        await scheduleRepo.updateOccurrence(
+          activeOcc.copyWith(
+            actualStartTime: newLocalStart.toUtc(),
+            actualEndTime: newLocalEnd.toUtc(),
+          ),
+        );
+        syncedIds.add(activeOcc.id);
+      }
+      if (updatedTask.templateId != null) {
+        final dayStart = DateTime(nowDt.year, nowDt.month, nowDt.day);
+        final occs = await scheduleRepo.getOccurrencesForDateRange(
+          dayStart.subtract(const Duration(days: 1)),
+          dayStart.add(const Duration(days: 2)),
+        );
+        for (final occ in occs) {
+          if (syncedIds.contains(occ.id)) continue;
+          if (occ.templateId == updatedTask.templateId &&
+              EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(
+                occ,
+                nowDt,
+                relatedTask: task,
+                logDecision: false,
+              )) {
+            await scheduleRepo.updateOccurrence(
+              occ.copyWith(
+                actualStartTime: newLocalStart.toUtc(),
+                actualEndTime: newLocalEnd.toUtc(),
+              ),
+            );
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Cancel old triggers and reschedule for updated start time
+    try {
+      final notifications = ref.read(taskNotificationServiceProvider);
+      final platformService = ref.read(enforcementPlatformServiceProvider);
+      await notifications.cancelTaskNotification(
+        updatedTask.id,
+        platformService,
+      );
+      await notifications.scheduleTaskWarningNotification(
+        updatedTask,
+        platformService,
+      );
+    } catch (_) {}
 
     await ref.read(taskListControllerProvider.notifier).loadTasks();
     await ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
@@ -604,8 +699,11 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         ),
       );
 
-      final start = updatedTask.scheduledStartDateTime;
-      if (start != null && DateTime.now().isBefore(start)) {
+      final resolvedWindow = EnforcementPolicyEngine.resolveTaskWindow(
+        updatedTask,
+      );
+      final start = resolvedWindow?.start ?? updatedTask.scheduledStartDateTime;
+      if (start != null && nowDt.isBefore(start)) {
         context.go('/home');
       }
     }
@@ -626,14 +724,57 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       } catch (_) {}
     }
 
+    final nowDt = ref.read(timeServiceProvider).now();
     final taskRepo = ref.read(taskRepositoryProvider);
     final updatedTask = task.copyWith(
       status: 'OVERRIDDEN',
       isArchived: true,
       overrideCount: task.overrideCount + 1,
-      updatedAt: DateTime.now(),
+      updatedAt: nowDt,
     );
     await taskRepo.updateTask(updatedTask);
+
+    // Sync matching schedule occurrences to terminal overridden status
+    try {
+      final scheduleRepo = ref.read(scheduleRepositoryProvider);
+      final controller = ref.read(enforcementControllerProvider.notifier);
+      final syncedIds = <String>{};
+      final activeOcc = controller.currentActiveOccurrence;
+      if (activeOcc != null) {
+        await scheduleRepo.updateOccurrenceStatus(activeOcc.id, 'overridden');
+        syncedIds.add(activeOcc.id);
+      }
+      if (updatedTask.templateId != null) {
+        final dayStart = DateTime(nowDt.year, nowDt.month, nowDt.day);
+        final occs = await scheduleRepo.getOccurrencesForDateRange(
+          dayStart.subtract(const Duration(days: 1)),
+          dayStart.add(const Duration(days: 2)),
+        );
+        for (final occ in occs) {
+          if (syncedIds.contains(occ.id)) continue;
+          if (occ.templateId == updatedTask.templateId &&
+              EnforcementPolicyEngine.isOccurrenceStatusEligible(occ.status) &&
+              EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(
+                occ,
+                nowDt,
+                relatedTask: task,
+                logDecision: false,
+              )) {
+            await scheduleRepo.updateOccurrenceStatus(occ.id, 'overridden');
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Cancel pending warning/start notifications and alarms for overridden task
+    try {
+      final notifications = ref.read(taskNotificationServiceProvider);
+      final platformService = ref.read(enforcementPlatformServiceProvider);
+      await notifications.cancelTaskNotification(
+        updatedTask.id,
+        platformService,
+      );
+    } catch (_) {}
 
     await ref.read(taskListControllerProvider.notifier).loadTasks();
     await ref.read(enforcementControllerProvider.notifier).refreshEnforcement();

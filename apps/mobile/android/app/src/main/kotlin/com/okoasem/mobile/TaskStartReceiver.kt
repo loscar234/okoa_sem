@@ -23,6 +23,7 @@ class TaskStartReceiver : BroadcastReceiver() {
         const val EXTRA_RESTRICTED_PACKAGES = "restricted_packages"
         const val EXTRA_START_TIME = "start_time"
         const val EXTRA_END_TIME = "end_time"
+        const val EXTRA_END_EPOCH_MS = "end_epoch_ms"
         const val CHANNEL_ID = "okoa_task_start_enforcement"
         const val CHANNEL_NAME = "Task Enforcement Alerts"
     }
@@ -34,14 +35,28 @@ class TaskStartReceiver : BroadcastReceiver() {
             val restrictedPackages = intent.getStringArrayListExtra(EXTRA_RESTRICTED_PACKAGES) ?: arrayListOf()
             val startTime = intent.getStringExtra(EXTRA_START_TIME) ?: ""
             val endTime = intent.getStringExtra(EXTRA_END_TIME) ?: ""
+            val endEpochMs = intent.getLongExtra(EXTRA_END_EPOCH_MS, 0L)
+            val now = System.currentTimeMillis()
+
+            val prefs = context.getSharedPreferences(EnforcementPolicyValidator.PREFS_NAME, Context.MODE_PRIVATE)
+            if (!EnforcementPolicyValidator.canActivateForTaskStartAlarm(context, prefs, taskId, now, endEpochMs)) {
+                Log.i(
+                    "OkoaTaskStart",
+                    "Suppressed TaskStartReceiver for $taskTitle ($taskId): completed, overridden, expired, or non-current date.",
+                )
+                return
+            }
 
             Log.d("OkoaTaskStart", "TaskStartReceiver triggered for: $taskTitle ($taskId), restricted=${restrictedPackages.size}")
 
-            // 1. Immediately update native accessibility service restricted packages
+            // 1. Update native accessibility service restricted packages ONLY when packages exist
             if (restrictedPackages.isNotEmpty()) {
                 EnforcementAccessibilityService.updateRestrictedPackages(restrictedPackages, context)
+                if (endEpochMs > now) {
+                    prefs.edit().putLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, endEpochMs).apply()
+                }
             } else {
-                EnforcementAccessibilityService.isEnforcementActive = true
+                EnforcementAccessibilityService.updateRestrictedPackages(emptyList(), context)
             }
 
             // 2. Prepare full-screen lock intent targeting MainActivity

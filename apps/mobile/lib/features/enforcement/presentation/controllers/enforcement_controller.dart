@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/providers/time_providers.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
+import '../../../schedules/domain/repositories/schedule_repository.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
 import '../../../tasks/domain/repositories/task_repository.dart';
 import '../../data/enforcement_audit_service.dart';
@@ -44,11 +46,15 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     with WidgetsBindingObserver {
   Timer? _pollingTimer;
   TaskEntity? _currentActiveTask;
+  TaskEntity? _currentFocusTask;
   ScheduleOccurrenceEntity? _currentActiveOccurrence;
   OverrideSessionEntity? _currentActiveOverride;
 
-  /// The currently active task driving the enforcement policy, if any.
+  /// The currently active restricted-application task driving app blocking, if any.
   TaskEntity? get currentActiveTask => _currentActiveTask;
+
+  /// The authoritative currently active task (application, time, or movement) for Focus display, if any.
+  TaskEntity? get currentFocusTask => _currentFocusTask;
 
   /// The currently active schedule occurrence instance, if any.
   ScheduleOccurrenceEntity? get currentActiveOccurrence =>
@@ -88,6 +94,26 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     }
   }
 
+  static bool _taskWindowOverlapsOccurrence(
+    TaskEntity task,
+    ScheduleOccurrenceEntity occ, {
+    String? fallbackDateKey,
+  }) {
+    final occStart = occ.actualStartTime?.toUtc();
+    final occEnd = occ.actualEndTime?.toUtc();
+    if (occStart == null || occEnd == null) return true;
+
+    final window = EnforcementPolicyEngine.resolveTaskWindow(
+      task,
+      fallbackDateKey: fallbackDateKey,
+    );
+    if (window == null) return false;
+
+    final taskStartUtc = window.start.toUtc();
+    final taskEndUtc = window.end.toUtc();
+    return taskStartUtc.isBefore(occEnd) && taskEndUtc.isAfter(occStart);
+  }
+
   /// Evaluates active schedule occurrences and active overrides for the current instant,
   /// reconciling expiration timestamps, and synchronizes the active restriction snapshot
   /// to the native Android platform bridge.
@@ -99,10 +125,74 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     final platformService = ref.read(enforcementPlatformServiceProvider);
     final overrideRepository = ref.read(overrideRepositoryProvider);
 
-    // 1. Fetch active schedule occurrences
-    final activeOccurrences = await scheduleRepository.getActiveOccurrencesAt(
-      now,
-    );
+    // 1. Fetch candidate active schedule occurrences and validate every candidate
+    //    strictly by calendar date, DateTime window, and non-terminal status.
+    final rawActiveOccurrences = await scheduleRepository
+        .getActiveOccurrencesAt(now);
+
+    final List<ScheduleOccurrenceEntity> eligibleOccurrences = [];
+    final List<TaskEntity> relatedTasks = [];
+    final Set<String> seenTaskIds = {};
+    List<TaskEntity>? cachedAllTasks;
+
+    for (final occ in rawActiveOccurrences) {
+      if (!EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(occ, now)) {
+        continue;
+      }
+
+      try {
+        final template = await scheduleRepository.getTemplateById(
+          occ.templateId,
+        );
+        if (template.taskId.isNotEmpty) {
+          final task = await taskRepository.getTaskById(template.taskId);
+          if (EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(
+            occ,
+            now,
+            relatedTask: task,
+          )) {
+            eligibleOccurrences.add(occ);
+            if (seenTaskIds.add(task.id)) {
+              relatedTasks.add(task);
+            }
+          }
+        } else {
+          // Daily folder template (1-to-many tasks)
+          try {
+            cachedAllTasks ??= await taskRepository.getAllTasks();
+          } catch (_) {
+            cachedAllTasks = const [];
+          }
+          final matchingTasks = cachedAllTasks
+              .where(
+                (t) =>
+                    t.templateId == template.id &&
+                    EnforcementPolicyEngine.isTaskCurrentlyEnforceable(
+                      t,
+                      now,
+                      fallbackDateKey: template.dateKey,
+                    ) &&
+                    _taskWindowOverlapsOccurrence(
+                      t,
+                      occ,
+                      fallbackDateKey: template.dateKey,
+                    ),
+              )
+              .toList();
+
+          if (matchingTasks.isNotEmpty) {
+            eligibleOccurrences.add(occ);
+            for (final task in matchingTasks) {
+              if (seenTaskIds.add(task.id)) {
+                relatedTasks.add(task);
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Skip occurrences where template or task lookup fails
+      }
+    }
 
     // 2. Query active override before evaluating policy
     final previouslyActive = _currentActiveOverride;
@@ -137,12 +227,12 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
         final isOccurrenceExpired =
             !activeOverride.isEmergency &&
             activeOverride.occurrenceId != null &&
-            !activeOccurrences.any(
+            !eligibleOccurrences.any(
               (occ) => occ.id == activeOverride.occurrenceId,
             );
 
         if (isOccurrenceExpired) {
-          // Schedule has ended: expire override early so it doesn't bleed into non-scheduled times
+          // Schedule has ended or was completed/overridden: expire override early
           await overrideRepository.expireOverride(activeOverride.id);
           try {
             final health =
@@ -185,39 +275,24 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
     }
 
     _currentActiveOverride = validActiveOverride;
-
-    final List<TaskEntity> relatedTasks = [];
-    for (final occ in activeOccurrences) {
-      try {
-        final template = await scheduleRepository.getTemplateById(
-          occ.templateId,
-        );
-        if (template.taskId.isNotEmpty) {
-          final task = await taskRepository.getTaskById(template.taskId);
-          relatedTasks.add(task);
-        } else {
-          final allTasks = await taskRepository.getAllTasks();
-          final matchingTasks = allTasks.where(
-            (t) => t.templateId == template.id && !t.isArchived,
-          );
-          for (final task in matchingTasks) {
-            if (task.isRunning) {
-              relatedTasks.add(task);
-            }
-          }
-        }
-      } catch (_) {
-        // Skip occurrences where template or task lookup fails
-      }
-    }
-
-    _currentActiveOccurrence = activeOccurrences.firstOrNull;
+    _currentActiveOccurrence = eligibleOccurrences.firstOrNull;
+    _currentFocusTask = relatedTasks
+        .where((t) => EnforcementPolicyEngine.isTaskStatusEligible(t))
+        .firstOrNull;
     _currentActiveTask =
         relatedTasks
-            .where((t) => !t.isArchived && t.restrictedApps.isNotEmpty)
+            .where(
+              (t) =>
+                  EnforcementPolicyEngine.isTaskStatusEligible(t) &&
+                  t.restrictedApps.isNotEmpty,
+            )
             .firstOrNull ??
         relatedTasks
-            .where((t) => t.taskType == TaskType.application && !t.isArchived)
+            .where(
+              (t) =>
+                  t.taskType == TaskType.application &&
+                  EnforcementPolicyEngine.isTaskStatusEligible(t),
+            )
             .firstOrNull;
 
     // 3. If a valid override is active, force overridden status and suspend restrictions
@@ -231,32 +306,40 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       await platformService.updateRestrictedPackages(const []);
       await platformService.setEnforcementActive(false);
       await _syncPolicyToNative(
+        scheduleRepository: scheduleRepository,
         taskRepository: taskRepository,
         platformService: platformService,
         validActiveOverride: validActiveOverride,
+        now: now,
+        activeWindowEndEpochMs: 0,
       );
 
       return overriddenResult;
     }
 
-    if (activeOccurrences.isEmpty) {
+    if (eligibleOccurrences.isEmpty) {
       _currentActiveTask = null;
+      _currentFocusTask = null;
       _currentActiveOccurrence = null;
       const idleResult = EnforcementPolicyResult.idle();
       await platformService.updateRestrictedPackages(const []);
       await platformService.setEnforcementActive(false);
       await _syncPolicyToNative(
+        scheduleRepository: scheduleRepository,
         taskRepository: taskRepository,
         platformService: platformService,
         validActiveOverride: null,
+        now: now,
+        activeWindowEndEpochMs: 0,
       );
       return idleResult;
     }
 
     // 4. Otherwise evaluate normal enforcement policy
     final evaluated = EnforcementPolicyEngine.evaluate(
-      activeOccurrences: activeOccurrences,
+      activeOccurrences: eligibleOccurrences,
       relatedTasks: relatedTasks,
+      now: now,
     );
 
     // Filter out all system whitelisted packages to guarantee loop prevention
@@ -288,47 +371,108 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       _currentActiveTask = null;
     }
 
+    final activeEndMs = shouldBeActive
+        ? (_currentActiveOccurrence?.actualEndTime
+                  ?.toUtc()
+                  .millisecondsSinceEpoch ??
+              _currentActiveTask?.scheduledEndDateTime
+                  ?.toUtc()
+                  .millisecondsSinceEpoch ??
+              0)
+        : 0;
+
     // Push snapshot down to native Android layer
     await platformService.updateRestrictedPackages(safeRestricted.toList());
     await platformService.setEnforcementActive(shouldBeActive);
     await _syncPolicyToNative(
+      scheduleRepository: scheduleRepository,
       taskRepository: taskRepository,
       platformService: platformService,
       validActiveOverride: null,
+      now: now,
+      activeWindowEndEpochMs: activeEndMs,
     );
     return safeResult;
   }
 
-  /// Synchronizes scheduled tasks and active override expiry down to the native
-  /// Android layer so that [EnforcementForegroundService] can enforce autonomously
-  /// in the background even if the Flutter isolate is suspended.
+  /// Synchronizes ONLY eligible upcoming/currently-active scheduled application tasks
+  /// and active override expiry down to native Android so [EnforcementForegroundService]
+  /// never enforces completed, overridden, archived, or historical tasks offline.
   Future<void> _syncPolicyToNative({
+    required ScheduleRepository scheduleRepository,
     required TaskRepository taskRepository,
     required EnforcementPlatformService platformService,
+    required DateTime now,
     OverrideSessionEntity? validActiveOverride,
+    int activeWindowEndEpochMs = 0,
   }) async {
     try {
       final allTasks = await taskRepository.getAllTasks();
-      final scheduledTasks = allTasks
-          .where(
-            (t) =>
-                !t.isArchived &&
-                t.restrictedApps.isNotEmpty &&
-                t.scheduledStartDateTime != null &&
-                t.scheduledEndDateTime != null,
-          )
-          .map(
-            (t) => {
-              'id': t.id,
-              'title': t.title,
-              'startEpochMs': t.scheduledStartDateTime!.millisecondsSinceEpoch,
-              'endEpochMs': t.scheduledEndDateTime!.millisecondsSinceEpoch,
-              'restrictedApps': t.restrictedApps,
-            },
-          )
-          .toList();
+      final Map<String, Map<String, dynamic>> serializedByKey = {};
 
-      final tasksJson = jsonEncode(scheduledTasks);
+      // 1. Export eligible dated/active tasks whose end timestamp is still in the future
+      for (final t in allTasks) {
+        if (!EnforcementPolicyEngine.isTaskStatusEligible(t)) continue;
+        if (t.taskType != TaskType.application || t.restrictedApps.isEmpty) {
+          continue;
+        }
+        final window = EnforcementPolicyEngine.resolveTaskWindow(t);
+        if (window == null) continue;
+        // Skip expired / historical windows
+        if (!window.end.toUtc().isAfter(now.toUtc())) continue;
+
+        serializedByKey[t.id] = {
+          'id': t.id,
+          'title': t.title,
+          'dateKey': t.dateKey,
+          'status': t.status,
+          'startEpochMs': window.start.toUtc().millisecondsSinceEpoch,
+          'endEpochMs': window.end.toUtc().millisecondsSinceEpoch,
+          'restrictedApps': t.restrictedApps,
+        };
+      }
+
+      // 2. Also export eligible occurrences for today/tomorrow (captures recurring schedules)
+      try {
+        final upcomingOccurrences = await scheduleRepository
+            .getOccurrencesForDateRange(
+              now.subtract(const Duration(days: 1)),
+              now.add(const Duration(days: 1)),
+            );
+        for (final occ in upcomingOccurrences) {
+          if (!EnforcementPolicyEngine.isOccurrenceStatusEligible(occ.status)) {
+            continue;
+          }
+          final startUtc = occ.actualStartTime?.toUtc();
+          final endUtc = occ.actualEndTime?.toUtc();
+          if (startUtc == null || endUtc == null) continue;
+          if (!endUtc.isAfter(now.toUtc())) continue;
+
+          try {
+            final template = await scheduleRepository.getTemplateById(
+              occ.templateId,
+            );
+            if (template.taskId.isNotEmpty) {
+              final task = await taskRepository.getTaskById(template.taskId);
+              if (EnforcementPolicyEngine.isTaskStatusEligible(task) &&
+                  task.taskType == TaskType.application &&
+                  task.restrictedApps.isNotEmpty) {
+                serializedByKey['occ_${occ.id}'] = {
+                  'id': task.id,
+                  'occurrenceId': occ.id,
+                  'title': task.title,
+                  'status': occ.status,
+                  'startEpochMs': startUtc.millisecondsSinceEpoch,
+                  'endEpochMs': endUtc.millisecondsSinceEpoch,
+                  'restrictedApps': task.restrictedApps,
+                };
+              }
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+
+      final tasksJson = jsonEncode(serializedByKey.values.toList());
       final overrideExpiryMs =
           validActiveOverride?.expiresAt.millisecondsSinceEpoch ?? 0;
 
@@ -336,9 +480,46 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
         tasksJson: tasksJson,
         overrideExpiresAt: overrideExpiryMs,
         activeTaskTitle: _currentActiveTask?.title,
+        activeWindowEndEpochMs: activeWindowEndEpochMs,
       );
     } catch (_) {
       // Gracefully handle missing stubs in mock tests or unsupported platforms
+    }
+  }
+
+  /// Revalidates enforcement state synchronously with repositories before allowing
+  /// navigation to the full-screen App Restriction Wall (`/restricted`).
+  /// Prevents stale native events or async race conditions from triggering a block.
+  Future<bool> revalidateRestrictionTrigger({
+    required String blockedPackage,
+  }) async {
+    try {
+      final result = await _evaluateAndSynchronize();
+      if (ref.mounted) {
+        state = AsyncData(result);
+      }
+      final now = ref.read(timeServiceProvider).now();
+      final allowed = EnforcementPolicyEngine.canTriggerRestrictionWall(
+        policyResult: result,
+        activeTask: _currentActiveTask,
+        activeOccurrence: _currentActiveOccurrence,
+        activeOverride: _currentActiveOverride,
+        now: now,
+        blockedPackage: blockedPackage,
+      );
+      if (!allowed) {
+        AppLogger.instance.info(
+          'Suppressed restriction wall navigation for $blockedPackage at $now',
+        );
+      }
+      return allowed;
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Restriction trigger validation failed safely: $e',
+        e,
+        st,
+      );
+      return false;
     }
   }
 

@@ -60,6 +60,7 @@ abstract class EnforcementPlatformService {
     required String tasksJson,
     required int overrideExpiresAt,
     String? activeTaskTitle,
+    int activeWindowEndEpochMs = 0,
   });
 
   /// Stream of blocked package events emitted by the native enforcement layer.
@@ -290,6 +291,7 @@ class MethodChannelEnforcementPlatformService
     required String tasksJson,
     required int overrideExpiresAt,
     String? activeTaskTitle,
+    int activeWindowEndEpochMs = 0,
   }) async {
     try {
       await _channel.invokeMethod<void>(
@@ -298,6 +300,7 @@ class MethodChannelEnforcementPlatformService
           'tasksJson': tasksJson,
           'overrideExpiresAt': overrideExpiresAt,
           'activeTaskTitle': activeTaskTitle,
+          'activeWindowEndEpochMs': activeWindowEndEpochMs,
         },
       );
     } on PlatformException {

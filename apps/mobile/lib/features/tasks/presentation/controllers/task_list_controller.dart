@@ -418,6 +418,10 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   /// Toggles completion status of a task between 'COMPLETED' and 'PENDING'.
   Future<void> toggleTaskCompletion(String id) async {
     final repository = ref.read(taskRepositoryProvider);
+    final scheduleRepository = ref.read(scheduleRepositoryProvider);
+    final notificationService = ref.read(taskNotificationServiceProvider);
+    final platformService = ref.read(enforcementPlatformServiceProvider);
+
     final task = await repository.getTaskById(id);
     final isAlreadyCompleted =
         task.isCompleted || task.status.toUpperCase() == 'COMPLETED';
@@ -430,6 +434,40 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() async {
       await repository.updateTask(updated);
+
+      // Synchronize associated occurrences so enforcement & agenda remain consistent
+      try {
+        final occStatus = newStatus == 'COMPLETED' ? 'completed' : 'pending';
+        final targetStart = task.scheduledStartDateTime?.toUtc();
+        final searchDate = targetStart ?? task.createdAt.toUtc();
+        final dayOccurrences = await scheduleRepository.getOccurrencesForDate(
+          searchDate,
+        );
+        final templates = await scheduleRepository.getTemplatesForTask(id);
+        final ownedTemplateIds = templates.map((t) => t.id).toSet();
+
+        for (final occ in dayOccurrences) {
+          final belongsToTaskTemplate = ownedTemplateIds.contains(
+            occ.templateId,
+          );
+          final matchesDailyFolderTask =
+              task.templateId != null &&
+              occ.templateId == task.templateId &&
+              targetStart != null &&
+              occ.actualStartTime?.toUtc() == targetStart;
+
+          if (belongsToTaskTemplate || matchesDailyFolderTask) {
+            await scheduleRepository.updateOccurrenceStatus(occ.id, occStatus);
+          }
+        }
+      } catch (_) {}
+
+      if (newStatus == 'COMPLETED') {
+        try {
+          await notificationService.cancelTaskNotification(id, platformService);
+        } catch (_) {}
+      }
+
       return _fetchTasks();
     });
 

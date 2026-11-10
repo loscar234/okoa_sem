@@ -3,6 +3,8 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../enforcement/domain/services/enforcement_policy_engine.dart';
+import '../../../tasks/data/mappers/task_mapper.dart';
 import '../../domain/entities/schedule_occurrence_entity.dart';
 import '../../domain/entities/schedule_template_entity.dart';
 import '../../domain/repositories/schedule_repository.dart';
@@ -461,19 +463,93 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   }
 
   @override
+  Future<void> updateOccurrence(ScheduleOccurrenceEntity occurrence) async {
+    try {
+      await database
+          .update(database.localScheduleOccurrences)
+          .replace(occurrence.toCompanion());
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to update schedule occurrence ${occurrence.id}',
+        e,
+      );
+    }
+  }
+
+  @override
+  Future<void> updateOccurrenceStatus(
+    String occurrenceId,
+    String status,
+  ) async {
+    try {
+      await (database.update(database.localScheduleOccurrences)
+            ..where((tbl) => tbl.id.equals(occurrenceId)))
+          .write(LocalScheduleOccurrencesCompanion(status: Value(status)));
+    } catch (e) {
+      if (e is DatabaseException) rethrow;
+      throw DatabaseException(
+        'Failed to update status for occurrence $occurrenceId',
+        e,
+      );
+    }
+  }
+
+  @override
   Future<List<ScheduleOccurrenceEntity>> getActiveOccurrencesAt(
     DateTime timestamp,
   ) async {
     try {
-      final occurrences = await getOccurrencesForDate(timestamp);
-      final timestampUtc = timestamp.toUtc();
-      return occurrences.where((occ) {
-        if (occ.status.toLowerCase() == 'cancelled') return false;
-        final start = occ.actualStartTime?.toUtc();
-        final end = occ.actualEndTime?.toUtc();
-        if (start == null || end == null) return false;
-        return !timestampUtc.isBefore(start) && !timestampUtc.isAfter(end);
-      }).toList();
+      final tsUtc = timestamp.toUtc();
+
+      final query =
+          database.select(database.localScheduleOccurrences).join([
+              innerJoin(
+                database.localScheduleTemplates,
+                database.localScheduleTemplates.id.equalsExp(
+                  database.localScheduleOccurrences.templateId,
+                ),
+              ),
+              leftOuterJoin(
+                database.localTasks,
+                database.localTasks.id.equalsExp(
+                  database.localScheduleTemplates.taskId,
+                ),
+              ),
+            ])
+            ..where(
+              database.localScheduleOccurrences.actualStartTime.isNotNull() &
+                  database.localScheduleOccurrences.actualEndTime.isNotNull() &
+                  database.localScheduleOccurrences.actualStartTime
+                      .isSmallerOrEqualValue(tsUtc) &
+                  database.localScheduleOccurrences.actualEndTime
+                      .isBiggerThanValue(tsUtc),
+            )
+            ..orderBy([
+              OrderingTerm(
+                expression: database.localScheduleOccurrences.actualStartTime,
+                mode: OrderingMode.asc,
+              ),
+            ]);
+
+      final rows = await query.get();
+      final active = <ScheduleOccurrenceEntity>[];
+
+      for (final row in rows) {
+        final occ = row.readTable(database.localScheduleOccurrences).toDomain();
+        final taskRow = row.readTableOrNull(database.localTasks);
+        final linkedTask = taskRow?.toDomain();
+
+        if (EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(
+          occ,
+          timestamp,
+          relatedTask: linkedTask,
+        )) {
+          active.add(occ);
+        }
+      }
+
+      return active;
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException(

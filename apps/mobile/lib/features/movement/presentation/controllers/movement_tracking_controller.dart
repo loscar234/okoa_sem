@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/logging/app_logger.dart';
+import '../../../../core/providers/time_providers.dart';
 import '../../data/movement_sensor_service.dart';
 import '../../data/movement_session_repository_impl.dart';
 import '../../domain/entities/movement_checkpoint.dart';
@@ -62,11 +64,48 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
     }
   }
 
+  Future<bool> _isOccurrenceEligible(String occurrenceId) async {
+    final validator = ref.read(movementOccurrenceValidatorProvider);
+    if (validator == null) return true;
+    try {
+      return await validator(occurrenceId);
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Movement occurrence eligibility check failed for $occurrenceId: $e',
+        e,
+        st,
+      );
+      return false;
+    }
+  }
+
+  Future<void> _invalidateIneligibleSession(String occurrenceId) async {
+    await _stepSubscription?.cancel();
+    _stepSubscription = null;
+    try {
+      await _sensorService.stopTracking();
+    } catch (_) {}
+    try {
+      await _sessionRepository.clearCheckpoint(occurrenceId);
+    } catch (_) {}
+    _engine = const StepTrackerEngine();
+    state = const AsyncData(MovementTrackingState());
+  }
+
   /// Starts a new movement tracking session for a scheduled occurrence.
   Future<void> startSession({
     required String occurrenceId,
     required MovementTaskConfiguration config,
   }) async {
+    // 0. Validate occurrence date, time window, and non-terminal status
+    if (!await _isOccurrenceEligible(occurrenceId)) {
+      AppLogger.instance.info(
+        'Rejected movement startSession for $occurrenceId: completed, overridden, expired, or wrong date.',
+      );
+      await _invalidateIneligibleSession(occurrenceId);
+      return;
+    }
+
     // 1. Verify hardware sensor capability
     final isAvailable = await _sensorService.isStepCounterAvailable();
     if (!isAvailable) {
@@ -310,6 +349,15 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
       return;
     }
 
+    if (currentState.occurrenceId != null &&
+        !await _isOccurrenceEligible(currentState.occurrenceId!)) {
+      AppLogger.instance.info(
+        'Stopped paused movement session ${currentState.occurrenceId} on resume: no longer eligible.',
+      );
+      await _invalidateIneligibleSession(currentState.occurrenceId!);
+      return;
+    }
+
     final currentRaw = await _sensorService.getCurrentStepCount();
     if (currentRaw != null) {
       if (_engine.isCounterReset(currentRaw)) {
@@ -383,6 +431,14 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
     }
 
     final occurrenceId = currentState.occurrenceId!;
+
+    if (!await _isOccurrenceEligible(occurrenceId)) {
+      AppLogger.instance.info(
+        'Clearing movement session $occurrenceId on resume: completed, expired, overridden, or out of window.',
+      );
+      await _invalidateIneligibleSession(occurrenceId);
+      return;
+    }
 
     // 1. Reload active session checkpoint from MovementSessionRepository
     final checkpoint = await _sessionRepository.getCheckpoint(occurrenceId);
@@ -536,6 +592,14 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
     required String occurrenceId,
     required MovementTaskConfiguration config,
   }) async {
+    if (!await _isOccurrenceEligible(occurrenceId)) {
+      AppLogger.instance.info(
+        'Rejected reconcileInterruptedSession for $occurrenceId: completed, overridden, expired, or wrong date.',
+      );
+      await _invalidateIneligibleSession(occurrenceId);
+      return;
+    }
+
     final isAvailable = await _sensorService.isStepCounterAvailable();
     if (!isAvailable) {
       state = AsyncData(
@@ -600,6 +664,30 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
     );
   }
 }
+
+/// Signature for validating whether a movement occurrence or task ID is actively eligible.
+typedef MovementOccurrenceValidator = Future<bool> Function(
+  String occurrenceId,
+);
+
+/// Validator provider linking movement tracking to full date, window, and status verification.
+/// Returns null when backed by mock repositories in isolated unit tests.
+final movementOccurrenceValidatorProvider = Provider<MovementOccurrenceValidator?>((
+  ref,
+) {
+  final sessionRepo = ref.watch(movementSessionRepositoryProvider);
+  if (sessionRepo is LocalMovementSessionRepositoryImpl) {
+    final timeService = ref.watch(timeServiceProvider);
+    return (String occurrenceId) {
+      return LocalMovementSessionRepositoryImpl.isOccurrenceEligibleForMovement(
+        sessionRepo.database,
+        occurrenceId: occurrenceId,
+        now: timeService.now(),
+      );
+    };
+  }
+  return null;
+});
 
 /// Riverpod provider exposing [MovementTrackingController].
 final movementTrackingControllerProvider =

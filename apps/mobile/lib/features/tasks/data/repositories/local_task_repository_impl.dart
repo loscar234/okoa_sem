@@ -25,17 +25,49 @@ class LocalTaskRepositoryImpl implements TaskRepository {
     }
   }
 
+  JoinedSelectStatement<HasResultSet, dynamic> _joinedTaskQuery() {
+    return database.select(database.localTasks).join([
+      leftOuterJoin(
+        database.localScheduleTemplates,
+        database.localScheduleTemplates.id.equalsExp(
+          database.localTasks.templateId,
+        ),
+      ),
+      leftOuterJoin(
+        database.localDailySchedules,
+        database.localDailySchedules.id.equalsExp(
+          database.localTasks.dailyScheduleId,
+        ),
+      ),
+    ]);
+  }
+
+  TaskEntity _mapJoinedTaskRow(TypedResult row) {
+    final task = row.readTable(database.localTasks).toDomain();
+    final template = row.readTableOrNull(database.localScheduleTemplates);
+    final daily = row.readTableOrNull(database.localDailySchedules);
+    final resolvedDateKey =
+        (template?.dateKey != null && template!.dateKey!.trim().isNotEmpty)
+        ? template.dateKey
+        : ((daily?.dateKey != null && daily!.dateKey.trim().isNotEmpty)
+              ? daily.dateKey
+              : null);
+    return resolvedDateKey != null
+        ? task.copyWith(dateKey: resolvedDateKey)
+        : task;
+  }
+
   @override
   Future<TaskEntity> getTaskById(String id) async {
     try {
-      final task = await (database.select(
-        database.localTasks,
-      )..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
+      final row =
+          await (_joinedTaskQuery()..where(database.localTasks.id.equals(id)))
+              .getSingleOrNull();
 
-      if (task == null) {
+      if (row == null) {
         throw TaskNotFoundException(id);
       }
-      return task.toDomain();
+      return _mapJoinedTaskRow(row);
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to retrieve task with id $id', e);
@@ -45,10 +77,11 @@ class LocalTaskRepositoryImpl implements TaskRepository {
   @override
   Future<List<TaskEntity>> getAllTasks() async {
     try {
-      final tasks = await (database.select(
-        database.localTasks,
-      )..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAt)])).get();
-      return tasks.map((task) => task.toDomain()).toList();
+      final rows =
+          await (_joinedTaskQuery()
+                ..orderBy([OrderingTerm.desc(database.localTasks.createdAt)]))
+              .get();
+      return rows.map(_mapJoinedTaskRow).toList();
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to retrieve all tasks', e);

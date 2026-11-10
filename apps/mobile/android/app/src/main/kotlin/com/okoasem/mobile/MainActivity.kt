@@ -123,9 +123,15 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                 val startTime = call.argument<String>("startTime") ?: ""
                 val endTime = call.argument<String>("endTime") ?: ""
                 val startEpochMs = call.argument<Number>("startEpochMs")?.toLong() ?: 0L
+                val explicitEndEpochMs = call.argument<Number>("endEpochMs")?.toLong() ?: 0L
                 val packages = call.argument<List<String>>("restrictedPackages") ?: emptyList()
 
                 if (taskId.isNotEmpty() && startEpochMs > System.currentTimeMillis()) {
+                    val derivedEndMs = if (explicitEndEpochMs > startEpochMs) {
+                        explicitEndEpochMs
+                    } else {
+                        computeEndEpochMs(startEpochMs, startTime, endTime)
+                    }
                     scheduleTaskStartAlarm(
                         context = applicationContext,
                         taskId = taskId,
@@ -133,6 +139,7 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                         startTime = startTime,
                         endTime = endTime,
                         startEpochMs = startEpochMs,
+                        endEpochMs = derivedEndMs,
                         restrictedPackages = ArrayList(packages)
                     )
                 }
@@ -160,12 +167,14 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                 val tasksJson = call.argument<String>("tasksJson") ?: "[]"
                 val overrideExpiresAt = call.argument<Number>("overrideExpiresAt")?.toLong() ?: 0L
                 val activeTitle = call.argument<String>("activeTaskTitle")
+                val activeWindowEndEpochMs = call.argument<Number>("activeWindowEndEpochMs")?.toLong() ?: 0L
                 try {
                     val prefs = applicationContext.getSharedPreferences("okoa_enforcement_prefs", Context.MODE_PRIVATE)
                     prefs.edit()
                         .putString("scheduled_tasks_json", tasksJson)
                         .putLong("override_expires_at", overrideExpiresAt)
                         .putString("active_task_title", activeTitle)
+                        .putLong("active_window_end_ms", activeWindowEndEpochMs)
                         .apply()
                     EnforcementForegroundService.notifyPolicyUpdated(applicationContext)
                 } catch (e: Exception) {}
@@ -247,6 +256,19 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     }
 }
 
+private fun computeEndEpochMs(startEpochMs: Long, startTime: String, endTime: String): Long {
+    val startParts = startTime.trim().split(":")
+    val endParts = endTime.trim().split(":")
+    if (startParts.size != 2 || endParts.size != 2) return 0L
+    val sH = startParts[0].toIntOrNull() ?: return 0L
+    val sM = startParts[1].toIntOrNull() ?: return 0L
+    val eH = endParts[0].toIntOrNull() ?: return 0L
+    val eM = endParts[1].toIntOrNull() ?: return 0L
+    var diffMin = (eH * 60 + eM) - (sH * 60 + sM)
+    if (diffMin <= 0) diffMin += 24 * 60
+    return startEpochMs + diffMin * 60_000L
+}
+
 private fun scheduleTaskStartAlarm(
     context: Context,
     taskId: String,
@@ -254,6 +276,7 @@ private fun scheduleTaskStartAlarm(
     startTime: String,
     endTime: String,
     startEpochMs: Long,
+    endEpochMs: Long,
     restrictedPackages: ArrayList<String>
 ) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -263,6 +286,7 @@ private fun scheduleTaskStartAlarm(
         putExtra(TaskStartReceiver.EXTRA_TASK_TITLE, taskTitle)
         putExtra(TaskStartReceiver.EXTRA_START_TIME, startTime)
         putExtra(TaskStartReceiver.EXTRA_END_TIME, endTime)
+        putExtra(TaskStartReceiver.EXTRA_END_EPOCH_MS, endEpochMs)
         putStringArrayListExtra(TaskStartReceiver.EXTRA_RESTRICTED_PACKAGES, restrictedPackages)
     }
     val requestCode = (taskId.hashCode() and 0x7FFFFFFF)

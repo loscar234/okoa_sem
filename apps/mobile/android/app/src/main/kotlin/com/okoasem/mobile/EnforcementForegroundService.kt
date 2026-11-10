@@ -9,7 +9,6 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
-import android.database.sqlite.SQLiteDatabase
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -17,10 +16,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.util.Calendar
 
 /**
  * Autonomous, persistent Android Foreground Service that runs task enforcement
@@ -228,12 +223,11 @@ class EnforcementForegroundService : Service() {
         val now = System.currentTimeMillis()
 
         // 1. Check if temporary override is active
-        val overrideExpiresAt = prefs.getLong(KEY_OVERRIDE_EXPIRES_AT, 0L)
-        if (overrideExpiresAt > now) {
+        if (EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
             return
         }
 
-        // 2. Resolve active restriction policy (memory -> prefs -> fallback SQLite)
+        // 2. Resolve active restriction policy (authoritative schedule/DB first; expire stale cache)
         val isTotalLockdown = EnforcementAccessibilityService.isTotalLockdownActive || prefs.getBoolean("is_total_lockdown", false)
         var isEnforcementActive = EnforcementAccessibilityService.isEnforcementActive || prefs.getBoolean(KEY_ENFORCEMENT_ACTIVE, false)
         var restrictedPackages = EnforcementAccessibilityService.restrictedPackages
@@ -244,16 +238,35 @@ class EnforcementForegroundService : Service() {
 
         var activeTaskTitle = prefs.getString(KEY_ACTIVE_TASK_TITLE, null)
 
-        // Autonomous timestamp-based schedule evaluation:
-        // Even if Flutter is killed, check if an active task schedule window is running right now
-        val activeTask = resolveActiveScheduledTask(prefs, now)
+        // Autonomous timestamp + date + status evaluation
+        val activeTask = EnforcementPolicyValidator.resolveActiveScheduledTask(applicationContext, prefs, now)
         if (activeTask != null) {
             isEnforcementActive = true
+            EnforcementAccessibilityService.isEnforcementActive = true
             if (activeTask.restrictedApps.isNotEmpty()) {
                 restrictedPackages = activeTask.restrictedApps
+                EnforcementAccessibilityService.restrictedPackages = activeTask.restrictedApps
             }
             if (activeTaskTitle.isNullOrEmpty()) {
                 activeTaskTitle = activeTask.title
+            }
+            if (activeTask.endEpochMs > 0L) {
+                prefs.edit()
+                    .putLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, activeTask.endEpochMs)
+                    .putBoolean(KEY_ENFORCEMENT_ACTIVE, true)
+                    .apply()
+            }
+        } else {
+            val activeWindowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
+            val hasAuthoritativeStore =
+                prefs.contains(KEY_SCHEDULED_TASKS) ||
+                EnforcementPolicyValidator.getDatabaseFile(applicationContext).exists() ||
+                (activeWindowEndMs > 0L && now >= activeWindowEndMs)
+
+            if (hasAuthoritativeStore && isEnforcementActive) {
+                EnforcementPolicyValidator.clearStaleEnforcement(applicationContext, prefs)
+                isEnforcementActive = false
+                restrictedPackages = emptySet()
             }
         }
 
@@ -336,101 +349,6 @@ class EnforcementForegroundService : Service() {
                 return mostRecent.packageName
             }
         }
-        return null
-    }
-
-    data class ScheduledTaskInfo(
-        val id: String,
-        val title: String,
-        val restrictedApps: Set<String>
-    )
-
-    /**
-     * Resolves currently active task schedule based on wall-clock time:
-     * 1. Checks SharedPreferences cached schedule array.
-     * 2. Fallback to direct read-only query of local SQLite database (okoa_sem.sqlite).
-     */
-    private fun resolveActiveScheduledTask(prefs: android.content.SharedPreferences, now: Long): ScheduledTaskInfo? {
-        // 1. Try SharedPreferences JSON cache
-        val jsonStr = prefs.getString(KEY_SCHEDULED_TASKS, null)
-        if (!jsonStr.isNullOrEmpty()) {
-            try {
-                val array = JSONArray(jsonStr)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val startEpochMs = obj.optLong("startEpochMs", 0L)
-                    val endEpochMs = obj.optLong("endEpochMs", 0L)
-                    if (now in startEpochMs..endEpochMs) {
-                        val taskId = obj.optString("id", "")
-                        val title = obj.optString("title", "Focus Session")
-                        val appsArray = obj.optJSONArray("restrictedApps")
-                        val apps = mutableSetOf<String>()
-                        if (appsArray != null) {
-                            for (j in 0 until appsArray.length()) {
-                                apps.add(appsArray.getString(j))
-                            }
-                        }
-                        return ScheduledTaskInfo(taskId, title, apps)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Error parsing scheduled tasks JSON: ${e.message}")
-            }
-        }
-
-        // 2. Fallback to reading the local SQLite database file directly
-        try {
-            val dbFile = File(applicationContext.filesDir.parentFile, "app_flutter/okoa_sem.sqlite")
-            if (dbFile.exists()) {
-                SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                    val cal = Calendar.getInstance()
-                    val currentHour = cal.get(Calendar.HOUR_OF_DAY)
-                    val currentMinute = cal.get(Calendar.MINUTE)
-                    val currentTotalMinutes = currentHour * 60 + currentMinute
-
-                    val cursor = db.rawQuery(
-                        "SELECT id, title, start_time, duration_minutes, restricted_apps FROM local_tasks WHERE is_archived = 0 AND start_time IS NOT NULL",
-                        null
-                    )
-                    cursor.use { c ->
-                        val idCol = c.getColumnIndex("id")
-                        val titleCol = c.getColumnIndex("title")
-                        val startCol = c.getColumnIndex("start_time")
-                        val durCol = c.getColumnIndex("duration_minutes")
-                        val appsCol = c.getColumnIndex("restricted_apps")
-
-                        while (c.moveToNext()) {
-                            val startStr = if (startCol >= 0) c.getString(startCol) else null
-                            val duration = if (durCol >= 0) c.getInt(durCol) else 30
-                            if (!startStr.isNullOrEmpty() && startStr.contains(":")) {
-                                val parts = startStr.split(":")
-                                val sHour = parts[0].toIntOrNull() ?: continue
-                                val sMin = parts[1].toIntOrNull() ?: continue
-                                val startMinTotal = sHour * 60 + sMin
-                                val endMinTotal = startMinTotal + if (duration > 0) duration else 30
-
-                                if (currentTotalMinutes in startMinTotal until endMinTotal) {
-                                    val id = if (idCol >= 0) c.getString(idCol) else ""
-                                    val title = if (titleCol >= 0) c.getString(titleCol) else "Focus Session"
-                                    val appsRaw = if (appsCol >= 0) c.getString(appsCol) else "[]"
-                                    val apps = mutableSetOf<String>()
-                                    try {
-                                        val jsonArr = JSONArray(appsRaw)
-                                        for (k in 0 until jsonArr.length()) {
-                                            apps.add(jsonArr.getString(k))
-                                        }
-                                    } catch (_: Exception) {}
-                                    return ScheduledTaskInfo(id, title, apps)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error querying SQLite database fallback: ${e.message}")
-        }
-
         return null
     }
 }

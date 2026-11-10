@@ -160,11 +160,16 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
       _appBlockedSubscription = ref
           .read(enforcementPlatformServiceProvider)
           .appBlockedStream
-          .listen((blockedPkg) {
+          .listen((blockedPkg) async {
             if (!mounted) return;
+            final pkg = blockedPkg.isNotEmpty ? blockedPkg : 'Application';
+            final allowed = await ref
+                .read(enforcementControllerProvider.notifier)
+                .revalidateRestrictionTrigger(blockedPackage: pkg);
+            if (!mounted || !allowed) return;
+
             final router = ref.read(appRouterProvider);
             final currentUri = router.routerDelegate.currentConfiguration.uri;
-            final pkg = blockedPkg.isNotEmpty ? blockedPkg : 'Application';
             if (currentUri.path == '/restricted' &&
                 currentUri.queryParameters['package'] == pkg) {
               return;
@@ -201,8 +206,13 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
       // Check for any blocked package caught by native accessibility service
       ref.read(enforcementPlatformServiceProvider).getLatestBlockedPackage().then((
         blockedPkg,
-      ) {
+      ) async {
         if (blockedPkg != null && blockedPkg.isNotEmpty && mounted) {
+          final allowed = await ref
+              .read(enforcementControllerProvider.notifier)
+              .revalidateRestrictionTrigger(blockedPackage: blockedPkg);
+          if (!mounted || !allowed) return;
+
           final router = ref.read(appRouterProvider);
           final currentUri = router.routerDelegate.currentConfiguration.uri;
           if (currentUri.path == '/restricted' &&

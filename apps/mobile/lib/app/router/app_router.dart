@@ -10,6 +10,7 @@ import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/dashboard/presentation/screens/home_screen.dart';
+import '../../features/enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../features/enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../features/enforcement/presentation/screens/focus_dashboard_screen.dart';
 import '../../features/enforcement/presentation/screens/lockdown_screen.dart';
@@ -277,9 +278,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
   );
 
-  void navigateToRestriction(String blockedPackage) {
+  Future<void> navigateToRestriction(String blockedPackage) async {
     if (blockedPackage.isEmpty) return;
     try {
+      final allowed = await ref
+          .read(enforcementControllerProvider.notifier)
+          .revalidateRestrictionTrigger(blockedPackage: blockedPackage);
+      if (!allowed) {
+        AppLogger.instance.info(
+          'navigateToRestriction suppressed for $blockedPackage: no active eligible occurrence/task.',
+        );
+        return;
+      }
+
       final currentUri = router.routerDelegate.currentConfiguration.uri;
       if (currentUri.path == '/restricted' &&
           currentUri.queryParameters['package'] == blockedPackage) {
@@ -313,7 +324,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           .read(enforcementPlatformServiceProvider)
           .getLatestBlockedPackage();
       if (pending != null && pending.isNotEmpty) {
-        navigateToRestriction(pending);
+        await navigateToRestriction(pending);
       }
     } catch (_) {}
   });

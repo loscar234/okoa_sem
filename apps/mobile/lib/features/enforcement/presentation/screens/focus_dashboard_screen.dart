@@ -14,10 +14,14 @@ import '../../../../shared/widgets/app_card.dart';
 import '../../../movement/domain/entities/movement_session_status.dart';
 import '../../../movement/presentation/controllers/movement_tracking_controller.dart';
 import '../../../movement/presentation/controllers/movement_tracking_state.dart';
+import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../schedules/presentation/controllers/agenda_controller.dart';
 import '../../../tasks/domain/entities/task_entity.dart';
+import '../../../tasks/presentation/controllers/schedule_folder_controller.dart';
 import '../../../tasks/presentation/controllers/task_list_controller.dart';
+import '../../domain/entities/enforcement_status.dart';
 import '../../domain/entities/user_enforcement_status.dart';
+import '../../domain/services/enforcement_policy_engine.dart';
 import '../controllers/enforcement_controller.dart';
 import '../controllers/enforcement_health_controller.dart';
 
@@ -115,20 +119,55 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen>
 
     // Watch core data providers
     final enforcementStatus = ref.watch(userEnforcementStatusProvider);
+    final policyState = ref.watch(enforcementControllerProvider);
     final tasksAsync = ref.watch(taskListControllerProvider);
-    final allTasks = tasksAsync.value ?? const <TaskEntity>[];
+    final rawTasks = tasksAsync.value ?? const <TaskEntity>[];
+    final folders =
+        ref.watch(scheduleFoldersWithTasksProvider).value ??
+        const <ScheduleFolderEntity>[];
+    final folderDateKeys = <String, String>{};
+    for (final folder in folders) {
+      final dateKey = folder.template.dateKey;
+      if (dateKey != null && dateKey.trim().isNotEmpty) {
+        for (final t in folder.tasks) {
+          folderDateKeys.putIfAbsent(t.id, () => dateKey);
+        }
+      }
+    }
+    final allTasks = rawTasks.map((t) {
+      if (t.dateKey != null && t.dateKey!.trim().isNotEmpty) return t;
+      final resolvedKey = folderDateKeys[t.id];
+      return resolvedKey != null ? t.copyWith(dateKey: resolvedKey) : t;
+    }).toList();
+
     final movementAsync = ref.watch(movementTrackingControllerProvider);
     final movementState = movementAsync.value;
 
-    // Resolve active task from controller or task list
+    // Resolve active task from single authoritative EnforcementController source of truth
     final enforcementController = ref.watch(
       enforcementControllerProvider.notifier,
     );
-    final enforcementActiveTask = enforcementController.currentActiveTask;
+    final rawEnforcementTask =
+        enforcementController.currentFocusTask ??
+        enforcementController.currentActiveTask;
+    final enforcementActiveTask = rawEnforcementTask == null
+        ? null
+        : (rawEnforcementTask.dateKey != null &&
+                  rawEnforcementTask.dateKey!.trim().isNotEmpty
+              ? rawEnforcementTask
+              : (folderDateKeys[rawEnforcementTask.id] != null
+                    ? rawEnforcementTask.copyWith(
+                        dateKey: folderDateKeys[rawEnforcementTask.id],
+                      )
+                    : rawEnforcementTask));
+    final activeOccurrence = enforcementController.currentActiveOccurrence;
     final activeOverride = enforcementController.currentActiveOverride;
+    final policyStatus = policyState.value?.status;
 
     final activeTask = _resolveActiveTask(
       enforcementTask: enforcementActiveTask,
+      activeOccurrence: activeOccurrence,
+      policyStatus: policyStatus,
       tasks: allTasks,
       movementState: movementState,
       now: now,
@@ -235,31 +274,17 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen>
 // =============================================================================
 
 DateTime? _getTaskStartAt(TaskEntity task, DateTime now) {
+  final window = EnforcementPolicyEngine.resolveTaskWindow(task);
+  if (window != null) return window.start;
   if (task.startTime == null || task.startTime!.trim().isEmpty) {
     return task.scheduledStartDateTime;
   }
-  try {
-    final parts = task.startTime!.trim().split(':');
-    if (parts.length != 2) return null;
-    final startHour = int.parse(parts[0]);
-    final startMinute = int.parse(parts[1]);
-
-    if (task.dateKey != null && task.dateKey!.trim().isNotEmpty) {
-      final dateParts = task.dateKey!.trim().split('-');
-      if (dateParts.length == 3) {
-        final year = int.parse(dateParts[0]);
-        final month = int.parse(dateParts[1]);
-        final day = int.parse(dateParts[2]);
-        return DateTime(year, month, day, startHour, startMinute);
-      }
-    }
-    return DateTime(now.year, now.month, now.day, startHour, startMinute);
-  } catch (_) {
-    return task.scheduledStartDateTime;
-  }
+  return null;
 }
 
 DateTime? _getTaskEndAt(TaskEntity task, DateTime now) {
+  final window = EnforcementPolicyEngine.resolveTaskWindow(task);
+  if (window != null) return window.end;
   final start = _getTaskStartAt(task, now);
   if (start == null) return null;
   final duration = (task.durationMinutes != null && task.durationMinutes! > 0)
@@ -269,44 +294,56 @@ DateTime? _getTaskEndAt(TaskEntity task, DateTime now) {
 }
 
 bool _isTaskRunningAt(TaskEntity task, DateTime now) {
-  if (task.isArchived ||
-      task.status.toUpperCase() == 'OVERRIDDEN' ||
-      task.status.toUpperCase() == 'COMPLETED') {
-    return false;
-  }
-
-  final start = _getTaskStartAt(task, now);
-  final end = _getTaskEndAt(task, now);
-  if (start == null || end == null) return false;
-
-  return (now.isAtSameMomentAs(start) || now.isAfter(start)) &&
-      now.isBefore(end);
+  return EnforcementPolicyEngine.isTaskCurrentlyEnforceable(
+    task,
+    now,
+    logDecision: false,
+  );
 }
 
 bool _isTaskCompletedAt(TaskEntity task, DateTime now) {
-  if (task.status.toUpperCase() == 'COMPLETED' ||
-      task.status.toUpperCase() == 'OVERRIDDEN') {
+  final normalized = task.status.trim().toUpperCase();
+  if (normalized == 'COMPLETED' ||
+      normalized == 'OVERRIDDEN' ||
+      normalized == 'EXPIRED') {
     return true;
   }
   final end = _getTaskEndAt(task, now);
   if (end != null) {
-    return now.isAfter(end);
+    return !now.isBefore(end);
   }
   return false;
 }
 
 TaskEntity? _resolveActiveTask({
   required TaskEntity? enforcementTask,
+  required ScheduleOccurrenceEntity? activeOccurrence,
+  required EnforcementStatus? policyStatus,
   required List<TaskEntity> tasks,
   required MovementTrackingState? movementState,
   required DateTime now,
 }) {
-  // 1. Actively enforced task from native bridge
-  if (enforcementTask != null && _isTaskRunningAt(enforcementTask, now)) {
-    return enforcementTask;
+  if (policyStatus == EnforcementStatus.overridden) {
+    return null;
   }
 
-  // 2. Actively tracking movement task
+  // 1. Authoritative active session from EnforcementController
+  if (enforcementTask != null) {
+    if (activeOccurrence != null) {
+      if (EnforcementPolicyEngine.isOccurrenceCurrentlyEnforceable(
+        activeOccurrence,
+        now,
+        relatedTask: enforcementTask,
+        logDecision: false,
+      )) {
+        return enforcementTask;
+      }
+    } else if (_isTaskRunningAt(enforcementTask, now)) {
+      return enforcementTask;
+    }
+  }
+
+  // 2. Actively tracking movement task (must pass full DateTime window & eligibility)
   if (movementState != null &&
       (movementState.status.isActivelyTracking ||
           movementState.status == MovementSessionStatus.ready ||
@@ -315,24 +352,18 @@ TaskEntity? _resolveActiveTask({
         .where(
           (t) =>
               t.taskType == TaskType.movement &&
-              (_isTaskRunningAt(t, now) || t.id == movementState.occurrenceId),
+              _isTaskRunningAt(t, now) &&
+              (movementState.occurrenceId == null ||
+                  t.id == movementState.occurrenceId ||
+                  activeOccurrence?.id == movementState.occurrenceId),
         )
         .firstOrNull;
     if (moveTask != null) return moveTask;
   }
 
-  // 3. Any running task in SQLite task list
-  final runningTask = tasks
-      .where((t) => !t.isArchived && _isTaskRunningAt(t, now))
-      .firstOrNull;
-  if (runningTask != null) return runningTask;
-
-  // 4. Fallback to enforcement task if present
-  if (enforcementTask != null && !enforcementTask.isArchived) {
-    return enforcementTask;
-  }
-
-  return null;
+  // 3. Any running eligible task for the current calendar date & window.
+  //    Never blindly fall back to an expired/completed/historical enforcementTask.
+  return tasks.where((t) => _isTaskRunningAt(t, now)).firstOrNull;
 }
 
 TaskEntity? _resolveUpcomingTask({
@@ -341,7 +372,7 @@ TaskEntity? _resolveUpcomingTask({
   String? activeTaskId,
 }) {
   final upcoming = tasks.where((t) {
-    if (t.isArchived) return false;
+    if (!EnforcementPolicyEngine.isTaskStatusEligible(t)) return false;
     if (activeTaskId != null && t.id == activeTaskId) return false;
     if (_isTaskRunningAt(t, now) || _isTaskCompletedAt(t, now)) return false;
 
@@ -363,32 +394,28 @@ List<TaskEntity> _getTodayActivity({
   required List<TaskEntity> tasks,
   required DateTime now,
 }) {
-  final todayKey =
-      '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  final localNow = now.isUtc ? now.toLocal() : now;
 
   final list = tasks.where((t) {
-    if (t.isArchived && t.status.toUpperCase() != 'OVERRIDDEN') {
+    final normalizedStatus = t.status.trim().toUpperCase();
+    if (t.isArchived && normalizedStatus != 'OVERRIDDEN') {
       return false;
     }
-    var isToday = false;
-    if (t.dateKey != null && t.dateKey == todayKey) {
-      isToday = true;
-    } else {
-      final start = _getTaskStartAt(t, now);
-      if (start != null &&
-          start.year == now.year &&
-          start.month == now.month &&
-          start.day == now.day) {
-        isToday = true;
-      } else {
-        final created = t.createdAt.toLocal();
-        if (created.year == now.year &&
-            created.month == now.month &&
-            created.day == now.day) {
-          isToday = true;
-        }
-      }
+    if (normalizedStatus == 'CANCELLED' || normalizedStatus == 'CANCELED') {
+      return false;
     }
+
+    final resolvedDate = EnforcementPolicyEngine.resolveTaskDate(t);
+    final start = _getTaskStartAt(t, now);
+    final isToday =
+        (resolvedDate != null &&
+            resolvedDate.year == localNow.year &&
+            resolvedDate.month == localNow.month &&
+            resolvedDate.day == localNow.day) ||
+        (start != null &&
+            start.year == localNow.year &&
+            start.month == localNow.month &&
+            start.day == localNow.day);
     if (!isToday) return false;
 
     return _isTaskCompletedAt(t, now) || _isTaskRunningAt(t, now);

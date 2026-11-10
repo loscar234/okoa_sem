@@ -31,17 +31,18 @@ class EnforcementAccessibilityService : AccessibilityService() {
         fun updateRestrictedPackages(packages: Collection<String>, context: Context? = null) {
             val newSnapshot = packages.toSet()
             restrictedPackages = newSnapshot
-            if (newSnapshot.isNotEmpty()) {
-                isEnforcementActive = true
-            }
-            Log.d(TAG, "Restricted packages snapshot updated: count=${newSnapshot.size}")
+            isEnforcementActive = newSnapshot.isNotEmpty()
+            Log.d(TAG, "Restricted packages snapshot updated: count=${newSnapshot.size}, active=$isEnforcementActive")
             context?.let { ctx ->
                 try {
                     val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    prefs.edit()
+                    val editor = prefs.edit()
                         .putStringSet(KEY_RESTRICTED_PACKAGES, newSnapshot)
                         .putBoolean(KEY_ENFORCEMENT_ACTIVE, isEnforcementActive)
-                        .apply()
+                    if (!isEnforcementActive) {
+                        editor.remove(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS)
+                    }
+                    editor.apply()
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to persist restricted packages cache: ${e.message}")
                 }
@@ -51,6 +52,29 @@ class EnforcementAccessibilityService : AccessibilityService() {
         fun loadRestrictedPackages(context: Context): Set<String> {
             return try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                if (EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
+                    restrictedPackages = emptySet()
+                    isEnforcementActive = false
+                    return emptySet()
+                }
+                val activeTask = EnforcementPolicyValidator.resolveActiveScheduledTask(context, prefs, now)
+                if (activeTask != null) {
+                    restrictedPackages = activeTask.restrictedApps
+                    isEnforcementActive = activeTask.restrictedApps.isNotEmpty()
+                    Log.d(TAG, "Loaded active scheduled packages: count=${restrictedPackages.size}, active=$isEnforcementActive")
+                    return restrictedPackages
+                }
+                val windowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
+                val hasAuthoritativeStore =
+                    prefs.contains(EnforcementPolicyValidator.KEY_SCHEDULED_TASKS) ||
+                    EnforcementPolicyValidator.getDatabaseFile(context).exists() ||
+                    (windowEndMs > 0L && now >= windowEndMs)
+                if (hasAuthoritativeStore) {
+                    EnforcementPolicyValidator.clearStaleEnforcement(context, prefs)
+                    Log.d(TAG, "Cleared stale cached restrictions on load (no active task at $now)")
+                    return emptySet()
+                }
                 val cached = prefs.getStringSet(KEY_RESTRICTED_PACKAGES, emptySet()) ?: emptySet()
                 restrictedPackages = cached
                 isEnforcementActive = prefs.getBoolean(KEY_ENFORCEMENT_ACTIVE, cached.isNotEmpty())
@@ -93,20 +117,47 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
         event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
 
+        if (!isTotalLockdownActive &&
+            !isEnforcementActive &&
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
+            return
+        }
+
         val packageName = event.packageName?.toString() ?: return
         if (SYSTEM_WHITELIST.contains(packageName)) return
 
+        val now = System.currentTimeMillis()
         var shouldBlock = false
         if (isTotalLockdownActive) {
             shouldBlock = true
-        } else if (isEnforcementActive) {
-            if (restrictedPackages.contains(packageName)) {
-                shouldBlock = true
+        } else {
+            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
+                val activeTask = EnforcementPolicyValidator.resolveActiveScheduledTask(applicationContext, prefs, now)
+                if (activeTask != null) {
+                    isEnforcementActive = true
+                    restrictedPackages = activeTask.restrictedApps
+                    shouldBlock = activeTask.restrictedApps.contains(packageName)
+                } else {
+                    val windowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
+                    val hasAuthoritativeStore =
+                        prefs.contains(EnforcementPolicyValidator.KEY_SCHEDULED_TASKS) ||
+                        EnforcementPolicyValidator.getDatabaseFile(applicationContext).exists() ||
+                        (windowEndMs > 0L && now >= windowEndMs)
+                    if (hasAuthoritativeStore) {
+                        if (isEnforcementActive || restrictedPackages.isNotEmpty()) {
+                            EnforcementPolicyValidator.clearStaleEnforcement(applicationContext, prefs)
+                        }
+                        shouldBlock = false
+                    } else if (isEnforcementActive && restrictedPackages.contains(packageName)) {
+                        shouldBlock = true
+                    }
+                }
             }
         }
 
         if (shouldBlock) {
-            val now = System.currentTimeMillis()
             if (now - lastBlockTime < 1000L && lastBlockedPackage == packageName) {
                 return
             }

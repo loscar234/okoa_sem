@@ -83,12 +83,18 @@ abstract class ScheduleRepository {
   /// Updates an existing recurring schedule template.
   Future<void> updateRecurringSchedule(ScheduleTemplateEntity updatedTemplate);
 
+  /// Updates an existing schedule occurrence record (e.g. partial override reschedule or status sync).
+  Future<void> updateOccurrence(ScheduleOccurrenceEntity occurrence);
+
+  /// Updates only the status of an occurrence identified by [occurrenceId].
+  Future<void> updateOccurrenceStatus(String occurrenceId, String status);
+
   /// Retrieves the active schedule occurrence at [timestamp], or null if no session is active.
-  /// Filters out cancelled occurrences and occurrences for archived tasks.
+  /// Filters out completed, cancelled, overridden, expired, missed occurrences and ineligible tasks.
   Future<ScheduleOccurrenceEntity?> getActiveOccurrenceAt(DateTime timestamp);
 
-  /// Retrieves all active schedule occurrences at [timestamp].
-  /// Filters out cancelled occurrences and occurrences for archived tasks.
+  /// Retrieves all active enforceable schedule occurrences at [timestamp].
+  /// Filters out completed, cancelled, overridden, expired, missed occurrences and ineligible tasks.
   Future<List<ScheduleOccurrenceEntity>> getActiveOccurrencesAt(
     DateTime timestamp,
   );

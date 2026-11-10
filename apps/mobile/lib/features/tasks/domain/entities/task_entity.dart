@@ -142,7 +142,8 @@ class TaskEntity {
     return !difference.isNegative && difference.inMinutes <= 30;
   }
 
-  /// Computes the exact start DateTime based on [startTime] and [dateKey] (or today).
+  /// Computes the exact start DateTime based on [startTime] and [dateKey] (falling back
+  /// to the local calendar date of [createdAt], never floating to DateTime.now()).
   DateTime? get scheduledStartDateTime {
     if (startTime == null || startTime!.trim().isEmpty) return null;
     try {
@@ -161,8 +162,14 @@ class TaskEntity {
         }
       }
 
-      final now = DateTime.now();
-      return DateTime(now.year, now.month, now.day, startHour, startMinute);
+      final localCreated = createdAt.toLocal();
+      return DateTime(
+        localCreated.year,
+        localCreated.month,
+        localCreated.day,
+        startHour,
+        startMinute,
+      );
     } catch (_) {
       return null;
     }
@@ -178,14 +185,20 @@ class TaskEntity {
     return start.add(Duration(minutes: duration));
   }
 
-  /// Evaluates the task lifecycle state against the current clock:
+  /// Evaluates the task lifecycle state against an explicit instant [now]:
   /// - [TaskLifecycleState.upcoming]: currentTime is before startTime.
-  /// - [TaskLifecycleState.running]: currentTime is between startTime and endTime.
-  /// - [TaskLifecycleState.completed]: currentTime is after endTime or archived.
-  TaskLifecycleState get lifecycleState {
+  /// - [TaskLifecycleState.running]: currentTime is inside [startTime, endTime).
+  /// - [TaskLifecycleState.completed]: currentTime is at/after endTime or status is terminal/archived.
+  TaskLifecycleState lifecycleStateAt(DateTime now) {
+    final normalizedStatus = status.trim().toUpperCase();
     if (isArchived ||
-        status.toUpperCase() == 'OVERRIDDEN' ||
-        status.toUpperCase() == 'COMPLETED') {
+        normalizedStatus == 'OVERRIDDEN' ||
+        normalizedStatus == 'COMPLETED' ||
+        normalizedStatus == 'CANCELLED' ||
+        normalizedStatus == 'CANCELED' ||
+        normalizedStatus == 'EXPIRED' ||
+        normalizedStatus == 'MISSED' ||
+        normalizedStatus == 'ARCHIVED') {
       return TaskLifecycleState.completed;
     }
 
@@ -193,15 +206,20 @@ class TaskEntity {
     final end = scheduledEndDateTime;
     if (start == null || end == null) return TaskLifecycleState.upcoming;
 
-    final now = DateTime.now();
     if (now.isBefore(start)) {
       return TaskLifecycleState.upcoming;
-    } else if (now.isAfter(end)) {
+    } else if (!now.isBefore(end)) {
       return TaskLifecycleState.completed;
     } else {
       return TaskLifecycleState.running;
     }
   }
+
+  /// Evaluates the task lifecycle state against the current clock:
+  /// - [TaskLifecycleState.upcoming]: currentTime is before startTime.
+  /// - [TaskLifecycleState.running]: currentTime is between startTime and endTime.
+  /// - [TaskLifecycleState.completed]: currentTime is after endTime or archived.
+  TaskLifecycleState get lifecycleState => lifecycleStateAt(DateTime.now());
 
   /// Whether this task is currently active and executing.
   bool get isRunning => lifecycleState == TaskLifecycleState.running;
