@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import {
+  getApkReleaseConfig,
+  sanitizeDownloadUrl,
+  sanitizeEmail,
+  sanitizeSha256,
+} from "@/config/release";
+
+describe("APK release configuration", () => {
+  it("defaults safely to unavailable download state when URL is unset", () => {
+    const config = getApkReleaseConfig({});
+
+    expect(config.appName).toBe("OKOA SEM");
+    expect(config.packageId).toBe("com.okoasem.mobile");
+    expect(config.version).toBe("1.0.0");
+    expect(config.minAndroidVersion).toBe("Android 7.0 (API 24)+");
+    expect(config.apkDownloadUrl).toBeNull();
+    expect(config.isDownloadAvailable).toBe(false);
+    expect(config.sha256).toBeNull();
+    expect(config.supportEmail).toBeNull();
+  });
+
+  it("enables verified download metadata when valid environment values are provided", () => {
+    const validSha = "a".repeat(64);
+    const config = getApkReleaseConfig({
+      NEXT_PUBLIC_APK_DOWNLOAD_URL:
+        "https://releases.okoasem.app/okoa-sem-v1.0.0.apk",
+      NEXT_PUBLIC_APP_VERSION: "1.0.0",
+      NEXT_PUBLIC_APP_VERSION_CODE: "1",
+      NEXT_PUBLIC_RELEASE_DATE: "2026-11-10",
+      NEXT_PUBLIC_APK_SIZE: "24.8 MB",
+      NEXT_PUBLIC_MIN_ANDROID_VERSION: "Android 7.0 (API 24)+",
+      NEXT_PUBLIC_APK_SHA256: validSha.toUpperCase(),
+      NEXT_PUBLIC_SUPPORT_EMAIL: "support@okoasem.app",
+    });
+
+    expect(config.isDownloadAvailable).toBe(true);
+    expect(config.apkDownloadUrl).toBe(
+      "https://releases.okoasem.app/okoa-sem-v1.0.0.apk"
+    );
+    expect(config.releaseDate).toBe("2026-11-10");
+    expect(config.fileSize).toBe("24.8 MB");
+    expect(config.sha256).toBe(validSha);
+    expect(config.supportEmail).toBe("support@okoasem.app");
+  });
+
+  it("rejects unsafe, placeholder, or debug APK URLs and malformed hashes", () => {
+    expect(sanitizeDownloadUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeDownloadUrl("https://example.com/app.apk")).toBeNull();
+    expect(sanitizeDownloadUrl("https://okoasem.app/app-debug.apk")).toBeNull();
+    expect(sanitizeDownloadUrl("not a url")).toBeNull();
+    expect(sanitizeSha256("short-hash")).toBeNull();
+    expect(sanitizeEmail("invalid-email")).toBeNull();
+  });
+});
