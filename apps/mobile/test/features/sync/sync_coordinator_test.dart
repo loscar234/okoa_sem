@@ -273,5 +273,52 @@ void main() {
       expect(over, isNotNull);
       expect(over!.isEmergency, isTrue);
     });
+
+    test('7. Persists MOVEMENT task targetStepCount and restrictedApps together cleanly on sync delta', () async {
+      final now = DateTime.now().toUtc();
+      final responseDto = SyncResponseDto(
+        serverTimestamp: now,
+        applied: [],
+        conflicts: [],
+        deltas: SyncDeltasDto(
+          tasks: [
+            {
+              'id': 'task-move-sync-1',
+              'title': 'Walk to Unlock Socials',
+              'description': 'Synced movement + app restriction task',
+              'taskType': 'MOVEMENT',
+              'targetStepCount': 3000,
+              'targetDurationMinutes': 45,
+              'enforceWithTime': true,
+              'allowedPackages': [
+                'com.instagram.android',
+                'com.youtube.android',
+              ],
+              'createdAt': now.toIso8601String(),
+              'updatedAt': now.toIso8601String(),
+            },
+          ],
+        ),
+      );
+
+      when(() => mockRemoteDataSource.sync(any()))
+          .thenAnswer((_) async => Result.success(responseDto));
+
+      final result = await coordinator.synchronize();
+      expect(result.isSuccess, isTrue);
+
+      final localTask = await (db.select(
+        db.localTasks,
+      )..where((t) => t.id.equals('task-move-sync-1'))).getSingleOrNull();
+
+      expect(localTask, isNotNull);
+      expect(localTask!.taskType, 'movement');
+      expect(localTask.targetSteps, 3000);
+      expect(localTask.durationMinutes, 45);
+      expect(localTask.enforceWithTime, isTrue);
+      expect(localTask.movementConfig, contains('3000'));
+      expect(localTask.restrictedApps, contains('com.instagram.android'));
+      expect(localTask.restrictedApps, contains('com.youtube.android'));
+    });
   });
 }

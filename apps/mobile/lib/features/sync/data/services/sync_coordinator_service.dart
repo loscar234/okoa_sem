@@ -200,12 +200,26 @@ class SyncCoordinatorService {
                 ..where((t) => t.id.equals(id)))
               .write(const LocalTasksCompanion(isArchived: Value(true)));
         } else {
-          final packages = taskMap['allowedPackages'];
-          final packagesJson = packages is List ? jsonEncode(packages) : '[]';
-          final stepCount = taskMap['targetStepCount'];
+          final restrictedRaw =
+              taskMap['restrictedApps'] ?? taskMap['allowedPackages'];
+          final restrictedJson = restrictedRaw is List
+              ? jsonEncode(restrictedRaw)
+              : '[]';
+          final permittedRaw =
+              taskMap['permittedApps'] ?? taskMap['allowedPackages'];
+          final permittedJson = permittedRaw is List
+              ? jsonEncode(permittedRaw)
+              : '[]';
+          final stepCount =
+              (taskMap['targetStepCount'] as num?)?.toInt() ??
+              (taskMap['targetSteps'] as num?)?.toInt();
           final movementConfig = stepCount != null
               ? jsonEncode({'targetSteps': stepCount})
               : null;
+          final durationMinutes =
+              (taskMap['targetDurationMinutes'] as num?)?.toInt() ??
+              (taskMap['durationMinutes'] as num?)?.toInt();
+          final enforceWithTime = taskMap['enforceWithTime'] as bool? ?? false;
 
           await database
               .into(database.localTasks)
@@ -217,9 +231,13 @@ class SyncCoordinatorService {
                   taskType: Value(
                     (taskMap['taskType'] as String? ?? 'time').toLowerCase(),
                   ),
-                  restrictedApps: Value(packagesJson),
-                  permittedApps: Value(packagesJson),
+                  restrictedApps: Value(restrictedJson),
+                  permittedApps: Value(permittedJson),
                   movementConfig: Value(movementConfig),
+                  targetSteps: Value(stepCount),
+                  durationMinutes: Value(durationMinutes),
+                  startTime: Value(taskMap['startTime'] as String?),
+                  enforceWithTime: Value(enforceWithTime),
                   isArchived: const Value(false),
                   synced: const Value(true),
                   createdAt:
