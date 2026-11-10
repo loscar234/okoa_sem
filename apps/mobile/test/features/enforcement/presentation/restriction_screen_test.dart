@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
+import 'package:mobile/core/database/app_database.dart';
 import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/core/providers/platform_providers.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
@@ -28,8 +30,10 @@ void main() {
     late MockPreferencesRepository mockPrefs;
     late MockEnforcementPlatformService mockPlatformService;
     late MockTimeService mockTimeService;
+    late AppDatabase testDatabase;
 
     setUp(() {
+      testDatabase = AppDatabase(NativeDatabase.memory());
       mockOverrideRepo = MockOverrideRepository();
       mockPrefs = MockPreferencesRepository();
       mockPlatformService = MockEnforcementPlatformService();
@@ -55,6 +59,10 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
     });
 
+    tearDown(() async {
+      await testDatabase.close();
+    });
+
     Widget createTestWidget({
       required String blockedPackage,
       String? activeTaskTitle,
@@ -62,6 +70,7 @@ void main() {
     }) {
       return ProviderScope(
         overrides: [
+          appDatabaseProvider.overrideWithValue(testDatabase),
           overrideRepositoryProvider.overrideWithValue(mockOverrideRepo),
           preferencesRepositoryProvider.overrideWithValue(mockPrefs),
           enforcementPlatformServiceProvider.overrideWithValue(

@@ -185,16 +185,33 @@ Workflow [Mobile Quality #149](https://github.com/loscar234/okoa_sem/actions/run
 - Fix commits: `80ec599`, `9915fa7`, and `5c84782`
 - The complete #147–#150 chain is now resolved.
 
+## Addendum: workflow #151
+
+### #151 — restriction-screen tests lacked the hardened controller database fixture
+
+Workflow [Mobile Quality #151](https://github.com/loscar234/okoa_sem/actions/runs/42792427542) failed in the `flutter test` phase with 503 tests passing and two restriction-screen widget tests failing during widget setup. The failing tests were the movement-task and fallback-title cases in `test/features/enforcement/presentation/restriction_screen_test.dart`.
+
+Commit `fe036f4` strengthened the enforcement controller so it validates active occurrences against their schedule templates and related tasks, and synchronizes the native policy through the repository providers. The restriction-screen tests already supplied mocks for the UI-facing repositories, but they did not override `appDatabaseProvider`. Consequently, the hardened controller reached the default Drift database during widget initialization, making the test fixture environment-dependent and allowing the widget pump to fail before the assertions ran.
+
+The remediation adds one in-memory `AppDatabase` per widget test, overrides `appDatabaseProvider` with that database, and closes it in `tearDown`. This is strictly test infrastructure: no production enforcement, payment, navigation, or lifecycle logic was changed. It also makes the test atomic and isolated by preventing state from leaking between cases.
+
+### Verification plan
+
+- Run Dart formatting and the complete Mobile Quality workflow after the fix.
+- Confirm Security Checks remains green because the change is confined to a test fixture.
+- Update this section with the final workflow result and commit once the replacement run completes.
+
 ## Final verification state
 
 At the time of this report:
 
-- `main` points to the latest report update after verified code commit `5c84782da644c5a00644bbce54bd04ca28322b55`.
+- `main` points to the latest report update after verified code commit `fe036f4` and the #151 remediation commit.
 - Mobile Quality #150 passed.
 - Security Checks #187 passed.
-- The working tree was clean after the verification commit.
+- Mobile Quality #151 is the current failing run being remediated; its replacement run is the final gate for this addendum.
+- The working tree will be clean after the remediation commit and verification push.
 - The production current-day filtering and dashboard behavior remain intact; only deterministic test fixtures and formatting were changed for #147–#149.
 
 ## Scope and limitations
 
-GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and now continues through #149, with #150 providing the final green verification. Older runs are historical repository events and are not represented here as newly re-investigated causes.
+GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and now continues through #151. Older runs are historical repository events and are not represented here as newly re-investigated causes.
