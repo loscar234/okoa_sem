@@ -220,7 +220,7 @@ void main() {
           id: 'task-completed-1',
           title: 'Distributed Systems',
           status: 'COMPLETED',
-          );
+        );
 
         await tester.pumpWidget(createSubject(tasks: [completedTask]));
         await tester.pumpAndSettle();
@@ -252,7 +252,7 @@ void main() {
           id: 'task-locked-1',
           title: 'Database Architecture',
           status: 'PENDING',
-          );
+        );
 
         await tester.pumpWidget(createSubject(tasks: [incompleteTask]));
         await tester.pumpAndSettle();
@@ -285,13 +285,13 @@ void main() {
           id: 'task-reactive-1',
           title: 'Algorithms Revision',
           status: 'PENDING',
-          );
+        );
 
         final taskVerifiedCompleted = createTodayTask(
           id: 'task-reactive-1',
           title: 'Algorithms Revision',
           status: 'COMPLETED',
-          );
+        );
 
         // Start with pending task
         when(() => mockTaskRepo.getAllTasks())
@@ -336,7 +336,7 @@ void main() {
           id: 'task-nav-1',
           title: 'Compiler Construction',
           status: 'PENDING',
-          );
+        );
 
         await tester.pumpWidget(createSubject(tasks: [task]));
         await tester.pumpAndSettle();
@@ -358,13 +358,13 @@ void main() {
           id: 'task-multi-1',
           title: 'Machine Learning',
           status: 'COMPLETED',
-          );
+        );
 
         final taskIncomplete = createTodayTask(
           id: 'task-multi-2',
           title: 'Computer Networks',
           status: 'PENDING',
-          );
+        );
 
         await tester.pumpWidget(
           createSubject(tasks: [taskCompleted, taskIncomplete]),
