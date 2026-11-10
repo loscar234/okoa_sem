@@ -461,7 +461,9 @@ class MovementTrackingController extends AsyncNotifier<MovementTrackingState>
               occurrenceId: completedOccId,
               isVerifiedBySystem: true,
             );
-            await _sessionRepository.clearCheckpoint(completedOccId);
+            try {
+              await _sessionRepository.clearCheckpoint(completedOccId);
+            } catch (_) {}
           }
           await _sensorService.acknowledgeMovementCompletion(completedOccId);
         } catch (e, st) {
