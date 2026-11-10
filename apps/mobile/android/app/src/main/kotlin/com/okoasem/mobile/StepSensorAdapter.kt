@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
@@ -17,24 +15,29 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Adapter bridging Android's hardware step-counter sensor with Flutter.
+ * Adapter bridging native Android movement sensors & authoritative [MovementLeaseManager]
+ * state with Flutter.
  *
- * Implements low-overhead event streaming and polling for Sensor.TYPE_STEP_COUNTER.
- * Unregisters listeners when not in active use to conserve battery.
+ * Hardware sensor listeners are owned centrally by [EnforcementForegroundService] and
+ * shared via [NativeMovementRuntime] so there is never a duplicate hardware listener
+ * when Flutter opens, backgrounds, or closes.
  */
 class StepSensorAdapter(
     private val context: Context,
-    private val messenger: BinaryMessenger
-) : SensorEventListener, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+    private val messenger: BinaryMessenger,
+) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     companion object {
         const val METHOD_CHANNEL_NAME = "com.okoasem/movement_sensor"
         const val EVENT_CHANNEL_NAME = "com.okoasem/step_sensor_events"
+        const val STATE_EVENT_CHANNEL_NAME = "com.okoasem/movement_state_events"
     }
 
     private var methodChannel: MethodChannel? = null
-    private var eventChannel: EventChannel? = null
-    private var eventSink: EventChannel.EventSink? = null
+    private var stepEventChannel: EventChannel? = null
+    private var stateEventChannel: EventChannel? = null
+    private var stepEventSink: EventChannel.EventSink? = null
+    private var stateEventSink: EventChannel.EventSink? = null
 
     private val sensorManager: SensorManager? by lazy {
         context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -45,18 +48,45 @@ class StepSensorAdapter(
     }
 
     @Volatile
-    private var isListening: Boolean = false
-
-    @Volatile
     private var lastKnownStepCount: Long? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val rawStepListener: (Int) -> Unit = { steps ->
+        lastKnownStepCount = steps.toLong()
+        mainHandler.post {
+            stepEventSink?.success(steps)
+        }
+    }
+
+    private val snapshotListener: (MovementNativeSnapshot) -> Unit = { snapshot ->
+        mainHandler.post {
+            stateEventSink?.success(snapshot.toMap())
+        }
+    }
 
     fun setup() {
         methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME).apply {
             setMethodCallHandler(this@StepSensorAdapter)
         }
-        eventChannel = EventChannel(messenger, EVENT_CHANNEL_NAME).apply {
+        stepEventChannel = EventChannel(messenger, EVENT_CHANNEL_NAME).apply {
             setStreamHandler(this@StepSensorAdapter)
+        }
+        stateEventChannel = EventChannel(messenger, STATE_EVENT_CHANNEL_NAME).apply {
+            setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    stateEventSink = events
+                    NativeMovementRuntime.addSnapshotListener(snapshotListener)
+                    val initial = NativeMovementRuntime.currentSnapshot(context)
+                    mainHandler.post {
+                        stateEventSink?.success(initial.toMap())
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    NativeMovementRuntime.removeSnapshotListener(snapshotListener)
+                    stateEventSink = null
+                }
+            })
         }
     }
 
@@ -68,30 +98,41 @@ class StepSensorAdapter(
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContextCompat.checkSelfPermission(
                 context,
-                Manifest.permission.ACTIVITY_RECOGNITION
+                Manifest.permission.ACTIVITY_RECOGNITION,
             ) == PackageManager.PERMISSION_GRANTED
         } else {
             true
         }
     }
 
-    @Synchronized
-    fun startListening(): Boolean {
-        if (isListening) return true
-        val sm = sensorManager ?: return false
-        val sensor = stepCounterSensor ?: return false
+    fun startListening(call: MethodCall? = null): Boolean {
+        if (!isSensorAvailable() || !hasActivityRecognitionPermission()) {
+            return false
+        }
+        NativeMovementRuntime.addRawStepListener(rawStepListener)
+        val args = call?.arguments as? Map<*, *>
+        val occId = (args?.get("occurrenceId") as? String)?.takeIf { it.isNotBlank() } ?: "manual_session"
+        val taskId = args?.get("taskId") as? String
+        val taskTitle = (args?.get("taskTitle") as? String)?.takeIf { it.isNotBlank() } ?: "Movement Session"
+        val targetSteps = (args?.get("targetSteps") as? Number)?.toInt() ?: 2000
+        val initialSteps = (args?.get("initialAccumulatedSteps") as? Number)?.toInt() ?: 0
 
-        // Register with SENSOR_DELAY_UI for responsive step counter events
-        val registered = sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
-        isListening = registered
-        return registered
+        NativeMovementRuntime.startManualSession(
+            context = context,
+            spec = MovementOccurrenceSpec(
+                occurrenceId = occId,
+                taskId = taskId,
+                taskTitle = taskTitle,
+                targetSteps = targetSteps.coerceAtLeast(1),
+                initialAccumulatedSteps = initialSteps.coerceAtLeast(0),
+            ),
+        )
+        return true
     }
 
-    @Synchronized
     fun stopListening() {
-        if (!isListening) return
-        sensorManager?.unregisterListener(this)
-        isListening = false
+        NativeMovementRuntime.removeRawStepListener(rawStepListener)
+        NativeMovementRuntime.stopManualSession(context)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -103,59 +144,54 @@ class StepSensorAdapter(
                 result.success(hasActivityRecognitionPermission())
             }
             "startTracking" -> {
-                val success = startListening()
-                result.success(success)
+                result.success(startListening(call))
             }
             "stopTracking" -> {
                 stopListening()
                 result.success(true)
             }
             "getCurrentStepCount" -> {
-                if (lastKnownStepCount == null) {
-                    startListening()
-                }
                 result.success(lastKnownStepCount)
+            }
+            "getMovementState" -> {
+                result.success(NativeMovementRuntime.currentSnapshot(context).toMap())
+            }
+            "acknowledgeMovementCompletion" -> {
+                val occId = call.argument<String>("occurrenceId")
+                if (!occId.isNullOrBlank()) {
+                    NativeMovementRuntime.acknowledgeCompletion(context, occId)
+                }
+                result.success(true)
             }
             else -> result.notImplemented()
         }
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-        eventSink = events
-        startListening()
-        // If we already have a previous sensor reading, deliver it immediately
+        stepEventSink = events
+        NativeMovementRuntime.addRawStepListener(rawStepListener)
         lastKnownStepCount?.let { count ->
             mainHandler.post {
-                eventSink?.success(count)
+                stepEventSink?.success(count.toInt())
             }
         }
     }
 
     override fun onCancel(arguments: Any?) {
-        stopListening()
-        eventSink = null
-    }
-
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type == Sensor.TYPE_STEP_COUNTER) {
-            val count = event.values.firstOrNull()?.toLong() ?: return
-            lastKnownStepCount = count
-            mainHandler.post {
-                eventSink?.success(count)
-            }
-        }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        // Step counter accuracy changes require no state adjustments
+        NativeMovementRuntime.removeRawStepListener(rawStepListener)
+        stepEventSink = null
     }
 
     fun cleanup() {
-        stopListening()
+        NativeMovementRuntime.removeRawStepListener(rawStepListener)
+        NativeMovementRuntime.removeSnapshotListener(snapshotListener)
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null
-        eventChannel?.setStreamHandler(null)
-        eventChannel = null
-        eventSink = null
+        stepEventChannel?.setStreamHandler(null)
+        stepEventChannel = null
+        stateEventChannel?.setStreamHandler(null)
+        stateEventChannel = null
+        stepEventSink = null
+        stateEventSink = null
     }
 }

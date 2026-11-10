@@ -163,6 +163,9 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
             "isForegroundServiceRunning" -> {
                 result.success(EnforcementForegroundService.isRunning)
             }
+            "getMovementState" -> {
+                result.success(NativeMovementRuntime.currentSnapshot(applicationContext).toMap())
+            }
             "syncScheduledTasksPolicy" -> {
                 val tasksJson = call.argument<String>("tasksJson") ?: "[]"
                 val overrideExpiresAt = call.argument<Number>("overrideExpiresAt")?.toLong() ?: 0L

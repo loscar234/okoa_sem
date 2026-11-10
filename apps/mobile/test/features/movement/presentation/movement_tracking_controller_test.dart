@@ -44,6 +44,12 @@ void main() {
         .thenAnswer((_) async => 1000);
     when(() => mockSensorService.stepReadingsStream)
         .thenAnswer((_) => sensorStreamController.stream);
+    when(() => mockSensorService.movementStateStream)
+        .thenAnswer((_) => const Stream.empty());
+    when(() => mockSensorService.getMovementState())
+        .thenAnswer((_) async => null);
+    when(() => mockSensorService.acknowledgeMovementCompletion(any()))
+        .thenAnswer((_) async => true);
 
     when(() => mockSessionRepo.saveCheckpoint(any())).thenAnswer((_) async {});
     when(() => mockSessionRepo.clearCheckpoint(any())).thenAnswer((_) async {});
