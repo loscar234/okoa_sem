@@ -160,16 +160,41 @@ The latest failure was caused by a test mocking the old client after production 
 
 12. **Keep commits narrowly scoped.** Separate production behavior changes, test-contract updates, formatting, and CI infrastructure changes where possible. This makes the first failing layer obvious and makes rollback safer.
 
+## Addendum: workflows #147–#150
+
+### #147 — current-day dashboard fixtures crossed midnight
+
+Workflow [Mobile Quality #147](https://github.com/loscar234/okoa_sem/actions/runs/42723152453) failed with six dashboard commitment tests unable to find `TODAY'S COMMITMENTS`, task cards, or completion indicators. Commit `5900018` had intentionally tightened production filtering so commitments were limited to the current calendar day. The test helper still created “future” tasks with `DateTime.now().add(const Duration(hours: 2))`; when CI ran late at night, the generated `dateKey` became tomorrow.
+
+The first correction, commit `80ec599`, made the fixture date derive from one captured current-day value rather than allowing the two-hour offset to cross midnight. Security Checks #185 passed, but Mobile Quality #148 exposed a second fixture issue.
+
+### #148 — fixed historical fixture dates made pending tasks completed
+
+Workflow [Mobile Quality #148](https://github.com/loscar234/okoa_sem/actions/runs/42724046564) showed that the first fixture correction used a hard-coded date in the past. `TaskEntity` evaluates lifecycle state using the real machine clock, so pending tasks with that historical start time were interpreted as completed. The tests therefore received the completed icon instead of the incomplete icon.
+
+The second correction, commit `9915fa7`, made dashboard fixtures current-day and lifecycle-neutral: they retain an explicit current-day `dateKey` but omit `startTime` and `durationMinutes`. This test suite is validating dashboard filtering, read-only indicators, and navigation—not the separate lifecycle clock implementation.
+
+### #149 — formatter-only follow-up
+
+Workflow [Mobile Quality #149](https://github.com/loscar234/okoa_sem/actions/runs/42725091314) failed before analysis because the edited dashboard test was not in the exact Dart formatter layout required by CI. Seven closing-parenthesis lines were reformatted in commit `5c84782`. No logic changed.
+
+### Final verification for the addendum
+
+- [Mobile Quality #150 — passed](https://github.com/loscar234/okoa_sem/actions/runs/42726124301)
+- [Security Checks #187 — passed](https://github.com/loscar234/okoa_sem/actions/runs/42726123930)
+- Fix commits: `80ec599`, `9915fa7`, and `5c84782`
+- The complete #147–#150 chain is now resolved.
+
 ## Final verification state
 
 At the time of this report:
 
-- `main` points to `c6732388e81dfcf5da5c9fede0671777927e8c18`.
-- Mobile Quality #146 passed.
-- Security Checks #182 passed.
+- `main` points to the latest report update after verified code commit `5c84782da644c5a00644bbce54bd04ca28322b55`.
+- Mobile Quality #150 passed.
+- Security Checks #187 passed.
 - The working tree was clean after the verification commit.
-- The production fix for the refresh retry path remains intact; only its stale test mock was corrected.
+- The production current-day filtering and dashboard behavior remain intact; only deterministic test fixtures and formatting were changed for #147–#149.
 
 ## Scope and limitations
 
-GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and continues through #145. Older runs are historical repository events and are not represented here as newly re-investigated causes.
+GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and now continues through #149, with #150 providing the final green verification. Older runs are historical repository events and are not represented here as newly re-investigated causes.
