@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/errors/failures.dart';
+import 'package:mobile/core/platform/platform_capability_service.dart';
+import 'package:mobile/core/providers/platform_providers.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
@@ -19,11 +21,15 @@ class MockTaskRepository extends Mock implements TaskRepository {}
 
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
+class MockPlatformCapabilityService extends Mock
+    implements PlatformCapabilityService {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockTaskRepository mockRepository;
   late MockScheduleRepository mockScheduleRepository;
+  late MockPlatformCapabilityService mockCapabilityService;
 
   final sampleDate = DateTime.utc(2026, 10, 19, 10, 0, 0);
 
@@ -32,6 +38,7 @@ void main() {
     title: 'Study Operating Systems',
     description: 'Virtual memory and pagetables',
     taskType: TaskType.application,
+    restrictedApps: const ['com.whatsapp'],
     isArchived: false,
     createdAt: sampleDate,
     updatedAt: sampleDate,
@@ -42,6 +49,7 @@ void main() {
     title: 'Focus Walk',
     description: 'Campus lap for physical recovery',
     taskType: TaskType.movement,
+    targetSteps: 2500,
     isArchived: false,
     createdAt: sampleDate,
     updatedAt: sampleDate,
@@ -82,6 +90,13 @@ void main() {
   setUp(() {
     mockRepository = MockTaskRepository();
     mockScheduleRepository = MockScheduleRepository();
+    mockCapabilityService = MockPlatformCapabilityService();
+    when(() => mockCapabilityService.getInstalledApplications()).thenAnswer(
+      (_) async => const [
+        {'packageName': 'com.whatsapp', 'appName': 'WhatsApp'},
+        {'packageName': 'com.instagram.android', 'appName': 'Instagram'},
+      ],
+    );
     when(() => mockRepository.getAllTasks())
         .thenAnswer((_) async => [activeTask1, activeTask2, archivedTask]);
     when(() => mockRepository.getTaskById('task-1'))
@@ -135,6 +150,9 @@ void main() {
       overrides: [
         taskRepositoryProvider.overrideWithValue(mockRepository),
         scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        platformCapabilityServiceProvider.overrideWithValue(
+          mockCapabilityService,
+        ),
       ],
       child: MaterialApp(home: TaskFormScreen(taskId: taskId)),
     );
@@ -180,8 +198,22 @@ void main() {
           'Dynamic programming problem sets',
         );
 
-        // Select 'App' enforcement type
+        // Select 'App' enforcement type and pick a restricted app
         await tester.tap(find.text('App'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('select_restricted_apps_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('select_restricted_apps_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('app_item_checkbox_com.whatsapp')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('app_selector_done_button')));
         await tester.pumpAndSettle();
 
         // Tap save (ensure visible in SingleChildScrollView)
@@ -189,7 +221,7 @@ void main() {
         await tester.tap(find.byKey(const Key('save_task_button')));
         await tester.pumpAndSettle();
 
-        // Verify repository received the task with title and matching taskType
+        // Verify repository received the task with title, matching taskType, and restrictedApps
         verify(
           () => mockRepository.createTask(
             any(
@@ -205,6 +237,9 @@ void main() {
                     'Dynamic programming problem sets',
                   )
                   .having((t) => t.taskType, 'taskType', TaskType.application)
+                  .having((t) => t.restrictedApps, 'restrictedApps', [
+                    'com.whatsapp',
+                  ])
                   .having((t) => t.isArchived, 'isArchived', isFalse),
             ),
           ),

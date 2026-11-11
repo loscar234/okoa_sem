@@ -44,6 +44,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   bool _isLoading = false;
   bool _isSaving = false;
+  String? _requirementErrorMessage;
   TaskEntity? _existingTask;
 
   @override
@@ -160,15 +161,79 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     }
   }
 
-  Future<void> _saveTask() async {
-    setState(() => _isSaving = true);
-    try {
-      final title = _titleController.text;
-      final description = _descriptionController.text;
+  bool _hasVisibleTargetStepsField() {
+    if (_selectedType == TaskType.movement || _selectedType == TaskType.time) {
+      return true;
+    }
+    return _existingTask?.taskType == TaskType.application &&
+        ((_existingTask?.targetSteps ?? 0) > 0 ||
+            (_existingTask?.movementConfig?.targetSteps ?? 0) > 0);
+  }
 
+  int? _parsedPositiveTargetSteps() {
+    if (!_hasVisibleTargetStepsField()) {
+      return null;
+    }
+    final parsed = int.tryParse(_targetStepsController.text.trim());
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
+  List<String> _cleanedRestrictedApps() =>
+      _restrictedApps.where((pkg) => pkg.trim().isNotEmpty).toList();
+
+  void _clearRequirementErrorIfSatisfied() {
+    if (_requirementErrorMessage == null) return;
+    final hasValid = TaskEntity.hasValidRequirements(
+      restrictedApps: _cleanedRestrictedApps(),
+      targetSteps: _parsedPositiveTargetSteps(),
+    );
+    if (hasValid) {
+      _requirementErrorMessage = null;
+    }
+  }
+
+  Future<void> _saveTask() async {
+    final title = _titleController.text;
+    final description = _descriptionController.text;
+    final restrictedApps = _cleanedRestrictedApps();
+    final permittedApps = _permittedApps
+        .where((pkg) => pkg.trim().isNotEmpty)
+        .toList();
+    final targetSteps = _parsedPositiveTargetSteps();
+
+    if (title.trim().isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Task title cannot be empty.'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+      }
+      return;
+    }
+
+    if (!TaskEntity.hasValidRequirements(
+      restrictedApps: restrictedApps,
+      targetSteps: targetSteps,
+    )) {
+      if (mounted) {
+        setState(() {
+          _requirementErrorMessage = TaskEntity.missingRequirementMessage;
+        });
+      }
+      return;
+    }
+
+    setState(() {
+      _requirementErrorMessage = null;
+      _isSaving = true;
+    });
+    try {
       String? startTime;
       int? durationMinutes;
-      int? targetSteps;
       bool enforceWithTime = false;
       MovementTaskConfiguration? movementConfig;
 
@@ -178,35 +243,40 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             ? _formatTimeOfDay24(_selectedStartTime!)
             : null;
         durationMinutes = int.tryParse(_durationController.text);
+        if (targetSteps != null) {
+          movementConfig = MovementTaskConfiguration(
+            targetSteps: targetSteps,
+            minimumQualifyingDurationMinutes: durationMinutes ?? 0,
+          );
+        }
       } else if (_selectedType == TaskType.movement) {
-        targetSteps = int.tryParse(_targetStepsController.text) ?? 2000;
         enforceWithTime = _enforceWithTime;
         if (_enforceWithTime) {
           startTime = _selectedStartTime != null
               ? _formatTimeOfDay24(_selectedStartTime!)
               : null;
           durationMinutes = int.tryParse(_durationController.text);
+        }
+        if (targetSteps != null) {
           movementConfig = MovementTaskConfiguration(
             targetSteps: targetSteps,
-            minimumQualifyingDurationMinutes: durationMinutes ?? 0,
+            minimumQualifyingDurationMinutes: _enforceWithTime
+                ? (durationMinutes ?? 0)
+                : 0,
           );
-        } else {
-          movementConfig = MovementTaskConfiguration(targetSteps: targetSteps);
         }
       }
-
-      final retainAppLists =
-          _selectedType == TaskType.application ||
-          _selectedType == TaskType.movement;
 
       if (_existingTask != null) {
         final updated = _existingTask!.copyWith(
           title: title,
           description: description,
           taskType: _selectedType,
-          restrictedApps: retainAppLists ? _restrictedApps.toList() : const [],
-          permittedApps: retainAppLists ? _permittedApps.toList() : const [],
+          restrictedApps: restrictedApps,
+          permittedApps: permittedApps,
           movementConfig: movementConfig,
+          clearMovementRequirement:
+              movementConfig == null && targetSteps == null,
           startTime: startTime,
           durationMinutes: durationMinutes,
           targetSteps: targetSteps,
@@ -221,12 +291,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               description,
               _selectedType,
               templateId: widget.templateId,
-              restrictedApps: retainAppLists
-                  ? _restrictedApps.toList()
-                  : const [],
-              permittedApps: retainAppLists
-                  ? _permittedApps.toList()
-                  : const [],
+              restrictedApps: restrictedApps,
+              permittedApps: permittedApps,
               movementConfig: movementConfig,
               startTime: startTime,
               durationMinutes: durationMinutes,
@@ -332,18 +398,19 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   color: AppColors.accent,
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                Text(
-                  _selectedStartTime != null
-                      ? _formatTimeOfDay12(_selectedStartTime!)
-                      : 'Select Start Time',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: _selectedStartTime != null
-                        ? AppColors.textPrimary
-                        : AppColors.textMuted,
+                Expanded(
+                  child: Text(
+                    _selectedStartTime != null
+                        ? _formatTimeOfDay12(_selectedStartTime!)
+                        : 'Select Start Time',
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: _selectedStartTime != null
+                          ? AppColors.textPrimary
+                          : AppColors.textMuted,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 const Icon(
                   Icons.arrow_drop_down,
                   color: AppColors.textSecondary,
@@ -378,12 +445,62 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 color: AppColors.info,
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                _calculateEndTimeDisplay(),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Text(
+                  _calculateEndTimeDisplay(),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTargetStepsFields({required bool isRequired}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTextField(
+          key: const Key('task_target_steps_input'),
+          controller: _targetStepsController,
+          keyboardType: TextInputType.number,
+          labelText: isRequired
+              ? 'Target Steps *'
+              : 'Movement Goal (Steps - Optional)',
+          hintText: 'e.g., 2000',
+          onChanged: (_) => setState(_clearRequirementErrorIfSatisfied),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: const Key('task_estimated_distance_display'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.straighten_outlined,
+                size: 18,
+                color: AppColors.accent,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  _calculateEstimatedDistanceDisplay(),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -405,42 +522,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           description: 'Set step targets and optional schedule constraints.',
         ),
         const SizedBox(height: AppSpacing.sm),
-        AppTextField(
-          key: const Key('task_target_steps_input'),
-          controller: _targetStepsController,
-          keyboardType: TextInputType.number,
-          labelText: 'Target Steps *',
-          hintText: 'e.g., 2000',
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Container(
-          key: const Key('task_estimated_distance_display'),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceElevated,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.straighten_outlined,
-                size: 18,
-                color: AppColors.accent,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                _calculateEstimatedDistanceDisplay(),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
+        _buildTargetStepsFields(isRequired: true),
         const SizedBox(height: AppSpacing.md),
         SwitchListTile(
           key: const Key('enforce_with_time_toggle'),
@@ -510,6 +592,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 onDeleted: () {
                   setState(() {
                     _restrictedApps.remove(pkg);
+                    _clearRequirementErrorIfSatisfied();
                   });
                 },
               );
@@ -531,6 +614,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             if (result != null && mounted) {
               setState(() {
                 _restrictedApps = result;
+                _clearRequirementErrorIfSatisfied();
               });
             }
           },
@@ -581,6 +665,59 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRequirementValidationBanner(BuildContext context) {
+    if (_requirementErrorMessage == null) {
+      return const SizedBox.shrink();
+    }
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final accentColor = colorScheme.primary;
+
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('task_requirement_validation_banner'),
+        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colorScheme.error.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: accentColor.withValues(alpha: 0.55)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.rule_folder_outlined, color: accentColor, size: 22),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    TaskEntity.missingRequirementTitle,
+                    style: (textTheme.titleSmall ?? const TextStyle()).copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    _requirementErrorMessage!,
+                    style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -645,17 +782,26 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         segments: const [
                           ButtonSegment(
                             value: TaskType.time,
-                            label: Text('Time'),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Time'),
+                            ),
                             icon: Icon(Icons.timer_outlined),
                           ),
                           ButtonSegment(
                             value: TaskType.application,
-                            label: Text('App'),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('App'),
+                            ),
                             icon: Icon(Icons.apps_outlined),
                           ),
                           ButtonSegment(
                             value: TaskType.movement,
-                            label: Text('Move'),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Move'),
+                            ),
                             icon: Icon(Icons.directions_walk_outlined),
                           ),
                         ],
@@ -663,6 +809,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         onSelectionChanged: (newSelection) {
                           setState(() {
                             _selectedType = newSelection.first;
+                            _requirementErrorMessage = null;
                           });
                         },
                       ),
@@ -675,6 +822,19 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                           description: 'Specify the active window and duration for this focus session.',
                         ),
                         _buildTimeEnforcementFields(),
+                        _buildRestrictedAppsFields(
+                          title: 'Restricted Applications',
+                          description: 'Choose apps to block during this focus window, or set a movement goal below.',
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const Divider(color: AppColors.border),
+                        const SizedBox(height: AppSpacing.sm),
+                        const SectionHeading(
+                          title: 'Movement Goal (Optional)',
+                          description: 'Optionally require walking steps in addition to or instead of restricting apps.',
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        _buildTargetStepsFields(isRequired: false),
                       ],
                       if (_selectedType == TaskType.movement) ...[
                         _buildMovementEnforcementFields(),
@@ -689,11 +849,24 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                           description: 'Specify the active window and duration when these applications will be restricted.',
                         ),
                         _buildTimeEnforcementFields(),
+                        if (_hasVisibleTargetStepsField()) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          const Divider(color: AppColors.border),
+                          const SizedBox(height: AppSpacing.sm),
+                          const SectionHeading(
+                            title: 'Movement Goal (Optional)',
+                            description:
+                                'Step target associated with this task.',
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          _buildTargetStepsFields(isRequired: false),
+                        ],
                       ],
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
+                _buildRequirementValidationBanner(context),
                 AppButton.primary(
                   key: const Key('save_task_button'),
                   label: isEditing ? 'Save Changes' : 'Create Task',

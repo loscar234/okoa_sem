@@ -163,6 +163,7 @@ void main() {
         title: 'Running Task',
         description: 'Executing now',
         taskType: TaskType.application,
+        restrictedApps: const ['com.whatsapp'],
         startTime: timeStr,
         durationMinutes: 60,
         createdAt: DateTime.now().toUtc(),
@@ -211,6 +212,7 @@ void main() {
         title: 'Running Task',
         description: 'Executing now',
         taskType: TaskType.application,
+        restrictedApps: const ['com.whatsapp'],
         startTime: timeStr,
         durationMinutes: 60,
         createdAt: DateTime.now().toUtc(),
@@ -495,7 +497,12 @@ void main() {
       final controller = container.read(taskListControllerProvider.notifier);
 
       // Create first task for today
-      await controller.addTask('First Task for Today', 'Desc 1', TaskType.time);
+      await controller.addTask(
+        'First Task for Today',
+        'Desc 1',
+        TaskType.time,
+        restrictedApps: const ['com.whatsapp'],
+      );
 
       // Verify that createTask was called with templateId set to the daily folder
       final captured = verify(() => mockTaskRepository.createTask(captureAny()))
@@ -510,6 +517,7 @@ void main() {
         'Second Task for Today',
         'Desc 2',
         TaskType.application,
+        restrictedApps: const ['com.instagram.android'],
       );
 
       final capturedSecond = verify(

@@ -444,7 +444,12 @@ class _Phase3IntegrationScreenState
                 if (title.isNotEmpty) {
                   await ref
                       .read(taskListControllerProvider.notifier)
-                      .addTask(title, description, TaskType.time);
+                      .addTask(
+                        title,
+                        description,
+                        TaskType.time,
+                        restrictedApps: const ['com.example.distraction'],
+                      );
                 }
                 if (dialogContext.mounted) {
                   Navigator.of(dialogContext).pop();

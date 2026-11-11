@@ -207,7 +207,9 @@ void main() {
       },
     );
 
-    testWidgets('f) the user signs out and routes to Login', (tester) async {
+    testWidgets('f) the user signs out from Settings and routes to Login', (
+      tester,
+    ) async {
       when(() => mockPreferencesRepository.hasCompletedOnboarding())
           .thenAnswer((_) async => true);
       when(() => mockAuthRepository.getCurrentUser())
@@ -218,12 +220,18 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
 
-      // Initially at Home
+      // Initially at Home and Home does not expose a logout button
       expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byKey(const Key('home_logout_button')), findsNothing);
 
-      // Tap logout button
-      final logoutBtn = find.byKey(const Key('home_logout_button'));
-      expect(logoutBtn, findsOneWidget);
+      // Navigate to Settings where logout lives
+      final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+      router.go('/settings');
+      await tester.pumpAndSettle();
+
+      // Tap logout button in Settings -> Account Lifecycle
+      final logoutBtn = find.byKey(const Key('account_logout_button'));
+      await tester.ensureVisible(logoutBtn);
       await tester.tap(logoutBtn);
       await tester.pumpAndSettle();
 

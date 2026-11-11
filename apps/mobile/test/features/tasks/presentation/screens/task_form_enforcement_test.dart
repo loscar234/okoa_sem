@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:mobile/core/platform/platform_capability_service.dart';
+import 'package:mobile/core/providers/platform_providers.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
@@ -14,11 +16,15 @@ class MockTaskRepository extends Mock implements TaskRepository {}
 
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
+class MockPlatformCapabilityService extends Mock
+    implements PlatformCapabilityService {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockTaskRepository mockRepository;
   late MockScheduleRepository mockScheduleRepo;
+  late MockPlatformCapabilityService mockCapabilityService;
 
   setUpAll(() {
     registerFallbackValue(
@@ -49,6 +55,13 @@ void main() {
     when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
 
     mockScheduleRepo = MockScheduleRepository();
+    mockCapabilityService = MockPlatformCapabilityService();
+    when(() => mockCapabilityService.getInstalledApplications()).thenAnswer(
+      (_) async => const [
+        {'packageName': 'com.whatsapp', 'appName': 'WhatsApp'},
+        {'packageName': 'com.zhiliaoapp.musically', 'appName': 'TikTok'},
+      ],
+    );
     when(() => mockScheduleRepo.batchInsertOccurrences(any()))
         .thenAnswer((_) async => []);
     when(() => mockScheduleRepo.getAllTemplates()).thenAnswer((_) async => []);
@@ -79,6 +92,9 @@ void main() {
       overrides: [
         taskRepositoryProvider.overrideWithValue(mockRepository),
         scheduleRepositoryProvider.overrideWithValue(mockScheduleRepo),
+        platformCapabilityServiceProvider.overrideWithValue(
+          mockCapabilityService,
+        ),
       ],
       child: MaterialApp(home: TaskFormScreen(taskId: taskId)),
     );
@@ -129,12 +145,27 @@ void main() {
         // End time updates reactively to 10:30 AM
         expect(find.text('End Time: 10:30 AM'), findsOneWidget);
 
+        // Add at least one restricted app so the Time task has actionable enforcement
+        await tester.ensureVisible(
+          find.byKey(const Key('select_restricted_apps_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('select_restricted_apps_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('app_item_checkbox_com.whatsapp')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('app_selector_done_button')));
+        await tester.pumpAndSettle();
+
         // Save task
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
         await tester.pumpAndSettle();
 
-        // Verify repository received task with startTime and durationMinutes
+        // Verify repository received task with startTime, durationMinutes, and restrictedApps
         verify(
           () => mockRepository.createTask(
             any(
@@ -142,7 +173,10 @@ void main() {
                   .having((t) => t.title, 'title', 'Study Operating Systems')
                   .having((t) => t.taskType, 'taskType', TaskType.time)
                   .having((t) => t.startTime, 'startTime', '09:00')
-                  .having((t) => t.durationMinutes, 'durationMinutes', 90),
+                  .having((t) => t.durationMinutes, 'durationMinutes', 90)
+                  .having((t) => t.restrictedApps, 'restrictedApps', [
+                    'com.whatsapp',
+                  ]),
             ),
           ),
         ).called(1);
@@ -277,10 +311,28 @@ void main() {
         expect(find.byKey(const Key('task_end_time_display')), findsOneWidget);
 
         // Enter duration 60 minutes
+        await tester.ensureVisible(
+          find.byKey(const Key('task_duration_input')),
+        );
         await tester.enterText(
           find.byKey(const Key('task_duration_input')),
           '60',
         );
+        await tester.pumpAndSettle();
+
+        // Select at least one restricted application
+        await tester.ensureVisible(
+          find.byKey(const Key('select_restricted_apps_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('select_restricted_apps_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('app_item_checkbox_com.zhiliaoapp.musically')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('app_selector_done_button')));
         await tester.pumpAndSettle();
 
         // Save task
@@ -288,13 +340,16 @@ void main() {
         await tester.tap(find.byKey(const Key('save_task_button')));
         await tester.pumpAndSettle();
 
-        // Verify repository received task with application type, startTime and durationMinutes
+        // Verify repository received task with application type, restrictedApps, startTime and durationMinutes
         verify(
           () => mockRepository.createTask(
             any(
               that: isA<TaskEntity>()
                   .having((t) => t.title, 'title', 'Deep Study Session')
                   .having((t) => t.taskType, 'taskType', TaskType.application)
+                  .having((t) => t.restrictedApps, 'restrictedApps', [
+                    'com.zhiliaoapp.musically',
+                  ])
                   .having((t) => t.startTime, 'startTime', '09:00')
                   .having((t) => t.durationMinutes, 'durationMinutes', 60),
             ),

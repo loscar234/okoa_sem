@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/errors/exceptions.dart';
+import 'package:mobile/core/errors/failures.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/domain/repositories/task_repository.dart';
@@ -174,6 +175,7 @@ void main() {
               'New Exam Prep',
               'Review Past Papers',
               TaskType.application,
+              restrictedApps: const ['com.instagram.android'],
             );
 
         // Verify repository received the task
@@ -232,5 +234,91 @@ void main() {
         expect(state.error, isA<DatabaseException>());
       },
     );
+
+    test('e) addTask rejects passive tasks with no restricted apps and no valid step goal', () async {
+      when(() => mockRepository.getAllTasks()).thenAnswer((_) async => []);
+      when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+
+      container = ProviderContainer(
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
+      );
+
+      await container.read(taskListControllerProvider.future);
+      final controller = container.read(taskListControllerProvider.notifier);
+
+      for (final type in TaskType.values) {
+        await expectLater(
+          () => controller.addTask('Empty Task', 'No enforcement', type),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (e) => e.message,
+              'message',
+              TaskEntity.missingRequirementMessage,
+            ),
+          ),
+        );
+      }
+
+      await expectLater(
+        () => controller.addTask(
+          'Zero Steps Task',
+          'Desc',
+          TaskType.movement,
+          targetSteps: 0,
+          restrictedApps: const ['   '],
+        ),
+        throwsA(isA<ValidationFailure>()),
+      );
+
+      verifyNever(() => mockRepository.createTask(any()));
+    });
+
+    test('f) updateTask rejects editing a valid task into an invalid passive state', () async {
+      final validTask = TaskEntity(
+        id: 'valid-task-1',
+        title: 'Evening Focus',
+        description: 'Restrict social apps',
+        taskType: TaskType.application,
+        restrictedApps: const ['com.whatsapp'],
+        createdAt: testDate,
+        updatedAt: testDate,
+      );
+      when(() => mockRepository.getAllTasks())
+          .thenAnswer((_) async => [validTask]);
+      when(() => mockRepository.getTaskById('valid-task-1'))
+          .thenAnswer((_) async => validTask);
+      when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
+
+      container = ProviderContainer(
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
+      );
+
+      await container.read(taskListControllerProvider.future);
+      final controller = container.read(taskListControllerProvider.notifier);
+
+      await expectLater(
+        () => controller.updateTask(
+          validTask.copyWith(
+            restrictedApps: const [],
+            clearMovementRequirement: true,
+          ),
+        ),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (e) => e.message,
+            'message',
+            TaskEntity.missingRequirementMessage,
+          ),
+        ),
+      );
+
+      verifyNever(() => mockRepository.updateTask(any()));
+    });
   });
 }

@@ -74,9 +74,39 @@ class TaskEntity {
   /// Checks if this task has reached the maximum permitted paid overrides (3 per task).
   bool get isMaxOverridesReached => overrideCount >= 3;
 
+  static const String missingRequirementTitle = 'Add a task requirement';
+  static const String missingRequirementMessage =
+      'Choose at least one app to restrict, set a movement goal, or use both before creating your task.';
+
+  /// Returns whether a task configuration satisfies at least one actionable
+  /// enforcement capability: restricted apps or a positive movement step goal.
+  static bool hasValidRequirements({
+    required List<String> restrictedApps,
+    int? targetSteps,
+    MovementTaskConfiguration? movementConfig,
+  }) {
+    final hasRestrictedApps = restrictedApps.any(
+      (pkg) => pkg.trim().isNotEmpty,
+    );
+    final hasValidMovementTarget =
+        (targetSteps != null && targetSteps > 0) ||
+        (targetSteps == null &&
+            movementConfig != null &&
+            movementConfig.targetSteps > 0);
+    return hasRestrictedApps || hasValidMovementTarget;
+  }
+
   /// Whether this task defines at least one restricted application package.
   bool get hasAppRestrictions =>
       restrictedApps.any((pkg) => pkg.trim().isNotEmpty);
+
+  /// Whether this task has at least one actionable enforcement requirement
+  /// (restricted applications and/or a positive step goal).
+  bool get hasActionableRequirement => hasValidRequirements(
+    restrictedApps: restrictedApps,
+    targetSteps: targetSteps,
+    movementConfig: movementConfig,
+  );
 
   /// Whether this task defines a step-based movement requirement.
   bool get hasMovementRequirement =>
@@ -270,6 +300,7 @@ class TaskEntity {
     List<String>? restrictedApps,
     List<String>? permittedApps,
     MovementTaskConfiguration? movementConfig,
+    bool clearMovementRequirement = false,
     String? startTime,
     int? durationMinutes,
     int? targetSteps,
@@ -289,10 +320,14 @@ class TaskEntity {
       taskType: taskType ?? this.taskType,
       restrictedApps: restrictedApps ?? this.restrictedApps,
       permittedApps: permittedApps ?? this.permittedApps,
-      movementConfig: movementConfig ?? this.movementConfig,
+      movementConfig: clearMovementRequirement
+          ? null
+          : (movementConfig ?? this.movementConfig),
       startTime: startTime ?? this.startTime,
       durationMinutes: durationMinutes ?? this.durationMinutes,
-      targetSteps: targetSteps ?? this.targetSteps,
+      targetSteps: clearMovementRequirement
+          ? null
+          : (targetSteps ?? this.targetSteps),
       enforceWithTime: enforceWithTime ?? this.enforceWithTime,
       isArchived: isArchived ?? this.isArchived,
       overrideCount: overrideCount ?? this.overrideCount,

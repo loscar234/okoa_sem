@@ -63,6 +63,13 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     if (title.trim().isEmpty) {
       throw const ValidationFailure('Task title cannot be empty.');
     }
+    if (!TaskEntity.hasValidRequirements(
+      restrictedApps: restrictedApps,
+      targetSteps: targetSteps,
+      movementConfig: movementConfig,
+    )) {
+      throw const ValidationFailure(TaskEntity.missingRequirementMessage);
+    }
 
     final repository = ref.read(taskRepositoryProvider);
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
@@ -204,6 +211,9 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   Future<void> updateTask(TaskEntity updatedTask) async {
     if (updatedTask.title.trim().isEmpty) {
       throw const ValidationFailure('Task title cannot be empty.');
+    }
+    if (!updatedTask.hasActionableRequirement) {
+      throw const ValidationFailure(TaskEntity.missingRequirementMessage);
     }
 
     final repository = ref.read(taskRepositoryProvider);

@@ -262,7 +262,9 @@ void main() {
         expect(find.text('Hello, Alice Johnson.'), findsOneWidget);
         expect(find.text('Your day, your goals.'), findsOneWidget);
         expect(find.byKey(const Key('home_refresh_button')), findsOneWidget);
-        expect(find.byKey(const Key('home_logout_button')), findsOneWidget);
+        expect(find.byKey(const Key('home_logout_button')), findsNothing);
+        expect(find.byIcon(Icons.logout_rounded), findsNothing);
+        expect(find.byTooltip('Logout'), findsNothing);
       },
     );
 
@@ -393,17 +395,18 @@ void main() {
       },
     );
 
-    testWidgets('8. Tapping logout button triggers AuthController.logout()', (
-      tester,
-    ) async {
-      await tester.pumpWidget(createSubject());
-      await tester.pumpAndSettle();
+    testWidgets(
+      '8. HomeScreen does not render a logout button or trigger logout from header',
+      (tester) async {
+        await tester.pumpWidget(createSubject());
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('home_logout_button')));
-      await tester.pumpAndSettle();
-
-      verify(() => mockAuthRepo.logout()).called(1);
-    });
+        expect(find.byKey(const Key('home_logout_button')), findsNothing);
+        expect(find.byIcon(Icons.logout_rounded), findsNothing);
+        expect(find.text('Logout'), findsNothing);
+        verifyNever(() => mockAuthRepo.logout());
+      },
+    );
 
     testWidgets(
       '9. Renders without overflow on narrow screens with large text scale',

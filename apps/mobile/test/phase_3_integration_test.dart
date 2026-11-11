@@ -92,7 +92,12 @@ void main() {
       // Add task via controller and verify reactive update
       await container
           .read(taskListControllerProvider.notifier)
-          .addTask('Reactive Task', 'Tested via notifier', TaskType.movement);
+          .addTask(
+            'Reactive Task',
+            'Tested via notifier',
+            TaskType.movement,
+            targetSteps: 1500,
+          );
 
       final updatedList = container.read(taskListControllerProvider).value!;
       expect(updatedList.length, equals(2));

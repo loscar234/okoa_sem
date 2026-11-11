@@ -145,8 +145,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       _triggerFullRefresh();
                       setState(() {});
                     },
-                    onLogout: () =>
-                        ref.read(authControllerProvider.notifier).logout(),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   _TodayProgressCard(commitments: commitments),
@@ -364,13 +362,8 @@ TodayCommitmentsState _computeTodayCommitments({
 class _HomeHeader extends StatelessWidget {
   final UserEntity? user;
   final VoidCallback onRefresh;
-  final VoidCallback onLogout;
 
-  const _HomeHeader({
-    required this.user,
-    required this.onRefresh,
-    required this.onLogout,
-  });
+  const _HomeHeader({required this.user, required this.onRefresh});
 
   @override
   Widget build(BuildContext context) {
@@ -420,23 +413,11 @@ class _HomeHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _CircularHeaderButton(
-              key: const Key('home_refresh_button'),
-              icon: Icons.refresh_rounded,
-              tooltip: 'Refresh',
-              onPressed: onRefresh,
-            ),
-            const SizedBox(width: 10),
-            _CircularHeaderButton(
-              key: const Key('home_logout_button'),
-              icon: Icons.logout_rounded,
-              tooltip: 'Logout',
-              onPressed: onLogout,
-            ),
-          ],
+        _CircularHeaderButton(
+          key: const Key('home_refresh_button'),
+          icon: Icons.refresh_rounded,
+          tooltip: 'Refresh',
+          onPressed: onRefresh,
         ),
       ],
     );
