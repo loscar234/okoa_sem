@@ -419,5 +419,44 @@ void main() {
         ),
       ).called(1);
     });
+
+    testWidgets(
+      'long task titles in dropdown do not overflow on narrow phone widths',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final longTask = TaskEntity(
+          id: 'task-long-title',
+          title: 'Complete Distributed Systems Assignment and Operating Systems Kernel Revision Notes',
+          description: 'Long title test',
+          taskType: TaskType.time,
+          isArchived: false,
+          createdAt: testDate,
+          updatedAt: testDate,
+        );
+        when(() => mockTaskRepository.getAllTasks())
+            .thenAnswer((_) async => [longTask]);
+
+        await tester.pumpWidget(buildScreen());
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(
+          find.byKey(const Key('recurring_schedule_task_dropdown')),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text(longTask.title).last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

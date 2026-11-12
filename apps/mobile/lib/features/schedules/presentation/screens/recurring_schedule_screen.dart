@@ -185,6 +185,7 @@ class _RecurringScheduleScreenState
                           return DropdownButtonFormField<String>(
                             key: const Key('recurring_schedule_task_dropdown'),
                             initialValue: _selectedTaskId,
+                            isExpanded: true,
                             dropdownColor: AppColors.surfaceElevated,
                             decoration: InputDecoration(
                               labelText: 'Task *',
@@ -195,7 +196,11 @@ class _RecurringScheduleScreenState
                             items: activeTasks.map((t) {
                               return DropdownMenuItem<String>(
                                 value: t.id,
-                                child: Text(t.title),
+                                child: Text(
+                                  t.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               );
                             }).toList(),
                             onChanged: (val) {
