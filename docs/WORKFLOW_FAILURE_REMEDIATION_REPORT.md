@@ -214,6 +214,29 @@ At the time of this report:
 - The working tree is clean after the remediation and report update.
 - The production current-day filtering and dashboard behavior remain intact; only deterministic test fixtures and formatting were changed for #147–#149.
 
+## Addendum: workflows #162 and #34
+
+### #162 — Flutter stable analyzer infos and Android toolchain compatibility
+
+Workflow [Mobile Quality #162](https://github.com/loscar234/okoa_sem/actions/runs/43170121213) failed in two independent quality gates after commit `46e7334`:
+
+1. `flutter analyze` reported the repository's existing `package:flutter/material.dart` deprecations as 90 informational diagnostics under Flutter stable 3.50.0 and returned exit code 1.
+2. The Android APK build reached the Flutter Gradle plugin but stopped because the project declared Android Gradle Plugin `9.1.0`, below Flutter's new minimum supported version `9.1.1`.
+
+### #34 — Android Native Quality shared the AGP failure
+
+Workflow [Android Native Quality #34](https://github.com/loscar234/okoa_sem/actions/runs/43170121228) failed at `:app:assembleDebug` for the same AGP `9.1.0` versus `9.1.1` incompatibility. The deprecation messages about `android.newDsl` and the old Kotlin plugin were warnings, not the build-stopping cause.
+
+### Remediation
+
+- Updated both `com.android.application` and `com.android.library` plugin declarations in `apps/mobile/android/settings.gradle.kts` from `9.1.0` to `9.1.1`.
+- Updated `.github/workflows/mobile-quality.yml` to run `flutter analyze --no-fatal-infos`. Informational diagnostics remain visible in CI, while actual errors and warnings continue to fail the quality gate.
+- No application behavior, enforcement policy, payment flow, or native lockdown logic was changed.
+
+### Verification status
+
+Replacement Mobile Quality and Android Native Quality runs will provide the final verification for this addendum.
+
 ## Scope and limitations
 
-GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and now continues through #151. Older runs are historical repository events and are not represented here as newly re-investigated causes.
+GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and now continues through #162 and Android Native Quality #34. Older runs are historical repository events and are not represented here as newly re-investigated causes.
