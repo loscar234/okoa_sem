@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -20,13 +19,20 @@ import {
   Calendar,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type {
+  AdminTask,
+  AdminPayment,
+  AdminRestriction,
+  AdminUserDetail,
+} from "@/lib/admin-types";
 
 export default function AdminUserProfilePage() {
   const params = useParams();
   const router = useRouter();
   const userId = params?.id as string;
 
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<AdminUserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
@@ -45,31 +51,34 @@ export default function AdminUserProfilePage() {
       setError(null);
       const res = await adminApi.getUser(userId);
       setUser(res.user);
-    } catch (err: any) {
-      setError(err.message || "Failed to load user profile");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load user profile"));
     } finally {
       setLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    fetchUser();
+    queueMicrotask(() => {
+      void fetchUser();
+    });
   }, [fetchUser]);
 
   const handleStatusToggle = async () => {
+    if (!user) return;
     const nextStatus = user.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
     try {
       setStatusSubmitting(true);
       await adminApi.updateUserStatus(
         userId,
         nextStatus,
-        nextStatus === "SUSPENDED" ? suspensionReason : undefined
+        nextStatus === "SUSPENDED" ? suspensionReason : undefined,
       );
       setStatusModalOpen(false);
       setSuspensionReason("");
       await fetchUser();
-    } catch (err: any) {
-      alert(err.message || "Failed to update account status");
+    } catch (err: unknown) {
+      alert(getErrorMessage(err, "Failed to update account status"));
     } finally {
       setStatusSubmitting(false);
     }
@@ -88,7 +97,9 @@ export default function AdminUserProfilePage() {
     return (
       <div className="p-6 rounded-2xl bg-rose-500/10 border border-rose-500/25 max-w-md mx-auto my-12 text-center">
         <AlertCircle className="h-8 w-8 text-rose-400 mx-auto mb-3" />
-        <p className="text-sm text-rose-300 font-medium">{error || "User not found"}</p>
+        <p className="text-sm text-rose-300 font-medium">
+          {error || "User not found"}
+        </p>
         <Link
           href="/admin/users"
           className="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold"
@@ -200,7 +211,11 @@ export default function AdminUserProfilePage() {
         {[
           { key: "account", label: "Account Info", icon: Users },
           { key: "tasks", label: "Tasks Inspector", icon: CheckSquare },
-          { key: "restrictions", label: "Restriction History", icon: ShieldAlert },
+          {
+            key: "restrictions",
+            label: "Restriction History",
+            icon: ShieldAlert,
+          },
           { key: "payments", label: "Payments & Overrides", icon: CreditCard },
           { key: "sync", label: "Sync Health", icon: Database },
         ].map((tab) => {
@@ -209,7 +224,12 @@ export default function AdminUserProfilePage() {
           return (
             <button
               key={tab.key}
-              onClick={() => setActiveTab(tab.key as any)}
+              onClick={() =>
+                setActiveTab(
+                  tab.key as
+                    "account" | "tasks" | "restrictions" | "payments" | "sync",
+                )
+              }
               className={`flex items-center gap-2 py-3 border-b-2 transition-colors whitespace-nowrap ${
                 isActive
                   ? "border-emerald-500 text-emerald-400"
@@ -226,7 +246,9 @@ export default function AdminUserProfilePage() {
       {/* Tab 1: Account Information */}
       {activeTab === "account" && (
         <div className="p-6 rounded-2xl bg-[#10121A] border border-slate-800/80 space-y-6">
-          <h2 className="text-sm font-semibold text-white">Account Details & Security</h2>
+          <h2 className="text-sm font-semibold text-white">
+            Account Details & Security
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
             <div>
               <span className="text-slate-500 block">Registered At</span>
@@ -235,27 +257,37 @@ export default function AdminUserProfilePage() {
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Last Active / Updated</span>
+              <span className="text-slate-500 block">
+                Last Active / Updated
+              </span>
               <span className="text-slate-200 font-medium mt-1 block">
-                {new Date(user.updatedAt).toLocaleString()}
+                {new Date(user.updatedAt ?? user.createdAt).toLocaleString()}
               </span>
             </div>
             <div>
               <span className="text-slate-500 block">Last Login Timestamp</span>
               <span className="text-slate-200 font-medium mt-1 block">
-                {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : "Never"}
+                {user.lastLoginAt
+                  ? new Date(user.lastLoginAt).toLocaleString()
+                  : "Never"}
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Failed Login Attempts</span>
+              <span className="text-slate-500 block">
+                Failed Login Attempts
+              </span>
               <span className="text-slate-200 font-medium mt-1 block">
                 {user.failedLoginAttempts || 0}
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Account Lockout Expiry</span>
+              <span className="text-slate-500 block">
+                Account Lockout Expiry
+              </span>
               <span className="text-slate-200 font-medium mt-1 block">
-                {user.lockedUntil ? new Date(user.lockedUntil).toLocaleString() : "None"}
+                {user.lockedUntil
+                  ? new Date(user.lockedUntil).toLocaleString()
+                  : "None"}
               </span>
             </div>
             <div>
@@ -272,7 +304,9 @@ export default function AdminUserProfilePage() {
       {activeTab === "tasks" && (
         <div className="rounded-2xl bg-[#10121A] border border-slate-800/80 overflow-hidden shadow-xs">
           <div className="p-4 border-b border-slate-800 bg-[#0C0E14] flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-white">User Tasks & Execution Windows</h2>
+            <h2 className="text-xs font-semibold text-white">
+              User Tasks & Execution Windows
+            </h2>
             <span className="text-xs text-slate-500">
               Total Tasks: {user.tasks?.length || 0}
             </span>
@@ -290,7 +324,7 @@ export default function AdminUserProfilePage() {
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {user.tasks?.length > 0 ? (
-                  user.tasks.map((task: any) => (
+                  user.tasks.map((task: AdminTask) => (
                     <tr key={task.id} className="hover:bg-slate-800/30">
                       <td className="py-3.5 px-4 font-semibold text-slate-200">
                         {task.title}
@@ -310,19 +344,25 @@ export default function AdminUserProfilePage() {
                           <span className="text-emerald-400">
                             Start:{" "}
                             {task.actualStartTime
-                              ? new Date(task.actualStartTime).toLocaleTimeString()
+                              ? new Date(
+                                  task.actualStartTime,
+                                ).toLocaleTimeString()
                               : "—"}
                           </span>
                           <span className="text-slate-400">
                             End:{" "}
                             {task.actualEndTime
-                              ? new Date(task.actualEndTime).toLocaleTimeString()
+                              ? new Date(
+                                  task.actualEndTime,
+                                ).toLocaleTimeString()
                               : "—"}
                           </span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-slate-300">
-                        {task.targetSteps ? `${task.targetSteps} steps` : "None"}
+                        {task.targetSteps
+                          ? `${task.targetSteps} steps`
+                          : "None"}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300">
@@ -348,7 +388,9 @@ export default function AdminUserProfilePage() {
       {activeTab === "restrictions" && (
         <div className="rounded-2xl bg-[#10121A] border border-slate-800/80 overflow-hidden shadow-xs">
           <div className="p-4 border-b border-slate-800 bg-[#0C0E14] flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-white">Enforcement & Restriction History</h2>
+            <h2 className="text-xs font-semibold text-white">
+              Enforcement & Restriction History
+            </h2>
             <span className="text-xs text-slate-500">
               Total Events: {user.restrictionEvents?.length || 0}
             </span>
@@ -366,7 +408,7 @@ export default function AdminUserProfilePage() {
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {user.restrictionEvents?.length > 0 ? (
-                  user.restrictionEvents.map((ev: any) => (
+                  user.restrictionEvents.map((ev: AdminRestriction) => (
                     <tr key={ev.id} className="hover:bg-slate-800/30">
                       <td className="py-3.5 px-4 font-semibold text-slate-200">
                         {ev.eventType}
@@ -377,8 +419,8 @@ export default function AdminUserProfilePage() {
                             ev.outcome === "ACTIVATED"
                               ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                               : ev.outcome === "RELEASED"
-                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                              : "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                : "bg-purple-500/10 text-purple-400 border border-purple-500/20"
                           }`}
                         >
                           {ev.outcome}
@@ -412,7 +454,9 @@ export default function AdminUserProfilePage() {
       {activeTab === "payments" && (
         <div className="rounded-2xl bg-[#10121A] border border-slate-800/80 overflow-hidden shadow-xs">
           <div className="p-4 border-b border-slate-800 bg-[#0C0E14] flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-white">Daraja Override Transactions (KES 20)</h2>
+            <h2 className="text-xs font-semibold text-white">
+              Daraja Override Transactions (KES 20)
+            </h2>
             <span className="text-xs text-slate-500">
               Total Overrides: {user.paymentTransactions?.length || 0}
             </span>
@@ -430,13 +474,15 @@ export default function AdminUserProfilePage() {
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {user.paymentTransactions?.length > 0 ? (
-                  user.paymentTransactions.map((tx: any) => (
+                  user.paymentTransactions.map((tx: AdminPayment) => (
                     <tr key={tx.id} className="hover:bg-slate-800/30">
                       <td className="py-3.5 px-4 font-bold text-emerald-400">
                         KES {tx.amount}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-slate-300">
-                        {tx.receiptNumber || tx.checkoutRequestId?.slice(0, 16) || "—"}
+                        {tx.receiptNumber ||
+                          tx.checkoutRequestId?.slice(0, 16) ||
+                          "—"}
                       </td>
                       <td className="py-3.5 px-4">
                         <span
@@ -444,8 +490,8 @@ export default function AdminUserProfilePage() {
                             tx.status === "COMPLETED"
                               ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
                               : tx.status === "FAILED"
-                              ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                              : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                                : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                           }`}
                         >
                           {tx.status}
@@ -478,10 +524,14 @@ export default function AdminUserProfilePage() {
       {activeTab === "sync" && (
         <div className="space-y-6">
           <div className="p-6 rounded-2xl bg-[#10121A] border border-slate-800/80">
-            <h2 className="text-sm font-semibold text-white mb-4">Device Sync Telemetry</h2>
+            <h2 className="text-sm font-semibold text-white mb-4">
+              Device Sync Telemetry
+            </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
               <div className="p-3.5 rounded-xl bg-[#090A0F] border border-slate-800">
-                <span className="text-slate-500 block">Reported Unsynced Count</span>
+                <span className="text-slate-500 block">
+                  Reported Unsynced Count
+                </span>
                 <span className="text-lg font-bold text-amber-400 mt-1 block">
                   {user.lastReportedPendingCount ?? 0} mutations
                 </span>

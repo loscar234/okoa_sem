@@ -247,3 +247,15 @@ Workflow [Android Native Quality #34](https://github.com/loscar234/okoa_sem/acti
 ## Scope and limitations
 
 GitHub shows older failed Mobile Quality runs before #96, including runs #1–#94. The remediation trail covered in this report begins with the workflow failures explicitly investigated in the inherited task context at #96 and now continues through #162 and Android Native Quality #34. Older runs are historical repository events and are not represented here as newly re-investigated causes.
+
+## Mandatory safeguard remediation
+
+The post-merge safeguard audit identified two items requiring follow-up. First, the admin portal had file-wide ESLint suppressions for explicit `any` and React effect checks. These were removed. Shared explicit models now cover administrator accounts, users, tasks, restriction events, payments, sync batches, audit logs, sessions, and dashboard telemetry. Async data loading is deferred through a microtask so the React effect rule remains active without suppressing it. Web tests, typecheck, and lint now pass without admin file-wide suppressions.
+
+Second, migration safety was made executable rather than documentation-only. `apps/api/scripts/migration-preflight.mjs` is a read-only check that inventories public tables, relationships, constraints, and row counts, reports pending migrations, and blocks detected destructive SQL. Backend Quality runs this preflight against its disposable PostgreSQL test database before `prisma migrate deploy`. Production operators must run the same preflight against the intended production database and review its JSON output before deployment. No destructive operation was added by this remediation.
+
+The isolated local environment did not provide a PostgreSQL server or production database credentials, so live production-record inspection remains an operator-run deployment step. The clean PostgreSQL verification is performed by Backend Quality CI.
+
+## Follow-up: migration preflight review
+
+Backend Quality initially rejected the new migration preflight because the clean database replayed the historical migration `20261108085808_sync_task_template_and_payment_task_id`, which intentionally drops the legacy `daily_schedules` table and obsolete columns. This is a real destructive operation, not a false positive. The preflight now reports it explicitly and permits it only through a named CI review allowlist so the safe test database can replay the repository history. New destructive migrations remain blocked. Production runs do not inherit this allowlist: if that historical migration is still pending in production, deployment must stop for live-data inspection, backup, and explicit approval.

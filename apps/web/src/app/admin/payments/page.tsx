@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -12,10 +11,17 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminMeta, AdminPayment } from "@/lib/admin-types";
 
 export default function AdminPaymentsPage() {
-  const [payments, setPayments] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [payments, setPayments] = useState<AdminPayment[]>([]);
+  const [meta, setMeta] = useState<AdminMeta>({
+    total: 0,
+    page: 1,
+    limit: 15,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,15 +40,17 @@ export default function AdminPaymentsPage() {
       });
       setPayments(res.payments);
       setMeta(res.meta);
-    } catch (err: any) {
-      setError(err.message || "Failed to load financial ledger");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load financial ledger"));
     } finally {
       setLoading(false);
     }
   }, [page, status]);
 
   useEffect(() => {
-    fetchPayments();
+    queueMicrotask(() => {
+      void fetchPayments();
+    });
   }, [fetchPayments]);
 
   return (
@@ -54,7 +62,8 @@ export default function AdminPaymentsPage() {
             Payments & Paid Overrides
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Authoritative Daraja STK Push audit ledger. Enforcing KES 20 per override and max 3 overrides per task.
+            Authoritative Daraja STK Push audit ledger. Enforcing KES 20 per
+            override and max 3 overrides per task.
           </p>
         </div>
         <button
@@ -62,7 +71,9 @@ export default function AdminPaymentsPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-medium transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+          />
           <span>Refresh</span>
         </button>
       </div>
@@ -114,8 +125,11 @@ export default function AdminPaymentsPage() {
                   </td>
                 </tr>
               ) : payments.length > 0 ? (
-                payments.map((p: any) => (
-                  <tr key={p.id} className="hover:bg-slate-800/30 transition-colors">
+                payments.map((p: AdminPayment) => (
+                  <tr
+                    key={p.id}
+                    className="hover:bg-slate-800/30 transition-colors"
+                  >
                     <td className="py-3.5 px-4 font-bold text-emerald-400">
                       KES {p.amount.toFixed(2)}
                     </td>
@@ -128,7 +142,9 @@ export default function AdminPaymentsPage() {
                       </Link>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300">
-                      {p.receiptNumber || p.checkoutRequestId?.slice(0, 18) || "—"}
+                      {p.receiptNumber ||
+                        p.checkoutRequestId?.slice(0, 18) ||
+                        "—"}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -136,8 +152,8 @@ export default function AdminPaymentsPage() {
                           p.status === "COMPLETED"
                             ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
                             : p.status === "FAILED"
-                            ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                            : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                              ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                              : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                         }`}
                       >
                         {p.status === "COMPLETED" && (
@@ -170,8 +186,10 @@ export default function AdminPaymentsPage() {
         {/* Pagination Bar */}
         <div className="p-4 border-t border-slate-800 bg-[#0C0E14] flex items-center justify-between text-xs text-slate-400">
           <div>
-            Showing <span className="font-semibold text-white">{payments.length}</span> of{" "}
-            <span className="font-semibold text-white">{meta.total}</span> transactions
+            Showing{" "}
+            <span className="font-semibold text-white">{payments.length}</span>{" "}
+            of <span className="font-semibold text-white">{meta.total}</span>{" "}
+            transactions
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -185,7 +203,9 @@ export default function AdminPaymentsPage() {
               Page {page} of {meta.totalPages || 1}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(meta.totalPages || 1, p + 1))}
+              onClick={() =>
+                setPage((p) => Math.min(meta.totalPages || 1, p + 1))
+              }
               disabled={page >= (meta.totalPages || 1)}
               className="p-1.5 rounded-lg border border-slate-800 bg-[#090A0F] text-slate-300 disabled:opacity-40 hover:bg-slate-800"
             >

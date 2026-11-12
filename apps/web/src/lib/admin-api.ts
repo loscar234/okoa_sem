@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 /**
  * OKOA SEM Admin Portal — Secure API Client
  *
@@ -9,6 +8,20 @@
  * - Zero client storage of tokens (no localStorage/sessionStorage)
  */
 
+import type {
+  AdminAccount,
+  AdminActivity,
+  AdminAuditLog,
+  AdminDashboardStats,
+  AdminPayment,
+  AdminRestriction,
+  AdminSession,
+  AdminSyncBatch,
+  AdminTask,
+  AdminUserDetail,
+  AdminUserSummary,
+} from "./admin-types";
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:3000";
 
@@ -16,7 +29,7 @@ export class AdminApiError extends Error {
   constructor(
     public status: number,
     message: string,
-    public details?: unknown
+    public details?: unknown,
   ) {
     super(message);
     this.name = "AdminApiError";
@@ -25,7 +38,9 @@ export class AdminApiError extends Error {
 
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
-  const match = document.cookie.match(new RegExp("(^|;\\s*)(" + name + ")=([^;]*)"));
+  const match = document.cookie.match(
+    new RegExp("(^|;\\s*)(" + name + ")=([^;]*)"),
+  );
   return match ? decodeURIComponent(match[3]) : null;
 }
 
@@ -45,10 +60,10 @@ function onRefreshed(success: boolean) {
   refreshSubscribers = [];
 }
 
-export async function adminFetch<T = any>(
+export async function adminFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {},
-  isRetry = false
+  isRetry = false,
 ): Promise<T> {
   const url = endpoint.startsWith("http")
     ? endpoint
@@ -74,7 +89,11 @@ export async function adminFetch<T = any>(
     credentials: "include",
   });
 
-  if (response.status === 401 && !isRetry && !endpoint.includes("/auth/admin/login")) {
+  if (
+    response.status === 401 &&
+    !isRetry &&
+    !endpoint.includes("/auth/admin/login")
+  ) {
     if (endpoint.includes("/auth/admin/refresh")) {
       throw new AdminApiError(401, "Session expired. Please sign in again.");
     }
@@ -94,9 +113,12 @@ export async function adminFetch<T = any>(
           onRefreshed(true);
         } else {
           onRefreshed(false);
-          throw new AdminApiError(401, "Session expired. Please sign in again.");
+          throw new AdminApiError(
+            401,
+            "Session expired. Please sign in again.",
+          );
         }
-      } catch (err) {
+      } catch {
         isRefreshing = false;
         onRefreshed(false);
         throw new AdminApiError(401, "Session expired. Please sign in again.");
@@ -114,7 +136,7 @@ export async function adminFetch<T = any>(
   }
 
   if (!response.ok) {
-    let errorData: any = {};
+    let errorData: { message?: unknown; [key: string]: unknown } = {};
     try {
       errorData = await response.json();
     } catch {
@@ -122,8 +144,10 @@ export async function adminFetch<T = any>(
     }
     throw new AdminApiError(
       response.status,
-      errorData.message || `Request failed with status ${response.status}`,
-      errorData
+      typeof errorData.message === "string"
+        ? errorData.message
+        : `Request failed with status ${response.status}`,
+      errorData,
     );
   }
 
@@ -145,7 +169,7 @@ export async function adminFetch<T = any>(
 export const adminApi = {
   // Auth
   async login(credentials: { email: string; password: string }) {
-    return adminFetch<{ admin: any }>("/auth/admin/login", {
+    return adminFetch<{ admin: AdminAccount }>("/auth/admin/login", {
       method: "POST",
       body: JSON.stringify(credentials),
     });
@@ -158,11 +182,11 @@ export const adminApi = {
   },
 
   async getMe() {
-    return adminFetch<{ admin: any }>("/auth/admin/me");
+    return adminFetch<{ admin: AdminAccount }>("/auth/admin/me");
   },
 
   async getSessions() {
-    return adminFetch<{ sessions: any[] }>("/auth/admin/sessions");
+    return adminFetch<{ sessions: AdminSession[] }>("/auth/admin/sessions");
   },
 
   async revokeSession(sessionId: string) {
@@ -173,23 +197,7 @@ export const adminApi = {
 
   // Dashboard
   async getDashboardStats() {
-    return adminFetch<{
-      users: { total: number; activeToday: number; suspended: number };
-      tasks: { total: number; completedToday: number };
-      restrictions: { total: number; today: number };
-      payments: { totalAmountKes: number; count: number; overridesTodayCount: number };
-      sync: {
-        activeSyncedDevices: number;
-        totalProcessedMutations: number;
-        totalBatchLogs: number;
-        recentFailures: number;
-      };
-      recentActivity: any[];
-      trends: {
-        taskCreations14Days: { date: string; count: number }[];
-        restrictions14Days: { date: string; count: number }[];
-      };
-    }>("/admin/dashboard/stats");
+    return adminFetch<AdminDashboardStats>("/admin/dashboard/stats");
   },
 
   // Users Directory
@@ -207,17 +215,21 @@ export const adminApi = {
     if (params?.status) query.set("status", params.status);
     if (params?.role) query.set("role", params.role);
     return adminFetch<{
-      users: any[];
+      users: AdminUserSummary[];
       meta: { total: number; page: number; limit: number; totalPages: number };
     }>(`/admin/users?${query.toString()}`);
   },
 
   async getUser(id: string) {
-    return adminFetch<{ user: any }>(`/admin/users/${id}`);
+    return adminFetch<{ user: AdminUserDetail }>(`/admin/users/${id}`);
   },
 
-  async updateUserStatus(id: string, status: "ACTIVE" | "SUSPENDED", reason?: string) {
-    return adminFetch<{ user: any }>(`/admin/users/${id}/status`, {
+  async updateUserStatus(
+    id: string,
+    status: "ACTIVE" | "SUSPENDED",
+    reason?: string,
+  ) {
+    return adminFetch<{ user: AdminUserDetail }>(`/admin/users/${id}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status, reason }),
     });
@@ -238,13 +250,13 @@ export const adminApi = {
     if (params?.userId) query.set("userId", params.userId);
     if (params?.search) query.set("search", params.search);
     return adminFetch<{
-      tasks: any[];
+      tasks: AdminTask[];
       meta: { total: number; page: number; limit: number; totalPages: number };
     }>(`/admin/tasks?${query.toString()}`);
   },
 
   async getTask(id: string) {
-    return adminFetch<{ task: any }>(`/admin/tasks/${id}`);
+    return adminFetch<{ task: AdminTask }>(`/admin/tasks/${id}`);
   },
 
   // Restrictions Inspector
@@ -260,7 +272,7 @@ export const adminApi = {
     if (params?.userId) query.set("userId", params.userId);
     if (params?.eventType) query.set("eventType", params.eventType);
     return adminFetch<{
-      restrictions: any[];
+      restrictions: AdminRestriction[];
       meta: { total: number; page: number; limit: number; totalPages: number };
     }>(`/admin/restrictions?${query.toString()}`);
   },
@@ -278,19 +290,23 @@ export const adminApi = {
     if (params?.userId) query.set("userId", params.userId);
     if (params?.status) query.set("status", params.status);
     return adminFetch<{
-      payments: any[];
+      payments: AdminPayment[];
       meta: { total: number; page: number; limit: number; totalPages: number };
     }>(`/admin/payments?${query.toString()}`);
   },
 
   // Sync Telemetry
-  async getSyncTelemetry(params?: { page?: number; limit?: number; userId?: string }) {
+  async getSyncTelemetry(params?: {
+    page?: number;
+    limit?: number;
+    userId?: string;
+  }) {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", params.page.toString());
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.userId) query.set("userId", params.userId);
     return adminFetch<{
-      batches: any[];
+      batches: AdminSyncBatch[];
       meta: { total: number; page: number; limit: number; totalPages: number };
     }>(`/admin/sync/batches?${query.toString()}`);
   },
@@ -308,7 +324,7 @@ export const adminApi = {
     if (params?.adminId) query.set("adminId", params.adminId);
     if (params?.action) query.set("action", params.action);
     return adminFetch<{
-      logs: any[];
+      logs: AdminAuditLog[];
       meta: { total: number; page: number; limit: number; totalPages: number };
     }>(`/admin/audit-logs?${query.toString()}`);
   },

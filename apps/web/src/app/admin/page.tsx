@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -16,9 +15,11 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminDashboardStats, AdminActivity } from "@/lib/admin-types";
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<AdminDashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,15 +29,17 @@ export default function AdminDashboardPage() {
       setError(null);
       const data = await adminApi.getDashboardStats();
       setStats(data);
-    } catch (err: any) {
-      setError(err.message || "Failed to load dashboard metrics");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load dashboard metrics"));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchStats();
+    queueMicrotask(() => {
+      void fetchStats();
+    });
   }, [fetchStats]);
 
   if (loading && !stats) {
@@ -88,7 +91,8 @@ export default function AdminDashboardPage() {
             System Executive Dashboard
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Real-time telemetry, enforcement compliance, and Daraja financial ledger.
+            Real-time telemetry, enforcement compliance, and Daraja financial
+            ledger.
           </p>
         </div>
         <button
@@ -96,7 +100,9 @@ export default function AdminDashboardPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-medium transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+          />
           <span>Refresh Telemetry</span>
         </button>
       </div>
@@ -106,7 +112,9 @@ export default function AdminDashboardPage() {
         {/* Users Card */}
         <div className="p-5 rounded-2xl bg-[#10121A] border border-slate-800/80 flex flex-col justify-between shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Total Users</span>
+            <span className="text-xs font-medium text-slate-400">
+              Total Users
+            </span>
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
               <Users className="h-4 w-4" />
             </div>
@@ -131,7 +139,9 @@ export default function AdminDashboardPage() {
         {/* Tasks Card */}
         <div className="p-5 rounded-2xl bg-[#10121A] border border-slate-800/80 flex flex-col justify-between shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Total Tasks</span>
+            <span className="text-xs font-medium text-slate-400">
+              Total Tasks
+            </span>
             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               <CheckSquare className="h-4 w-4" />
             </div>
@@ -204,7 +214,8 @@ export default function AdminDashboardPage() {
               Offline-to-Online Sync Pipeline
             </div>
             <div className="text-xs text-slate-400">
-              Durable mutation outbox with backend idempotency and partial batch safety.
+              Durable mutation outbox with backend idempotency and partial batch
+              safety.
             </div>
           </div>
         </div>
@@ -255,40 +266,52 @@ export default function AdminDashboardPage() {
         <div className="h-44 w-full pt-4">
           {trends.taskCreations14Days?.length > 0 ? (
             <div className="h-full flex items-end gap-2 px-2">
-              {trends.taskCreations14Days.map((item: any, idx: number) => {
-                const restCount =
-                  trends.restrictions14Days?.[idx]?.count || 0;
-                const max = Math.max(
-                  ...trends.taskCreations14Days.map((t: any) => t.count),
-                  ...trends.restrictions14Days.map((r: any) => r.count),
-                  1
-                );
-                const taskH = Math.max(6, Math.round((item.count / max) * 100));
-                const restH = Math.max(6, Math.round((restCount / max) * 100));
+              {trends.taskCreations14Days.map(
+                (item: { date: string; count: number }, idx: number) => {
+                  const restCount =
+                    trends.restrictions14Days?.[idx]?.count || 0;
+                  const max = Math.max(
+                    ...trends.taskCreations14Days.map(
+                      (t: { count: number }) => t.count,
+                    ),
+                    ...trends.restrictions14Days.map(
+                      (r: { count: number }) => r.count,
+                    ),
+                    1,
+                  );
+                  const taskH = Math.max(
+                    6,
+                    Math.round((item.count / max) * 100),
+                  );
+                  const restH = Math.max(
+                    6,
+                    Math.round((restCount / max) * 100),
+                  );
 
-                return (
-                  <div
-                    key={item.date}
-                    className="flex-1 flex flex-col items-center gap-1 group relative h-full justify-end"
-                  >
-                    <div className="w-full flex items-end justify-center gap-1 h-32">
-                      <div
-                        style={{ height: `${taskH}%` }}
-                        className="w-1/2 max-w-[12px] bg-emerald-500/70 hover:bg-emerald-400 rounded-t-sm transition-all"
-                        title={`Tasks: ${item.count}`}
-                      />
-                      <div
-                        style={{ height: `${restH}%` }}
-                        className="w-1/2 max-w-[12px] bg-amber-500/70 hover:bg-amber-400 rounded-t-sm transition-all"
-                        title={`Restrictions: ${restCount}`}
-                      />
+                  return (
+                    <div
+                      key={item.date}
+                      className="flex-1 flex flex-col items-center gap-1 group relative h-full justify-end"
+                    >
+                      <div className="w-full flex items-end justify-center gap-1 h-32">
+                        <div
+                          style={{ height: `${taskH}%` }}
+                          className="w-1/2 max-w-[12px] bg-emerald-500/70 hover:bg-emerald-400 rounded-t-sm transition-all"
+                          title={`Tasks: ${item.count}`}
+                        />
+                        <div
+                          style={{ height: `${restH}%` }}
+                          className="w-1/2 max-w-[12px] bg-amber-500/70 hover:bg-amber-400 rounded-t-sm transition-all"
+                          title={`Restrictions: ${restCount}`}
+                        />
+                      </div>
+                      <span className="text-[10px] text-slate-500 group-hover:text-slate-300">
+                        {item.date.slice(5)}
+                      </span>
                     </div>
-                    <span className="text-[10px] text-slate-500 group-hover:text-slate-300">
-                      {item.date.slice(5)}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                },
+              )}
             </div>
           ) : (
             <div className="h-full flex items-center justify-center text-xs text-slate-500">
@@ -303,7 +326,9 @@ export default function AdminDashboardPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-white">Recent Platform Activity</h2>
+            <h2 className="text-sm font-semibold text-white">
+              Recent Platform Activity
+            </h2>
           </div>
           <Link
             href="/admin/restrictions"
@@ -327,8 +352,11 @@ export default function AdminDashboardPage() {
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {recentActivity.length > 0 ? (
-                recentActivity.map((act: any) => (
-                  <tr key={act.id} className="hover:bg-slate-800/30 transition-colors">
+                recentActivity.map((act: AdminActivity) => (
+                  <tr
+                    key={act.id}
+                    className="hover:bg-slate-800/30 transition-colors"
+                  >
                     <td className="py-3 px-3 font-medium text-slate-300">
                       {act.type}
                     </td>
@@ -344,17 +372,19 @@ export default function AdminDashboardPage() {
                           act.outcome === "ACTIVATED"
                             ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                             : act.outcome === "RELEASED"
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                            : act.outcome === "OVERRIDDEN"
-                            ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
-                            : "bg-slate-800 text-slate-300"
+                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                              : act.outcome === "OVERRIDDEN"
+                                ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                                : "bg-slate-800 text-slate-300"
                         }`}
                       >
                         {act.outcome || act.status || "COMPLETED"}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right text-slate-500">
-                      {new Date(act.timestamp).toLocaleTimeString([], {
+                      {new Date(
+                        act.timestamp ?? act.createdAt,
+                      ).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
                         second: "2-digit",

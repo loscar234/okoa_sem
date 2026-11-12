@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -14,10 +13,17 @@ import {
   Eye,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminMeta, AdminTask } from "@/lib/admin-types";
 
 export default function AdminTasksPage() {
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [tasks, setTasks] = useState<AdminTask[]>([]);
+  const [meta, setMeta] = useState<AdminMeta>({
+    total: 0,
+    page: 1,
+    limit: 15,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,15 +44,17 @@ export default function AdminTasksPage() {
       });
       setTasks(res.tasks);
       setMeta(res.meta);
-    } catch (err: any) {
-      setError(err.message || "Failed to load tasks");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load tasks"));
     } finally {
       setLoading(false);
     }
   }, [page, search, status]);
 
   useEffect(() => {
-    fetchTasks();
+    queueMicrotask(() => {
+      void fetchTasks();
+    });
   }, [fetchTasks]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -64,7 +72,8 @@ export default function AdminTasksPage() {
             Tasks Inspector
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Scheduled task windows, actual start/end execution, and physical movement goals.
+            Scheduled task windows, actual start/end execution, and physical
+            movement goals.
           </p>
         </div>
         <button
@@ -72,14 +81,19 @@ export default function AdminTasksPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-medium transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+          />
           <span>Refresh</span>
         </button>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-[#10121A] border border-slate-800/80 flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="relative flex-1 max-w-md"
+        >
           <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-500" />
           <input
             type="text"
@@ -135,10 +149,15 @@ export default function AdminTasksPage() {
                   </td>
                 </tr>
               ) : tasks.length > 0 ? (
-                tasks.map((t: any) => (
-                  <tr key={t.id} className="hover:bg-slate-800/30 transition-colors">
+                tasks.map((t: AdminTask) => (
+                  <tr
+                    key={t.id}
+                    className="hover:bg-slate-800/30 transition-colors"
+                  >
                     <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-200">{t.title}</div>
+                      <div className="font-semibold text-slate-200">
+                        {t.title}
+                      </div>
                       {t.description && (
                         <p className="text-[11px] text-slate-400 truncate max-w-xs">
                           {t.description}
@@ -199,7 +218,8 @@ export default function AdminTasksPage() {
         {/* Pagination Bar */}
         <div className="p-4 border-t border-slate-800 bg-[#0C0E14] flex items-center justify-between text-xs text-slate-400">
           <div>
-            Showing <span className="font-semibold text-white">{tasks.length}</span> of{" "}
+            Showing{" "}
+            <span className="font-semibold text-white">{tasks.length}</span> of{" "}
             <span className="font-semibold text-white">{meta.total}</span> tasks
           </div>
           <div className="flex items-center gap-2">
@@ -214,7 +234,9 @@ export default function AdminTasksPage() {
               Page {page} of {meta.totalPages || 1}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(meta.totalPages || 1, p + 1))}
+              onClick={() =>
+                setPage((p) => Math.min(meta.totalPages || 1, p + 1))
+              }
               disabled={page >= (meta.totalPages || 1)}
               className="p-1.5 rounded-lg border border-slate-800 bg-[#090A0F] text-slate-300 disabled:opacity-40 hover:bg-slate-800"
             >

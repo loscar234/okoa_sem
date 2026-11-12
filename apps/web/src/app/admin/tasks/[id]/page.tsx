@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -15,12 +14,14 @@ import {
   Footprints,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminTask } from "@/lib/admin-types";
 
 export default function AdminTaskDetailPage() {
   const params = useParams();
   const taskId = params?.id as string;
 
-  const [task, setTask] = useState<any>(null);
+  const [task, setTask] = useState<AdminTask | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,15 +32,17 @@ export default function AdminTaskDetailPage() {
       setError(null);
       const res = await adminApi.getTask(taskId);
       setTask(res.task);
-    } catch (err: any) {
-      setError(err.message || "Failed to load task details");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load task details"));
     } finally {
       setLoading(false);
     }
   }, [taskId]);
 
   useEffect(() => {
-    fetchTask();
+    queueMicrotask(() => {
+      void fetchTask();
+    });
   }, [fetchTask]);
 
   if (loading && !task) {
@@ -55,7 +58,9 @@ export default function AdminTaskDetailPage() {
     return (
       <div className="p-6 rounded-2xl bg-rose-500/10 border border-rose-500/25 max-w-md mx-auto my-12 text-center">
         <AlertCircle className="h-8 w-8 text-rose-400 mx-auto mb-3" />
-        <p className="text-sm text-rose-300 font-medium">{error || "Task not found"}</p>
+        <p className="text-sm text-rose-300 font-medium">
+          {error || "Task not found"}
+        </p>
         <Link
           href="/admin/tasks"
           className="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold"
@@ -123,7 +128,9 @@ export default function AdminTaskDetailPage() {
             <div className="flex justify-between py-2 border-b border-slate-800">
               <span className="text-slate-400">Scheduled Duration:</span>
               <span className="text-slate-200 font-medium">
-                {task.durationMinutes ? `${task.durationMinutes} minutes` : "None"}
+                {task.durationMinutes
+                  ? `${task.durationMinutes} minutes`
+                  : "None"}
               </span>
             </div>
             <div className="flex justify-between py-2 border-b border-slate-800">

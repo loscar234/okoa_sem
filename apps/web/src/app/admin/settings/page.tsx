@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -12,10 +11,12 @@ import {
   Key,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminAccount, AdminSession } from "@/lib/admin-types";
 
 export default function AdminSettingsPage() {
-  const [admin, setAdmin] = useState<any>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [admin, setAdmin] = useState<AdminAccount | null>(null);
+  const [sessions, setSessions] = useState<AdminSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,15 +30,17 @@ export default function AdminSettingsPage() {
       ]);
       setAdmin(meRes.admin);
       setSessions(sessRes.sessions);
-    } catch (err: any) {
-      setError(err.message || "Failed to load settings");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load settings"));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchSettings();
+    queueMicrotask(() => {
+      void fetchSettings();
+    });
   }, [fetchSettings]);
 
   const handleRevokeSession = async (sessionId: string) => {
@@ -45,8 +48,8 @@ export default function AdminSettingsPage() {
     try {
       await adminApi.revokeSession(sessionId);
       await fetchSettings();
-    } catch (err: any) {
-      alert(err.message || "Failed to revoke session");
+    } catch (err: unknown) {
+      alert(getErrorMessage(err, "Failed to revoke session"));
     }
   };
 
@@ -117,7 +120,9 @@ export default function AdminSettingsPage() {
         <div className="p-4 border-b border-slate-800 bg-[#0C0E14] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-xs font-semibold text-white">Active Login Sessions</h2>
+            <h2 className="text-xs font-semibold text-white">
+              Active Login Sessions
+            </h2>
           </div>
           <span className="text-xs text-slate-500">
             {sessions.length} active session{sessions.length === 1 ? "" : "s"}
@@ -126,7 +131,7 @@ export default function AdminSettingsPage() {
 
         <div className="divide-y divide-slate-800/60">
           {sessions.length > 0 ? (
-            sessions.map((sess: any) => (
+            sessions.map((sess: AdminSession) => (
               <div
                 key={sess.id}
                 className="p-4 flex items-center justify-between text-xs hover:bg-slate-800/20 transition-colors"
