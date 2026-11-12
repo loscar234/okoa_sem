@@ -1,12 +1,17 @@
 package com.okoasem.mobile
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 
 class EnforcementAccessibilityService : AccessibilityService() {
 
@@ -101,6 +106,13 @@ override fun onServiceConnected() {
     super.onServiceConnected()
     isServiceRunning = true
     instance = this
+    val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+        context = applicationContext,
+        prefs = prefs,
+        nowWallMs = System.currentTimeMillis(),
+        forceRefresh = true,
+    )
     if (restrictedPackages.isEmpty()) {
         loadRestrictedPackages(applicationContext)
     }
@@ -112,12 +124,59 @@ override fun onUnbind(intent: Intent?): Boolean {
     return super.onUnbind(intent)
 }
 
+private fun isScreenLockedOrOff(): Boolean {
+    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+    if (pm != null && !pm.isInteractive) return true
+    val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+    return km?.isKeyguardLocked == true
+}
+
+private fun isInputMethodOrPassiveSystemEvent(
+    event: AccessibilityEvent,
+    packageName: String,
+): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        try {
+            val matchingWindow = windows?.firstOrNull { it.id == event.windowId }
+            if (matchingWindow?.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                return true
+            }
+        } catch (_: Exception) {}
+    }
+
+    try {
+        val defaultImePkg = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        )?.substringBefore('/')?.trim()
+        if (!defaultImePkg.isNullOrEmpty() && packageName == defaultImePkg) {
+            return true
+        }
+    } catch (_: Exception) {}
+
+    if (packageName == "com.android.systemui" &&
+        event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+    ) {
+        return true
+    }
+    return false
+}
+
 override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
     if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
         event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
 
-        if (!isTotalLockdownActive &&
+        val now = System.currentTimeMillis()
+        val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lockdownDecision = EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+            context = applicationContext,
+            prefs = prefs,
+            nowWallMs = now,
+        )
+        val totalLockdown = lockdownDecision.isTotalLockdownActive
+
+        if (!totalLockdown &&
             !isEnforcementActive &&
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) {
@@ -127,12 +186,13 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event.packageName?.toString() ?: return
         if (SYSTEM_WHITELIST.contains(packageName)) return
 
-        val now = System.currentTimeMillis()
         var shouldBlock = false
-        if (isTotalLockdownActive) {
+        if (totalLockdown) {
+            if (isScreenLockedOrOff() || isInputMethodOrPassiveSystemEvent(event, packageName)) {
+                return
+            }
             shouldBlock = true
         } else {
-            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
                 val policy = EnforcementPolicyValidator.resolveActivePolicy(
                     context = applicationContext,
@@ -176,9 +236,13 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
             val lockIntent = Intent(applicationContext, MainActivity::class.java).apply {
                 action = "com.okoasem.mobile.RESTRICTION_LOCK"
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra("blocked_package", packageName)
+                if (totalLockdown) {
+                    putExtra("is_total_lockdown", true)
+                } else {
+                    putExtra("blocked_package", packageName)
+                }
             }
-            if (isTotalLockdownActive) {
+            if (totalLockdown) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
@@ -188,8 +252,10 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
                 Log.e(TAG, "Failed to start restriction activity directly: ${e.message}")
                 performGlobalAction(GLOBAL_ACTION_HOME)
             }
-            Handler(Looper.getMainLooper()).post {
-                blockedAppCallback?.invoke(packageName)
+            if (!totalLockdown) {
+                Handler(Looper.getMainLooper()).post {
+                    blockedAppCallback?.invoke(packageName)
+                }
             }
         }
     }

@@ -111,13 +111,96 @@ class LocalTaskRepositoryImpl implements TaskRepository {
   @override
   Future<void> deleteTask(String id) async {
     try {
-      final rowsAffected = await (database.delete(
-        database.localTasks,
-      )..where((tbl) => tbl.id.equals(id))).go();
+      await database.transaction(() async {
+        final existingTask = await (database.select(
+          database.localTasks,
+        )..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
 
-      if (rowsAffected == 0) {
-        throw TaskNotFoundException(id);
-      }
+        if (existingTask == null) {
+          throw TaskNotFoundException(id);
+        }
+
+        // Remove owned templates & occurrences so deleted tasks do not leave orphan plans
+        final ownedTemplates = await (database.select(
+          database.localScheduleTemplates,
+        )..where((tbl) => tbl.taskId.equals(id))).get();
+
+        if (ownedTemplates.isNotEmpty) {
+          final ownedIds = ownedTemplates.map((t) => t.id).toList();
+          final ownedOccs = await (database.select(
+            database.localScheduleOccurrences,
+          )..where((tbl) => tbl.templateId.isIn(ownedIds))).get();
+          final ownedOccIds = ownedOccs.map((o) => o.id).toList();
+          if (ownedOccIds.isNotEmpty) {
+            await (database.delete(
+              database.localCompletionRecords,
+            )..where((tbl) => tbl.occurrenceId.isIn(ownedOccIds))).go();
+            await (database.delete(
+              database.localScheduleOccurrences,
+            )..where((tbl) => tbl.id.isIn(ownedOccIds))).go();
+          }
+          await (database.delete(
+            database.localScheduleTemplates,
+          )..where((tbl) => tbl.id.isIn(ownedIds))).go();
+        }
+
+        // Also clean up matching pending occurrence created inside a shared daily folder
+        final sharedTemplateId = existingTask.templateId;
+        final rawStartTime = existingTask.startTime;
+        if (sharedTemplateId != null &&
+            sharedTemplateId.isNotEmpty &&
+            rawStartTime != null &&
+            existingTask.durationMinutes != null &&
+            existingTask.durationMinutes! > 0) {
+          final tmpl = await (database.select(
+            database.localScheduleTemplates,
+          )..where((tbl) => tbl.id.equals(sharedTemplateId))).getSingleOrNull();
+          final startParts = rawStartTime.trim().split(':');
+          if (startParts.length == 2) {
+            final startHour = int.tryParse(startParts[0]);
+            final startMinute = int.tryParse(startParts[1]);
+            if (startHour != null && startMinute != null) {
+              DateTime baseDate = existingTask.createdAt.toLocal();
+              final dateKeyParts = tmpl?.dateKey?.trim().split('-');
+              if (dateKeyParts != null && dateKeyParts.length == 3) {
+                final y = int.tryParse(dateKeyParts[0]);
+                final m = int.tryParse(dateKeyParts[1]);
+                final d = int.tryParse(dateKeyParts[2]);
+                if (y != null && m != null && d != null) {
+                  baseDate = DateTime(y, m, d);
+                }
+              }
+              final actualStartUtc = DateTime(
+                baseDate.year,
+                baseDate.month,
+                baseDate.day,
+                startHour,
+                startMinute,
+              ).toUtc();
+
+              await (database.delete(database.localScheduleOccurrences)..where(
+                    (tbl) =>
+                        tbl.templateId.equals(sharedTemplateId) &
+                        tbl.status.equals('pending') &
+                        tbl.actualStartTime.equals(actualStartUtc),
+                  ))
+                  .go();
+            }
+          }
+        }
+
+        await (database.delete(
+          database.localOverrides,
+        )..where((tbl) => tbl.taskId.equals(id))).go();
+
+        final rowsAffected = await (database.delete(
+          database.localTasks,
+        )..where((tbl) => tbl.id.equals(id))).go();
+
+        if (rowsAffected == 0) {
+          throw TaskNotFoundException(id);
+        }
+      });
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to delete task with id $id', e);

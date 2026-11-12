@@ -147,6 +147,19 @@ void main() {
     testWidgets(
       '1. All 5 tabs are reachable and open the correct destination screens',
       (tester) async {
+        await taskRepository.createTask(
+          TaskEntity(
+            id: 'task-tabs-nav',
+            dateKey: '2026-10-23',
+            title: 'Morning Focus Session',
+            description: 'Planned study block',
+            taskType: TaskType.time,
+            isArchived: false,
+            createdAt: fixedDate,
+            updatedAt: fixedDate,
+          ),
+        );
+
         await tester.pumpWidget(buildApp());
         await tester.pumpAndSettle();
 
@@ -185,6 +198,19 @@ void main() {
     testWidgets(
       '2. Sub-route navigation from Home and back button navigation returns cleanly',
       (tester) async {
+        await taskRepository.createTask(
+          TaskEntity(
+            id: 'task-subroute-nav',
+            dateKey: '2026-10-23',
+            title: 'Afternoon Revision',
+            description: 'Planned study block',
+            taskType: TaskType.time,
+            isArchived: false,
+            createdAt: fixedDate,
+            updatedAt: fixedDate,
+          ),
+        );
+
         await tester.pumpWidget(buildApp());
         await tester.pumpAndSettle();
 

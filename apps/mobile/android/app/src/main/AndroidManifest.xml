@@ -73,6 +73,17 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".DailyLockdownReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.okoasem.mobile.DAILY_LOCKDOWN_EVALUATE" />
+                <action android:name="com.okoasem.mobile.DAILY_LOCKDOWN_MIDNIGHT_RESET" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />
         <receiver

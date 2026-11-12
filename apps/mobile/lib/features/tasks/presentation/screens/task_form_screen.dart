@@ -267,6 +267,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         }
       }
 
+      final wasLocked = ref.read(lockdownControllerProvider).value ?? false;
+
       if (_existingTask != null) {
         final updated = _existingTask!.copyWith(
           title: title,
@@ -315,10 +317,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             ),
           );
 
-        // Check if we are currently in lockdown mode. If so, redirect to home.
-        final isLocked = ref.read(lockdownControllerProvider).value ?? false;
-        if (isLocked) {
-          context.go('/home'); // Break out of the trap!
+        // If we were in lockdown mode before saving or still remain locked, route via /home
+        // so GoRouter cleanly enters /home (unlocked) or returns to /locked (still unplanned).
+        final isLockedNow = ref.read(lockdownControllerProvider).value ?? false;
+        if (wasLocked || isLockedNow) {
+          context.go('/home');
         } else {
           context.pop(); // Normal back navigation
         }

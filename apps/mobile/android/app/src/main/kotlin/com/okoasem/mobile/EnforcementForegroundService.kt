@@ -1,6 +1,7 @@
 package com.okoasem.mobile
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,6 +21,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -169,6 +171,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
                 return START_NOT_STICKY
             }
             ACTION_UPDATE_POLICY -> {
+                DailyLockdownReceiver.scheduleNextAlarms(applicationContext)
                 backgroundHandler?.post {
                     try {
                         checkAndEnforce()
@@ -178,6 +181,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
                 }
             }
             ACTION_START -> {
+                DailyLockdownReceiver.scheduleNextAlarms(applicationContext)
                 if (backgroundHandler == null) {
                     handlerThread = HandlerThread("OkoaEnforcementThread").apply {
                         start()
@@ -336,8 +340,13 @@ class EnforcementForegroundService : Service(), SensorEventListener {
         isOverridden: Boolean,
         policy: EvaluatedEnforcementPolicy,
         movementSnapshot: MovementNativeSnapshot?,
+        isTotalLockdown: Boolean = false,
     ) {
         val (title, text) = when {
+            isTotalLockdown -> Pair(
+                "7:00 AM Plan Required • Device Restricted",
+                "Create at least one valid task for today to unlock applications.",
+            )
             isOverridden -> Pair(
                 "OKOA SEM Focus Guard",
                 "Override Active • Restrictions temporarily paused",
@@ -392,6 +401,14 @@ class EnforcementForegroundService : Service(), SensorEventListener {
         enforceWithCurrentState(nowWall, nowElapsed, null)
     }
 
+    private fun isDeviceInteractiveAndUnlocked(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return false
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km != null && km.isKeyguardLocked) return false
+        return true
+    }
+
     private fun enforceWithCurrentState(
         nowWall: Long,
         nowElapsed: Long,
@@ -399,6 +416,63 @@ class EnforcementForegroundService : Service(), SensorEventListener {
     ) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val mgr = leaseManager ?: return
+
+        // Evaluate 7:00 AM unplanned-day lockdown completely offline and separately from task policies
+        val unplannedDecision = EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+            context = applicationContext,
+            prefs = prefs,
+            nowWallMs = nowWall,
+        )
+        if (unplannedDecision.isTotalLockdownActive) {
+            updateSensorRegistration(false)
+            if (EnforcementAccessibilityService.isEnforcementActive ||
+                EnforcementAccessibilityService.restrictedPackages.isNotEmpty()
+            ) {
+                EnforcementPolicyValidator.clearStaleEnforcement(applicationContext, prefs)
+            }
+            refreshNotificationIfNeeded(
+                isOverridden = false,
+                policy = EvaluatedEnforcementPolicy(),
+                movementSnapshot = null,
+                isTotalLockdown = true,
+            )
+
+            if (!isDeviceInteractiveAndUnlocked()) {
+                return
+            }
+            val currentForeground = getForegroundPackage(applicationContext) ?: return
+            if (EnforcementAccessibilityService.SYSTEM_WHITELIST.contains(currentForeground)) {
+                return
+            }
+            if (nowWall - lastBlockTime < 1000L && lastBlockedPackage == currentForeground) {
+                return
+            }
+            lastBlockTime = nowWall
+            lastBlockedPackage = currentForeground
+            Log.d(TAG, "Unplanned-day total lockdown intercepting foreground package $currentForeground")
+
+            val lockIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                action = "com.okoasem.mobile.RESTRICTION_LOCK"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("is_total_lockdown", true)
+            }
+
+            EnforcementAccessibilityService.instance?.let { service ->
+                try {
+                    service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+                } catch (_: Exception) {}
+                try {
+                    service.startActivity(lockIntent)
+                } catch (_: Exception) {}
+            }
+
+            try {
+                startActivity(lockIntent)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to launch unplanned-day lockdown activity: ${e.message}")
+            }
+            return
+        }
 
         val isOverridden = EnforcementPolicyValidator.isOverrideActive(prefs, nowWall)
         if (isOverridden) {
@@ -448,9 +522,6 @@ class EnforcementForegroundService : Service(), SensorEventListener {
             nowElapsedMs = nowElapsed,
         )
 
-        val isTotalLockdown = EnforcementAccessibilityService.isTotalLockdownActive ||
-            prefs.getBoolean("is_total_lockdown", false)
-
         var restrictedPackages = finalPolicy.effectiveRestrictedApps
         var isEnforcementActive = finalPolicy.hasAnyRestrictions
         var activeTaskTitle = finalPolicy.primaryTaskTitle
@@ -488,7 +559,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
 
         refreshNotificationIfNeeded(false, finalPolicy, snapshot)
 
-        if (!isTotalLockdown && (!isEnforcementActive || restrictedPackages.isEmpty())) {
+        if (!isEnforcementActive || restrictedPackages.isEmpty()) {
             return
         }
 
@@ -498,7 +569,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
             return
         }
 
-        val shouldBlock = isTotalLockdown || restrictedPackages.contains(currentForeground)
+        val shouldBlock = restrictedPackages.contains(currentForeground)
         if (shouldBlock) {
             if (nowWall - lastBlockTime < 1000L && lastBlockedPackage == currentForeground) {
                 return

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/utilities/result.dart';
 import '../../data/remote_auth_repository_impl.dart';
 import '../../domain/entities/user_entity.dart';
+import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../onboarding/presentation/controllers/onboarding_controller.dart';
 
 /// Riverpod AsyncNotifier managing the authenticated user state and session actions.
@@ -16,10 +18,11 @@ class AuthController extends AsyncNotifier<UserEntity?> {
   @override
   Future<UserEntity?> build() async {
     final authRepository = ref.watch(authRepositoryProvider);
+    UserEntity? resolvedUser;
     try {
       final result = await authRepository.getCurrentUser();
 
-      return await result.when(
+      resolvedUser = await result.when(
         onSuccess: (user) async => user,
         onFailure: (_) async => await _recoverFromSecureStorage(),
       );
@@ -27,8 +30,10 @@ class AuthController extends AsyncNotifier<UserEntity?> {
       AppLogger.instance.warning(
         'Network or repository error during session check: $e. Falling back to local secure storage.',
       );
-      return await _recoverFromSecureStorage();
+      resolvedUser = await _recoverFromSecureStorage();
     }
+    unawaited(LockdownController.syncNativeAuthState(resolvedUser != null));
+    return resolvedUser;
   }
 
   Future<UserEntity?> _recoverFromSecureStorage() async {
@@ -76,9 +81,11 @@ class AuthController extends AsyncNotifier<UserEntity?> {
 
       switch (result) {
         case Success(:final value):
+          unawaited(LockdownController.syncNativeAuthState(true));
           state = AsyncData(value);
           return Result.success(value);
         case FailureResult(:final failure):
+          unawaited(LockdownController.syncNativeAuthState(false));
           state = AsyncError(failure.message, StackTrace.current);
           return Result.failure(failure);
       }
@@ -121,9 +128,11 @@ class AuthController extends AsyncNotifier<UserEntity?> {
 
       switch (result) {
         case Success(:final value):
+          unawaited(LockdownController.syncNativeAuthState(true));
           state = AsyncData(value);
           return Result.success(value);
         case FailureResult(:final failure):
+          unawaited(LockdownController.syncNativeAuthState(false));
           state = AsyncError(failure.message, StackTrace.current);
           return Result.failure(failure);
       }
@@ -145,12 +154,14 @@ class AuthController extends AsyncNotifier<UserEntity?> {
   /// Clears stored credentials and resets user state to unauthenticated (`null`).
   Future<void> logout() async {
     state = const AsyncLoading();
+    unawaited(LockdownController.syncNativeAuthState(false));
     try {
       final authRepository = ref.read(authRepositoryProvider);
       await authRepository.logout();
     } catch (e, st) {
       AppLogger.instance.error('Unexpected error during logout', e, st);
     } finally {
+      unawaited(LockdownController.syncNativeAuthState(false));
       state = const AsyncData(null);
     }
   }
@@ -207,6 +218,7 @@ class AuthController extends AsyncNotifier<UserEntity?> {
       );
     }
 
+    unawaited(LockdownController.syncNativeAuthState(false));
     state = const AsyncData(null);
     return result;
   }
@@ -254,6 +266,7 @@ class AuthController extends AsyncNotifier<UserEntity?> {
 
   /// Handles forced local session expiration (e.g. from failed token refresh).
   void handleSessionExpired() {
+    unawaited(LockdownController.syncNativeAuthState(false));
     state = const AsyncData(null);
   }
 }

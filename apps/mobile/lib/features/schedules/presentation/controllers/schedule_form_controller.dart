@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
+import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../domain/entities/schedule_occurrence_entity.dart';
 import '../../domain/entities/schedule_template_entity.dart';
+import 'agenda_controller.dart';
 
 /// Riverpod state controller handling submission and validation of task schedules.
 class ScheduleFormController extends AsyncNotifier<void> {
@@ -107,6 +113,8 @@ class ScheduleFormController extends AsyncNotifier<void> {
         state.error,
       );
     }
+
+    await _syncPostScheduleMutation();
   }
 
   /// Validates and submits a new recurring schedule template for a task.
@@ -185,6 +193,30 @@ class ScheduleFormController extends AsyncNotifier<void> {
         'Failed to save recurring schedule: ${state.error}',
         state.error,
       );
+    }
+
+    await _syncPostScheduleMutation();
+  }
+
+  Future<void> _syncPostScheduleMutation() async {
+    if (!ref.mounted) return;
+    try {
+      unawaited(
+        ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
+      );
+    } catch (_) {}
+    try {
+      if (ref.exists(authControllerProvider) &&
+          ref.read(authControllerProvider).hasValue) {
+        await ref.read(lockdownControllerProvider.notifier).reevaluate();
+      } else {
+        unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
+      }
+    } catch (_) {}
+    if (ref.mounted) {
+      try {
+        unawaited(ref.read(agendaControllerProvider.notifier).refresh());
+      } catch (_) {}
     }
   }
 }

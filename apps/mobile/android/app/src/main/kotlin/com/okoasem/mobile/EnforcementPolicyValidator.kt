@@ -9,7 +9,54 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
+
+/**
+ * Lightweight representation of a `local_tasks` row used for pure JVM-testable
+ * 7:00 AM unplanned-day evaluation without Android framework dependencies.
+ */
+data class PlanTaskRecord(
+    val id: String,
+    val templateId: String? = null,
+    val resolvedDateKey: String? = null,
+    val title: String,
+    val isArchived: Boolean = false,
+    val status: String = "PENDING",
+    val createdAtEpochMs: Long = 0L,
+)
+
+/**
+ * Lightweight representation of a `local_schedule_templates` row.
+ */
+data class PlanTemplateRecord(
+    val id: String,
+    val dateKey: String? = null,
+    val taskId: String = "",
+    val recurrenceWeekdays: Set<Int> = emptySet(),
+)
+
+/**
+ * Lightweight representation of a `local_schedule_occurrences` row.
+ */
+data class PlanOccurrenceRecord(
+    val id: String,
+    val templateId: String,
+    val scheduledDateUtcEpochMs: Long,
+    val status: String = "pending",
+)
+
+/**
+ * Authoritative decision for offline unplanned-day lockdown enforcement.
+ */
+data class UnplannedLockdownDecision(
+    val isTotalLockdownActive: Boolean,
+    val todayDateKey: String,
+    val isAuthenticated: Boolean,
+    val isAfterDeadline: Boolean,
+    val hasValidPlanForToday: Boolean,
+    val reason: String,
+)
 
 /**
  * Pure Kotlin representation of a currently eligible active task/occurrence
@@ -63,6 +110,15 @@ object EnforcementPolicyValidator {
     const val KEY_OVERRIDE_EXPIRES_AT = "override_expires_at"
     const val KEY_ACTIVE_TASK_TITLE = "active_task_title"
     const val KEY_ACTIVE_WINDOW_END_MS = "active_window_end_ms"
+    const val KEY_TOTAL_LOCKDOWN = "is_total_lockdown"
+    const val KEY_TOTAL_LOCKDOWN_DAY_KEY = "total_lockdown_day_key"
+    const val KEY_USER_AUTHENTICATED = "is_user_authenticated"
+    const val LOCKDOWN_START_HOUR = 7
+
+    private val lockdownCacheLock = Any()
+    @Volatile private var cachedDecision: UnplannedLockdownDecision? = null
+    @Volatile private var cachedDbMtime: Long = -2L
+    @Volatile private var cachedWalMtime: Long = -2L
 
     val TERMINAL_STATUSES = setOf(
         "COMPLETED",
@@ -828,5 +884,473 @@ object EnforcementPolicyValidator {
                 .remove(KEY_ACTIVE_TASK_TITLE)
                 .apply()
         } catch (_: Exception) {}
+    }
+
+    /** Formats [cal] into local `'YYYY-MM-DD'`. Pure JVM-safe. */
+    fun formatLocalDateKey(cal: Calendar): String {
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    /** Returns ISO weekday (`1 = Monday .. 7 = Sunday`) matching Dart's `DateTime.weekday`. */
+    fun isoWeekday(cal: Calendar): Int {
+        return ((cal.get(Calendar.DAY_OF_WEEK) + 5) % 7) + 1
+    }
+
+    /** Parses JSON integer array string like `"[1,3,5]"` without requiring `org.json.JSONArray` on JVM. */
+    fun parseRecurrenceWeekdays(raw: String?): Set<Int> {
+        if (raw.isNullOrBlank()) return emptySet()
+        val trimmed = raw.trim().removePrefix("[").removeSuffix("]")
+        if (trimmed.isBlank()) return emptySet()
+        val result = HashSet<Int>()
+        for (token in trimmed.split(",")) {
+            val day = token.trim().toIntOrNull()
+            if (day != null && day in 1..7) {
+                result.add(day)
+            }
+        }
+        return result
+    }
+
+    /** Returns `true` when [status] represents cancellation or archival rather than a valid planned day. */
+    fun isCancellationOrArchiveStatus(status: String?): Boolean {
+        if (status == null) return false
+        val norm = status.trim().uppercase(Locale.US)
+        return norm == "CANCELLED" || norm == "CANCELED" || norm == "ARCHIVED"
+    }
+
+    private fun isUtcDateMatchingLocalCalendar(
+        utcEpochMs: Long,
+        localYear: Int,
+        localMonth: Int,
+        localDay: Int,
+    ): Boolean {
+        if (utcEpochMs <= 0L) return false
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = utcEpochMs
+        }
+        return utcCal.get(Calendar.YEAR) == localYear &&
+            utcCal.get(Calendar.MONTH) == localMonth &&
+            utcCal.get(Calendar.DAY_OF_MONTH) == localDay
+    }
+
+    /**
+     * Pure JVM-testable validator matching `DailyPlanEligibility.hasValidPlanForDate` in Dart.
+     */
+    fun hasValidPlanInRecords(
+        tasks: List<PlanTaskRecord>,
+        templates: List<PlanTemplateRecord>,
+        occurrences: List<PlanOccurrenceRecord>,
+        nowWallMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Boolean {
+        val localCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowWallMs }
+        val todayKey = formatLocalDateKey(localCal)
+        val todayYear = localCal.get(Calendar.YEAR)
+        val todayMonth = localCal.get(Calendar.MONTH)
+        val todayDay = localCal.get(Calendar.DAY_OF_MONTH)
+        val todayIsoWeekday = isoWeekday(localCal)
+
+        val activeTasksById = LinkedHashMap<String, PlanTaskRecord>()
+        for (task in tasks) {
+            if (task.isArchived) continue
+            if (task.title.isBlank()) continue
+            if (isCancellationOrArchiveStatus(task.status)) continue
+            activeTasksById[task.id] = task
+        }
+        if (activeTasksById.isEmpty()) return false
+
+        val templatesById = LinkedHashMap<String, PlanTemplateRecord>()
+        val taskIdsOwningTemplates = HashSet<String>()
+        for (template in templates) {
+            templatesById[template.id] = template
+            val ownerId = template.taskId.trim()
+            if (ownerId.isNotEmpty()) {
+                taskIdsOwningTemplates.add(ownerId)
+            }
+        }
+
+        // 1. Check active tasks scheduled for today's local date (or standalone dateless tasks created today).
+        for (task in activeTasksById.values) {
+            val tmplDateKey = task.templateId
+                ?.let { templatesById[it]?.dateKey }
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val explicitDateKey = task.resolvedDateKey?.trim()?.takeIf { it.isNotEmpty() } ?: tmplDateKey
+            if (explicitDateKey != null) {
+                if (explicitDateKey == todayKey) return true
+                continue
+            }
+
+            val hasTemplateLink = !task.templateId.isNullOrBlank() || taskIdsOwningTemplates.contains(task.id)
+            if (!hasTemplateLink && task.createdAtEpochMs > 0L) {
+                val createdCal = Calendar.getInstance(timeZone).apply { timeInMillis = task.createdAtEpochMs }
+                if (createdCal.get(Calendar.YEAR) == todayYear &&
+                    createdCal.get(Calendar.MONTH) == todayMonth &&
+                    createdCal.get(Calendar.DAY_OF_MONTH) == todayDay
+                ) {
+                    return true
+                }
+            }
+        }
+
+        // 2. Check concrete non-cancelled occurrences scheduled for today and backed by an active task.
+        for (occ in occurrences) {
+            if (!isUtcDateMatchingLocalCalendar(occ.scheduledDateUtcEpochMs, todayYear, todayMonth, todayDay)) {
+                continue
+            }
+            if (isCancellationOrArchiveStatus(occ.status)) continue
+
+            val template = templatesById[occ.templateId] ?: continue
+            val ownerId = template.taskId.trim()
+            if (ownerId.isNotEmpty()) {
+                if (activeTasksById.containsKey(ownerId)) return true
+            } else {
+                val tmplDateKey = template.dateKey?.trim()
+                if (!tmplDateKey.isNullOrEmpty() && tmplDateKey != todayKey) continue
+                if (activeTasksById.values.any { it.templateId == template.id }) return true
+            }
+        }
+
+        // 3. Check recurring schedule templates matching today's ISO weekday backed by an active task.
+        for (template in templates) {
+            if (!template.recurrenceWeekdays.contains(todayIsoWeekday)) continue
+            val ownerId = template.taskId.trim()
+            if (ownerId.isEmpty() || !activeTasksById.containsKey(ownerId)) continue
+
+            val matchingToday = occurrences.filter {
+                it.templateId == template.id &&
+                    isUtcDateMatchingLocalCalendar(it.scheduledDateUtcEpochMs, todayYear, todayMonth, todayDay)
+            }
+            if (matchingToday.isNotEmpty() && matchingToday.all { isCancellationOrArchiveStatus(it.status) }) {
+                continue
+            }
+            return true
+        }
+
+        return false
+    }
+
+    /**
+     * Pure JVM-testable offline evaluation for the 7:00 AM unplanned-day lockdown.
+     */
+    fun evaluateUnplannedLockdownDecision(
+        isAuthenticated: Boolean,
+        nowWallMs: Long,
+        hasValidPlanForToday: Boolean,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): UnplannedLockdownDecision {
+        val localCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowWallMs }
+        val todayKey = formatLocalDateKey(localCal)
+        val isAfterDeadline = localCal.get(Calendar.HOUR_OF_DAY) >= LOCKDOWN_START_HOUR
+
+        return when {
+            !isAuthenticated -> UnplannedLockdownDecision(
+                isTotalLockdownActive = false,
+                todayDateKey = todayKey,
+                isAuthenticated = false,
+                isAfterDeadline = isAfterDeadline,
+                hasValidPlanForToday = hasValidPlanForToday,
+                reason = "unauthenticated",
+            )
+            !isAfterDeadline -> UnplannedLockdownDecision(
+                isTotalLockdownActive = false,
+                todayDateKey = todayKey,
+                isAuthenticated = true,
+                isAfterDeadline = false,
+                hasValidPlanForToday = hasValidPlanForToday,
+                reason = "before_0700",
+            )
+            hasValidPlanForToday -> UnplannedLockdownDecision(
+                isTotalLockdownActive = false,
+                todayDateKey = todayKey,
+                isAuthenticated = true,
+                isAfterDeadline = true,
+                hasValidPlanForToday = true,
+                reason = "planned",
+            )
+            else -> UnplannedLockdownDecision(
+                isTotalLockdownActive = true,
+                todayDateKey = todayKey,
+                isAuthenticated = true,
+                isAfterDeadline = true,
+                hasValidPlanForToday = false,
+                reason = "unplanned_after_0700",
+            )
+        }
+    }
+
+    /**
+     * Queries the local Drift SQLite database offline to verify whether today has a valid plan.
+     * Returns `null` if an unexpected SQLite read error occurs so callers can fail safely.
+     */
+    fun hasValidPlanInDatabase(
+        context: Context,
+        nowWallMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Boolean? {
+        val dbFile = getDatabaseFile(context)
+        if (!dbFile.exists()) {
+            return false
+        }
+
+        var db: SQLiteDatabase? = null
+        try {
+            db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+
+            val tasks = mutableListOf<PlanTaskRecord>()
+            val taskQuery = """
+                SELECT t.id, t.template_id, COALESCE(NULLIF(TRIM(tmpl.date_key), ''), NULLIF(TRIM(ds.date_key), '')),
+                       t.title, t.is_archived, t.status, t.created_at
+                FROM local_tasks t
+                LEFT JOIN local_schedule_templates tmpl ON t.template_id = tmpl.id
+                LEFT JOIN local_daily_schedules ds ON t.daily_schedule_id = ds.id
+            """.trimIndent()
+            db.rawQuery(taskQuery, null).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0) ?: continue
+                    val templateId = c.getString(1)
+                    val resolvedDateKey = c.getString(2)
+                    val title = c.getString(3) ?: ""
+                    val isArchived = c.getInt(4) != 0
+                    val status = c.getString(5) ?: "PENDING"
+                    val createdRaw = if (c.isNull(6)) 0L else c.getLong(6)
+                    tasks.add(
+                        PlanTaskRecord(
+                            id = id,
+                            templateId = templateId,
+                            resolvedDateKey = resolvedDateKey,
+                            title = title,
+                            isArchived = isArchived,
+                            status = status,
+                            createdAtEpochMs = driftEpochToMs(createdRaw),
+                        ),
+                    )
+                }
+            }
+
+            if (tasks.none { !it.isArchived && it.title.isNotBlank() && !isCancellationOrArchiveStatus(it.status) }) {
+                return false
+            }
+
+            val templates = mutableListOf<PlanTemplateRecord>()
+            val tmplQuery = "SELECT id, date_key, task_id, recurrence_rules FROM local_schedule_templates"
+            db.rawQuery(tmplQuery, null).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0) ?: continue
+                    val dateKey = c.getString(1)
+                    val taskId = c.getString(2) ?: ""
+                    val rulesRaw = c.getString(3)
+                    templates.add(
+                        PlanTemplateRecord(
+                            id = id,
+                            dateKey = dateKey,
+                            taskId = taskId,
+                            recurrenceWeekdays = parseRecurrenceWeekdays(rulesRaw),
+                        ),
+                    )
+                }
+            }
+
+            val occurrences = mutableListOf<PlanOccurrenceRecord>()
+            val occQuery = "SELECT id, template_id, scheduled_date, status FROM local_schedule_occurrences"
+            db.rawQuery(occQuery, null).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0) ?: continue
+                    val templateId = c.getString(1) ?: continue
+                    val schedRaw = if (c.isNull(2)) 0L else c.getLong(2)
+                    val status = c.getString(3) ?: "pending"
+                    occurrences.add(
+                        PlanOccurrenceRecord(
+                            id = id,
+                            templateId = templateId,
+                            scheduledDateUtcEpochMs = driftEpochToMs(schedRaw),
+                            status = status,
+                        ),
+                    )
+                }
+            }
+
+            return hasValidPlanInRecords(tasks, templates, occurrences, nowWallMs, timeZone)
+        } catch (e: Exception) {
+            Log.w(TAG, "Offline SQLite unplanned-day query failed: ${e.message}")
+            return null
+        } finally {
+            try {
+                db?.close()
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Evaluates and persists the authoritative offline unplanned-day lockdown state,
+     * clearing stale day keys automatically at midnight/before 07:00 AM and caching
+     * SQLite results until DB/WAL mtimes or calendar boundaries change.
+     */
+    fun evaluateAndSyncUnplannedLockdown(
+        context: Context,
+        prefs: SharedPreferences,
+        nowWallMs: Long,
+        forceRefresh: Boolean = false,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): UnplannedLockdownDecision {
+        val isAuthenticated = prefs.getBoolean(KEY_USER_AUTHENTICATED, false)
+        val localCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowWallMs }
+        val todayKey = formatLocalDateKey(localCal)
+        val isAfterDeadline = localCal.get(Calendar.HOUR_OF_DAY) >= LOCKDOWN_START_HOUR
+
+        if (!isAuthenticated || !isAfterDeadline) {
+            val decision = evaluateUnplannedLockdownDecision(
+                isAuthenticated = isAuthenticated,
+                nowWallMs = nowWallMs,
+                hasValidPlanForToday = false,
+                timeZone = timeZone,
+            )
+            synchronized(lockdownCacheLock) {
+                cachedDecision = decision
+                cachedDbMtime = -2L
+                cachedWalMtime = -2L
+            }
+            persistLockdownStateIfChanged(prefs, active = false, dayKey = null)
+            EnforcementAccessibilityService.isTotalLockdownActive = false
+            return decision
+        }
+
+        val dbFile = getDatabaseFile(context)
+        val walFile = File("${dbFile.absolutePath}-wal")
+        val dbMtime = if (dbFile.exists()) dbFile.lastModified() else -1L
+        val walMtime = if (walFile.exists()) walFile.lastModified() else -1L
+
+        synchronized(lockdownCacheLock) {
+            val existing = cachedDecision
+            if (!forceRefresh &&
+                existing != null &&
+                existing.todayDateKey == todayKey &&
+                existing.isAuthenticated &&
+                existing.isAfterDeadline &&
+                cachedDbMtime == dbMtime &&
+                cachedWalMtime == walMtime
+            ) {
+                persistLockdownStateIfChanged(
+                    prefs,
+                    active = existing.isTotalLockdownActive,
+                    dayKey = if (existing.isTotalLockdownActive) todayKey else null,
+                )
+                EnforcementAccessibilityService.isTotalLockdownActive = existing.isTotalLockdownActive
+                return existing
+            }
+        }
+
+        val hasPlanResult = hasValidPlanInDatabase(context, nowWallMs, timeZone)
+        val effectiveHasPlan = if (hasPlanResult != null) {
+            hasPlanResult
+        } else {
+            val persistedForToday = prefs.getString(KEY_TOTAL_LOCKDOWN_DAY_KEY, null) == todayKey &&
+                prefs.getBoolean(KEY_TOTAL_LOCKDOWN, false)
+            !persistedForToday
+        }
+
+        val decision = evaluateUnplannedLockdownDecision(
+            isAuthenticated = true,
+            nowWallMs = nowWallMs,
+            hasValidPlanForToday = effectiveHasPlan,
+            timeZone = timeZone,
+        )
+
+        synchronized(lockdownCacheLock) {
+            if (hasPlanResult != null) {
+                cachedDecision = decision
+                cachedDbMtime = dbMtime
+                cachedWalMtime = walMtime
+            }
+        }
+
+        persistLockdownStateIfChanged(
+            prefs,
+            active = decision.isTotalLockdownActive,
+            dayKey = if (decision.isTotalLockdownActive) todayKey else null,
+        )
+        EnforcementAccessibilityService.isTotalLockdownActive = decision.isTotalLockdownActive
+        return decision
+    }
+
+    private fun persistLockdownStateIfChanged(
+        prefs: SharedPreferences,
+        active: Boolean,
+        dayKey: String?,
+    ) {
+        val currentActive = prefs.getBoolean(KEY_TOTAL_LOCKDOWN, false)
+        val currentDayKey = prefs.getString(KEY_TOTAL_LOCKDOWN_DAY_KEY, null)
+        if (currentActive == active && currentDayKey == dayKey) return
+        try {
+            val editor = prefs.edit().putBoolean(KEY_TOTAL_LOCKDOWN, active)
+            if (dayKey != null) {
+                editor.putString(KEY_TOTAL_LOCKDOWN_DAY_KEY, dayKey)
+            } else {
+                editor.remove(KEY_TOTAL_LOCKDOWN_DAY_KEY)
+            }
+            editor.apply()
+        } catch (_: Exception) {}
+    }
+
+    fun setUserAuthenticated(context: Context, authenticated: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        try {
+            val editor = prefs.edit().putBoolean(KEY_USER_AUTHENTICATED, authenticated)
+            if (!authenticated) {
+                editor.putBoolean(KEY_TOTAL_LOCKDOWN, false)
+                    .remove(KEY_TOTAL_LOCKDOWN_DAY_KEY)
+            }
+            editor.apply()
+        } catch (_: Exception) {}
+
+        synchronized(lockdownCacheLock) {
+            cachedDecision = null
+            cachedDbMtime = -2L
+            cachedWalMtime = -2L
+        }
+
+        if (!authenticated) {
+            EnforcementAccessibilityService.isTotalLockdownActive = false
+        } else {
+            evaluateAndSyncUnplannedLockdown(
+                context = context,
+                prefs = prefs,
+                nowWallMs = System.currentTimeMillis(),
+                forceRefresh = true,
+            )
+        }
+        EnforcementForegroundService.notifyPolicyUpdated(context)
+    }
+
+    fun setLockdownStateFromFlutter(context: Context, active: Boolean, dayKey: String?) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val resolvedDayKey = if (active) {
+            dayKey?.trim()?.takeIf { it.isNotEmpty() }
+                ?: formatLocalDateKey(Calendar.getInstance())
+        } else {
+            null
+        }
+        persistLockdownStateIfChanged(prefs, active, resolvedDayKey)
+        EnforcementAccessibilityService.isTotalLockdownActive = active
+        synchronized(lockdownCacheLock) {
+            cachedDecision = null
+            cachedDbMtime = -2L
+            cachedWalMtime = -2L
+        }
+        EnforcementForegroundService.notifyPolicyUpdated(context)
+    }
+
+    internal fun clearUnplannedLockdownCacheForTests() {
+        synchronized(lockdownCacheLock) {
+            cachedDecision = null
+            cachedDbMtime = -2L
+            cachedWalMtime = -2L
+        }
     }
 }

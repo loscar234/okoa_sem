@@ -11,7 +11,19 @@ class BootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == "android.intent.action.QUICKBOOT_POWERON" ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            Log.d("OkoaBackground", "BootReceiver: system boot detected ($action). Initializing autonomous EnforcementForegroundService...")
+            Log.d("OkoaBackground", "BootReceiver: system boot detected ($action). Evaluating unplanned-day lockdown & starting EnforcementForegroundService...")
+
+            val prefs = context.getSharedPreferences(
+                EnforcementPolicyValidator.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            )
+            EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+                context = context,
+                prefs = prefs,
+                nowWallMs = System.currentTimeMillis(),
+                forceRefresh = true,
+            )
+            DailyLockdownReceiver.scheduleNextAlarms(context)
 
             // Start autonomous foreground service on device reboot
             EnforcementForegroundService.start(context)

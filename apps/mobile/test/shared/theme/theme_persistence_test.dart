@@ -8,7 +8,9 @@ import 'package:mobile/core/database/app_database.dart';
 import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/core/errors/exceptions.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/core/providers/time_providers.dart';
 import 'package:mobile/core/utilities/result.dart';
+import 'package:mobile/core/utilities/time_service.dart';
 import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
@@ -19,6 +21,14 @@ import 'package:mobile/shared/theme/theme_controller.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
+
+class _BeforeSevenAmTimeService implements TimeService {
+  @override
+  DateTime now() => DateTime(2026, 11, 12, 6, 30);
+
+  @override
+  String currentTimeZone() => 'UTC';
+}
 
 /// Simulates SQLite disk/I/O failure to verify error resiliency.
 class FailingPreferencesRepository implements PreferencesRepository {
@@ -255,6 +265,9 @@ void main() {
               appDatabaseProvider.overrideWithValue(sharedDb),
               preferencesRepositoryProvider.overrideWithValue(delayedRepo),
               authRepositoryProvider.overrideWithValue(mockAuthRepo),
+              timeServiceProvider.overrideWithValue(
+                _BeforeSevenAmTimeService(),
+              ),
             ],
             child: const OkoaSemApp(),
           ),

@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/database/app_database.dart';
 import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
+import 'package:mobile/core/providers/time_providers.dart';
 import 'package:mobile/core/utilities/result.dart';
+import 'package:mobile/core/utilities/time_service.dart';
 import 'package:mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_screen.dart';
@@ -22,6 +24,14 @@ class MockPreferencesRepository extends Mock implements PreferencesRepository {}
 class MockAuthRepository extends Mock implements AuthRepository {}
 
 class MockTaskRepository extends Mock implements TaskRepository {}
+
+class _BeforeSevenAmTimeService implements TimeService {
+  @override
+  DateTime now() => DateTime(2026, 11, 12, 6, 30);
+
+  @override
+  String currentTimeZone() => 'UTC';
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -67,6 +77,7 @@ void main() {
         ),
         authRepositoryProvider.overrideWithValue(mockAuthRepository),
         taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+        timeServiceProvider.overrideWithValue(_BeforeSevenAmTimeService()),
       ],
       child: const OkoaSemApp(),
     );

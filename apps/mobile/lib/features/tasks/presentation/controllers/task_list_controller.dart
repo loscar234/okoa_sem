@@ -7,6 +7,7 @@ import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
@@ -188,22 +189,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       return _fetchTasks();
     });
 
-    // Immediately synchronize enforcement engine with the new task state
-    if (ref.mounted) {
-      try {
-        unawaited(
-          ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
-        );
-      } catch (_) {}
-
-      // Unlock the app if the user was trapped in the 7:00 AM Lockdown Screen
-      unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
-
-      // Refresh agenda occurrences if newly scheduled
-      try {
-        unawaited(ref.read(agendaControllerProvider.notifier).refresh());
-      } catch (_) {}
-    }
+    await _syncPostTaskMutation();
   }
 
   /// Validates and updates an existing task in [TaskRepository], enforcing strict lifecycle states.
@@ -345,12 +331,30 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       return _fetchTasks();
     });
 
-    // Immediately synchronize enforcement engine with the updated task state
+    await _syncPostTaskMutation();
+  }
+
+  /// Synchronizes enforcement, 7:00 AM lockdown, and agenda state after any task mutation.
+  Future<void> _syncPostTaskMutation() async {
+    if (!ref.mounted) return;
     try {
       unawaited(
         ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
       );
     } catch (_) {}
+    try {
+      if (ref.exists(authControllerProvider) &&
+          ref.read(authControllerProvider).hasValue) {
+        await ref.read(lockdownControllerProvider.notifier).reevaluate();
+      } else {
+        unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
+      }
+    } catch (_) {}
+    if (ref.mounted) {
+      try {
+        unawaited(ref.read(agendaControllerProvider.notifier).refresh());
+      } catch (_) {}
+    }
   }
 
   /// Archives a task by its [id], enforcing lifecycle state guards.
@@ -392,6 +396,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       } catch (_) {}
       return _fetchTasks();
     });
+
+    await _syncPostTaskMutation();
   }
 
   /// Removes a task from the database by its [id], enforcing lifecycle state guards.
@@ -423,6 +429,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       } catch (_) {}
       return _fetchTasks();
     });
+
+    await _syncPostTaskMutation();
   }
 
   /// Toggles completion status of a task between 'COMPLETED' and 'PENDING'.
@@ -481,16 +489,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       return _fetchTasks();
     });
 
-    if (ref.mounted) {
-      try {
-        unawaited(ref.read(agendaControllerProvider.notifier).refresh());
-      } catch (_) {}
-      try {
-        unawaited(
-          ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
-        );
-      } catch (_) {}
-    }
+    await _syncPostTaskMutation();
   }
 }
 

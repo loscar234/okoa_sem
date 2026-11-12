@@ -16,6 +16,7 @@ import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
 import 'features/enforcement/presentation/controllers/enforcement_controller.dart';
 import 'features/enforcement/presentation/controllers/enforcement_health_controller.dart';
+import 'features/enforcement/presentation/controllers/lockdown_controller.dart';
 import 'features/enforcement/presentation/widgets/enforcement_health_banner.dart';
 import 'features/movement/presentation/controllers/movement_tracking_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
@@ -162,6 +163,11 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
           .appBlockedStream
           .listen((blockedPkg) async {
             if (!mounted) return;
+            await ref.read(lockdownControllerProvider.notifier).reevaluate();
+            if (!mounted) return;
+            if (ref.read(lockdownControllerProvider).value == true) {
+              return;
+            }
             final pkg = blockedPkg.isNotEmpty ? blockedPkg : 'Application';
             final allowed = await ref
                 .read(enforcementControllerProvider.notifier)
@@ -199,6 +205,7 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
         ref.read(enforcementPlatformServiceProvider).startForegroundService();
       } catch (_) {}
       ref.invalidate(dailyPlanControllerProvider);
+      unawaited(ref.read(lockdownControllerProvider.notifier).reevaluate());
       ref.read(enforcementControllerProvider.notifier).refreshEnforcement();
       ref.read(enforcementHealthControllerProvider.notifier).checkHealth();
       ref.read(movementTrackingControllerProvider.notifier).reconcileOnResume();
@@ -208,6 +215,11 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
         blockedPkg,
       ) async {
         if (blockedPkg != null && blockedPkg.isNotEmpty && mounted) {
+          await ref.read(lockdownControllerProvider.notifier).reevaluate();
+          if (!mounted) return;
+          if (ref.read(lockdownControllerProvider).value == true) {
+            return;
+          }
           final allowed = await ref
               .read(enforcementControllerProvider.notifier)
               .revalidateRestrictionTrigger(blockedPackage: blockedPkg);
@@ -231,6 +243,7 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
   @override
   Widget build(BuildContext context) {
     ref.watch(enforcementControllerProvider);
+    ref.watch(lockdownControllerProvider);
     final themeAsync = ref.watch(themeControllerProvider);
     final authAsync = ref.watch(authControllerProvider);
     final onboardingAsync = ref.watch(onboardingControllerProvider);

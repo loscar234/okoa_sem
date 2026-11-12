@@ -1,19 +1,88 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/providers/time_providers.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../domain/services/daily_plan_eligibility.dart';
 
-/// Watches the clock and database to enforce the strict 7:00 AM planning rule.
+/// Watches the clock, authentication state, and local schedule database to enforce
+/// the offline-capable 7:00 AM unplanned-day lockdown rule.
 class LockdownController extends AsyncNotifier<bool> {
-  // Communication channel to native Android Kotlin code
-  static const _platform = MethodChannel('com.okoasem.mobile/lockdown');
+  /// Communication channel to native Android Kotlin lockdown enforcement.
+  static const MethodChannel _platform = MethodChannel(
+    'com.okoasem.mobile/lockdown',
+  );
+
+  Timer? _boundaryTimer;
+  Timer? _pollingTimer;
+
+  /// Pushes the current authentication flag to native Android preferences so
+  /// background services only enforce unplanned-day lockdown while signed in.
+  static Future<void> syncNativeAuthState(bool isAuthenticated) async {
+    try {
+      await _platform.invokeMethod('setUserAuthenticated', {
+        'authenticated': isAuthenticated,
+      });
+      if (!isAuthenticated) {
+        await _platform.invokeMethod('disableLockdown');
+      }
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Failed to sync native lockdown auth state: $e',
+        e,
+        st,
+      );
+    }
+  }
 
   @override
   Future<bool> build() async {
+    _boundaryTimer?.cancel();
+    _pollingTimer?.cancel();
+
+    ref.onDispose(() {
+      _boundaryTimer?.cancel();
+      _pollingTimer?.cancel();
+      try {
+        _platform.setMethodCallHandler(null);
+      } catch (_) {}
+    });
+
     try {
-      final isLocked = await _checkLockdownStatus();
-      await _syncNativeLockdown(isLocked);
+      _platform.setMethodCallHandler((call) async {
+        if (call.method == 'onTotalLockdownTriggered' && ref.mounted) {
+          await reevaluate();
+        }
+        return null;
+      });
+    } catch (_) {}
+
+    final authAsync = ref.watch(authControllerProvider);
+    if (authAsync.isLoading && !authAsync.hasValue) {
+      return false;
+    }
+
+    final isAuthenticated = authAsync.value != null;
+    unawaited(syncNativeAuthState(isAuthenticated));
+
+    try {
+      final now = ref.read(timeServiceProvider).now();
+      final isLocked = await _evaluateLockdown(
+        isAuthenticated: isAuthenticated,
+        localNow: now,
+      );
+      if (!ref.mounted) return false;
+      _scheduleTimers(now);
+      unawaited(
+        _syncNativeLockdown(
+          isLocked,
+          dayKey: DailyPlanEligibility.formatDateKey(now),
+        ),
+      );
       return isLocked;
     } catch (e, st) {
       AppLogger.instance.warning('Error in LockdownController: $e', e, st);
@@ -21,71 +90,103 @@ class LockdownController extends AsyncNotifier<bool> {
     }
   }
 
-  Future<bool> _checkLockdownStatus() async {
-    final now = DateTime.now();
-
-    // 1. If it's before 7:00 AM, no lockdown
-    if (now.hour < 7) {
+  Future<bool> _evaluateLockdown({
+    required bool isAuthenticated,
+    required DateTime localNow,
+  }) async {
+    if (!isAuthenticated) {
+      return false;
+    }
+    if (localNow.hour < DailyPlanEligibility.lockdownStartHour) {
       return false;
     }
 
-    // 2. Check if the user has a ScheduleTemplate for today.
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
-    final dateKey = '$y-$m-$d';
-
-    final allTemplates = await scheduleRepository.getAllTemplates();
-    final todayWeekday = now.weekday; // 1 = Monday, 7 = Sunday
-
-    final hasTemplateToday = allTemplates.any((t) {
-      if (t.dateKey == dateKey) return true;
-      if (t.recurrenceRules.contains(todayWeekday)) return true;
-      return false;
-    });
-
-    if (hasTemplateToday) {
-      return false; // Day is planned -> unlock!
-    }
-
-    // 3. Check if any active occurrences exist for today
-    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(
-      now,
-    );
-    if (occurrencesToday.isNotEmpty) {
-      return false;
-    }
-
-    // 4. NEW FIX: Check if the user has manually created ANY tasks today.
-    // This ensures the wall drops immediately even if template creation is delayed.
     final taskRepository = ref.read(taskRepositoryProvider);
+
     final allTasks = await taskRepository.getAllTasks();
-    final hasTaskToday = allTasks.any((t) {
-      final localCreated = t.createdAt.toLocal();
-      return localCreated.year == now.year &&
-          localCreated.month == now.month &&
-          localCreated.day == now.day;
-    });
+    final allTemplates = await scheduleRepository.getAllTemplates();
+    final occurrencesToday = await scheduleRepository.getOccurrencesForDate(
+      localNow,
+    );
 
-    if (hasTaskToday) {
-      return false; // User created a task today -> unlock!
-    }
-
-    // Passed 7:00 AM and NO schedule/task for today -> LOCKDOWN
-    return true;
+    return DailyPlanEligibility.shouldLockdownAt(
+      isAuthenticated: isAuthenticated,
+      localNow: localNow,
+      tasks: allTasks,
+      templates: allTemplates,
+      occurrencesForDate: occurrencesToday,
+    );
   }
 
-  /// Call this after the user creates a schedule/task to immediately remove the lock
+  void _scheduleTimers(DateTime now) {
+    _boundaryTimer?.cancel();
+    _pollingTimer?.cancel();
+
+    final DateTime nextBoundary;
+    if (now.hour < DailyPlanEligibility.lockdownStartHour) {
+      nextBoundary = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        DailyPlanEligibility.lockdownStartHour,
+        0,
+        1,
+      );
+    } else {
+      nextBoundary = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).add(const Duration(days: 1, seconds: 2));
+    }
+
+    final delta = nextBoundary.difference(now);
+    final safeDelay = delta.isNegative ? const Duration(seconds: 1) : delta;
+    _boundaryTimer = Timer(safeDelay, () {
+      if (ref.mounted) {
+        unawaited(reevaluate());
+      }
+    });
+
+    // Periodic safety check catches OS wall-clock or timezone shifts while app stays open.
+    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (ref.mounted) {
+        unawaited(reevaluate());
+      }
+    });
+  }
+
+  /// Re-evaluates lockdown status immediately (e.g. on app resume, task/schedule
+  /// mutations, logout, or crossing 07:00 / midnight boundaries).
   Future<void> reevaluate() async {
     try {
       if (!ref.mounted) return;
-      state = const AsyncLoading();
-      final isLocked = await _checkLockdownStatus();
+      final authAsync = ref.read(authControllerProvider);
+      if (authAsync.isLoading && !authAsync.hasValue) {
+        return;
+      }
+
+      final isAuthenticated = authAsync.value != null;
+      unawaited(syncNativeAuthState(isAuthenticated));
+
+      final now = ref.read(timeServiceProvider).now();
+      final isLocked = await _evaluateLockdown(
+        isAuthenticated: isAuthenticated,
+        localNow: now,
+      );
       if (!ref.mounted) return;
-      await _syncNativeLockdown(isLocked); // Tell Android to un-pin the screen
-      if (!ref.mounted) return;
-      state = AsyncData(isLocked);
+
+      _scheduleTimers(now);
+      if (state.value != isLocked || state.isLoading || state.hasError) {
+        state = AsyncData(isLocked);
+      }
+      unawaited(
+        _syncNativeLockdown(
+          isLocked,
+          dayKey: DailyPlanEligibility.formatDateKey(now),
+        ),
+      );
     } catch (e, st) {
       AppLogger.instance.warning(
         'Error in LockdownController.reevaluate: $e',
@@ -95,13 +196,13 @@ class LockdownController extends AsyncNotifier<bool> {
     }
   }
 
-  /// Tells the Android OS to physically lock or unlock the Home gestures
-  Future<void> _syncNativeLockdown(bool isLocked) async {
+  /// Tells Android native services to enable or disable physical app lockdown.
+  Future<void> _syncNativeLockdown(bool isLocked, {String? dayKey}) async {
     try {
       if (isLocked) {
-        await _platform.invokeMethod('enableLockdown');
+        await _platform.invokeMethod('enableLockdown', {'dayKey': ?dayKey});
       } else {
-        await _platform.invokeMethod('disableLockdown');
+        await _platform.invokeMethod('disableLockdown', {'dayKey': ?dayKey});
       }
     } catch (e, st) {
       AppLogger.instance.warning('Failed to sync native lockdown: $e', e, st);

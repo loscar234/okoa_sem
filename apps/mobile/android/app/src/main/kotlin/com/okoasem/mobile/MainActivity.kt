@@ -24,9 +24,18 @@ private val CAPABILITY_CHANNEL = "com.okoasem/platform_capabilities"
 private val LOCKDOWN_CHANNEL = "com.okoasem.mobile/lockdown"
 private var stepSensorAdapter: StepSensorAdapter? = null
 private var pendingBlockedPackage: String? = null
+private var pendingTotalLockdownTrigger: Boolean = false
 
 override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    val prefs = applicationContext.getSharedPreferences(EnforcementPolicyValidator.PREFS_NAME, Context.MODE_PRIVATE)
+    EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+        context = applicationContext,
+        prefs = prefs,
+        nowWallMs = System.currentTimeMillis(),
+        forceRefresh = true,
+    )
+    DailyLockdownReceiver.scheduleNextAlarms(applicationContext)
     // Start autonomous enforcement foreground service on launch
     EnforcementForegroundService.start(applicationContext)
 }
@@ -39,17 +48,41 @@ override fun onNewIntent(intent: Intent) {
 
 override fun onResume() {
     super.onResume()
+    val prefs = applicationContext.getSharedPreferences(EnforcementPolicyValidator.PREFS_NAME, Context.MODE_PRIVATE)
+    EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+        context = applicationContext,
+        prefs = prefs,
+        nowWallMs = System.currentTimeMillis(),
+        forceRefresh = true,
+    )
+    DailyLockdownReceiver.scheduleNextAlarms(applicationContext)
     handleBlockedPackageIntent(intent)
     EnforcementForegroundService.start(applicationContext)
 }
 
 private fun handleBlockedPackageIntent(intent: Intent?) {
-    val blockedPackage = intent?.getStringExtra("blocked_package")
-    val taskTitle = intent?.getStringExtra("active_task_title")
-    val isTaskStarted = intent?.getBooleanExtra("task_started_trigger", false) ?: false
+    val safeIntent = intent ?: return
+    val isTotalLockdownTrigger = safeIntent.getBooleanExtra("is_total_lockdown", false)
+    if (isTotalLockdownTrigger) {
+        safeIntent.removeExtra("is_total_lockdown")
+        safeIntent.removeExtra("blocked_package")
+        safeIntent.removeExtra("task_started_trigger")
+        pendingBlockedPackage = null
+        val messenger = flutterEngine?.dartExecutor?.binaryMessenger
+        if (messenger != null) {
+            MethodChannel(messenger, LOCKDOWN_CHANNEL).invokeMethod("onTotalLockdownTriggered", null)
+        } else {
+            pendingTotalLockdownTrigger = true
+        }
+        return
+    }
+
+    val blockedPackage = safeIntent.getStringExtra("blocked_package")
+    val taskTitle = safeIntent.getStringExtra("active_task_title")
+    val isTaskStarted = safeIntent.getBooleanExtra("task_started_trigger", false)
     if (!blockedPackage.isNullOrEmpty() || isTaskStarted) {
-        intent.removeExtra("blocked_package")
-        intent.removeExtra("task_started_trigger")
+        safeIntent.removeExtra("blocked_package")
+        safeIntent.removeExtra("task_started_trigger")
         val pkg = if (!blockedPackage.isNullOrEmpty()) blockedPackage else "Application"
         pendingBlockedPackage = pkg
         val messenger = flutterEngine?.dartExecutor?.binaryMessenger
@@ -67,12 +100,41 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 
     stepSensorAdapter = StepSensorAdapter(applicationContext, flutterEngine.dartExecutor.binaryMessenger).apply { setup() }
 
-    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LOCKDOWN_CHANNEL).setMethodCallHandler { call, result ->
+    val lockdownChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LOCKDOWN_CHANNEL)
+    lockdownChannel.setMethodCallHandler { call, result ->
         when (call.method) {
-            "enableLockdown" -> { EnforcementAccessibilityService.isTotalLockdownActive = true; result.success(null) }
-            "disableLockdown" -> { EnforcementAccessibilityService.isTotalLockdownActive = false; result.success(null) }
+            "enableLockdown" -> {
+                val dayKey = call.argument<String>("dayKey")
+                EnforcementPolicyValidator.setLockdownStateFromFlutter(applicationContext, true, dayKey)
+                result.success(null)
+            }
+            "disableLockdown" -> {
+                val dayKey = call.argument<String>("dayKey")
+                EnforcementPolicyValidator.setLockdownStateFromFlutter(applicationContext, false, dayKey)
+                result.success(null)
+            }
+            "setUserAuthenticated" -> {
+                val authenticated = call.argument<Boolean>("authenticated") ?: false
+                EnforcementPolicyValidator.setUserAuthenticated(applicationContext, authenticated)
+                result.success(null)
+            }
+            "evaluateTotalLockdownNow" -> {
+                val prefs = applicationContext.getSharedPreferences(EnforcementPolicyValidator.PREFS_NAME, Context.MODE_PRIVATE)
+                val decision = EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+                    context = applicationContext,
+                    prefs = prefs,
+                    nowWallMs = System.currentTimeMillis(),
+                    forceRefresh = true,
+                )
+                result.success(decision.isTotalLockdownActive)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    if (pendingTotalLockdownTrigger) {
+        pendingTotalLockdownTrigger = false
+        lockdownChannel.invokeMethod("onTotalLockdownTriggered", null)
     }
 
     val enforcementChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL)

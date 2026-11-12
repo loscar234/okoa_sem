@@ -228,13 +228,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           location == '/forgot-password' ||
           location == '/reset-password';
 
-      // Exception: The user must be able to create a task to escape the lock, or view restrictions
+      // Exception: The user must be able to create a task or schedule to escape the lock
       final isEscapeRoute =
           location.startsWith('/tasks') ||
           location.startsWith('/schedules') ||
           location == '/planning' ||
-          location == '/locked' ||
-          location == '/restricted';
+          location == '/locked';
 
       // b) If onboarding is false, force redirect to /onboarding
       if (!isOnboardingCompleted) {
@@ -281,6 +280,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   Future<void> navigateToRestriction(String blockedPackage) async {
     if (blockedPackage.isEmpty) return;
     try {
+      await ref.read(lockdownControllerProvider.notifier).reevaluate();
+      if (ref.read(lockdownControllerProvider).value == true) {
+        AppLogger.instance.info(
+          'navigateToRestriction suppressed for $blockedPackage: unplanned-day lockdown is active.',
+        );
+        return;
+      }
+
       final allowed = await ref
           .read(enforcementControllerProvider.notifier)
           .revalidateRestrictionTrigger(blockedPackage: blockedPackage);
