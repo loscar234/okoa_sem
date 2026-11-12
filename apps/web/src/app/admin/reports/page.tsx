@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useState } from "react";
@@ -105,7 +104,8 @@ export default function AdminReportsPage() {
           Excel Telemetry & Compliance Reports
         </h1>
         <p className="text-xs text-slate-400 mt-1">
-          Export verified platform data into sanitized Microsoft Excel (.xlsx) workbooks with formula injection defense.
+          Export verified platform data into sanitized Microsoft Excel (.xlsx)
+          workbooks with formula injection defense.
         </p>
       </div>
 
@@ -143,7 +143,9 @@ export default function AdminReportsPage() {
         >
           <Download className="h-4 w-4" />
           <span>
-            {downloading ? "Preparing Workbook..." : "Download Selected Report (.xlsx)"}
+            {downloading
+              ? "Preparing Workbook..."
+              : "Download Selected Report (.xlsx)"}
           </span>
         </button>
       </div>
@@ -173,7 +175,9 @@ export default function AdminReportsPage() {
                     {card.badge}
                   </span>
                 </div>
-                <h3 className="text-sm font-bold text-white mb-1.5">{card.title}</h3>
+                <h3 className="text-sm font-bold text-white mb-1.5">
+                  {card.title}
+                </h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
                   {card.description}
                 </p>

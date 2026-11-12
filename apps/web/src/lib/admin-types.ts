@@ -1,0 +1,148 @@
+export interface AdminMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  phoneNumber?: string | null;
+  email?: string | null;
+  role?: string | null;
+  status?: string | null;
+  lastSyncStatus?: string | null;
+  lastReportedPendingCount?: number | null;
+  lastSyncSuccessAt?: string | null;
+  createdAt: string;
+  updatedAt?: string | null;
+  lastLoginAt?: string | null;
+  failedLoginAttempts?: number | null;
+  lockedUntil?: string | null;
+  lastSyncAttemptAt?: string | null;
+}
+
+export interface AdminTask {
+  id: string;
+  title: string;
+  description?: string | null;
+  userId: string;
+  user?: { phoneNumber?: string | null } | null;
+  startTime?: string | null;
+  durationMinutes?: number | null;
+  actualStartTime?: string | null;
+  actualEndTime?: string | null;
+  status?: string | null;
+  targetSteps?: number | null;
+  enforceWithTime?: boolean | null;
+  dailyScheduleId?: string | null;
+  restrictedApps?: string[] | null;
+}
+
+export interface AdminRestriction {
+  id: string;
+  eventType: string;
+  userId: string;
+  user?: { phoneNumber?: string | null } | null;
+  outcome: string;
+  reason?: string | null;
+  restrictedCount?: number | null;
+  occurredAt: string;
+}
+
+export interface AdminPayment {
+  id: string;
+  amount: number;
+  userId: string;
+  user?: { phoneNumber?: string | null } | null;
+  receiptNumber?: string | null;
+  checkoutRequestId?: string | null;
+  status: string;
+  createdAt: string;
+  confirmedAt?: string | null;
+}
+
+export interface AdminSyncBatch {
+  id: string;
+  deviceId?: string | null;
+  status?: string | null;
+  acceptedCount?: number | null;
+  rejectedCount?: number | null;
+  receivedAt?: string | null;
+  processedAt?: string | null;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  action: string;
+  adminId?: string | null;
+  admin?: { email?: string | null } | null;
+  resource: string;
+  targetId?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+}
+
+export interface AdminSession {
+  id: string;
+  createdAt: string;
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  revokedAt?: string | null;
+}
+
+export interface AdminAccount {
+  id: string;
+  email: string;
+  name?: string | null;
+  role?: string | null;
+  createdAt?: string | null;
+}
+
+export interface AdminActivity {
+  id: string;
+  type?: string | null;
+  title?: string | null;
+  description?: string | null;
+  createdAt: string;
+  userId?: string | null;
+  userPhone?: string | null;
+  reason?: string | null;
+  outcome?: string | null;
+  status?: string | null;
+  timestamp?: string | null;
+}
+
+export interface AdminDashboardStats {
+  users: { total: number; activeToday: number; suspended: number };
+  tasks: { total: number; completedToday: number };
+  restrictions: { total: number; today: number };
+  payments: {
+    totalAmountKes: number;
+    count: number;
+    overridesTodayCount: number;
+  };
+  sync: {
+    activeSyncedDevices: number;
+    totalProcessedMutations: number;
+    totalBatchLogs: number;
+    recentFailures: number;
+  };
+  recentActivity: AdminActivity[];
+  trends: {
+    taskCreations14Days: { date: string; count: number }[];
+    restrictions14Days: { date: string; count: number }[];
+  };
+}
+
+export interface AdminUserDetail extends AdminUserSummary {
+  tasks: AdminTask[];
+  restrictionEvents: AdminRestriction[];
+  paymentTransactions: AdminPayment[];
+}
+
+export function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}

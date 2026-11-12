@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -13,10 +12,17 @@ import {
   Clock,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminAuditLog, AdminMeta } from "@/lib/admin-types";
 
 export default function AdminAuditLogsPage() {
-  const [logs, setLogs] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [logs, setLogs] = useState<AdminAuditLog[]>([]);
+  const [meta, setMeta] = useState<AdminMeta>({
+    total: 0,
+    page: 1,
+    limit: 15,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,15 +41,17 @@ export default function AdminAuditLogsPage() {
       });
       setLogs(res.logs);
       setMeta(res.meta);
-    } catch (err: any) {
-      setError(err.message || "Failed to load audit logs");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load audit logs"));
     } finally {
       setLoading(false);
     }
   }, [page, action]);
 
   useEffect(() => {
-    fetchLogs();
+    queueMicrotask(() => {
+      void fetchLogs();
+    });
   }, [fetchLogs]);
 
   return (
@@ -55,7 +63,8 @@ export default function AdminAuditLogsPage() {
             Administrative Audit Trail
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Immutable records of every administrator action, status change, and session event.
+            Immutable records of every administrator action, status change, and
+            session event.
           </p>
         </div>
         <button
@@ -63,7 +72,9 @@ export default function AdminAuditLogsPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-medium transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+          />
           <span>Refresh</span>
         </button>
       </div>
@@ -116,8 +127,11 @@ export default function AdminAuditLogsPage() {
                   </td>
                 </tr>
               ) : logs.length > 0 ? (
-                logs.map((log: any) => (
-                  <tr key={log.id} className="hover:bg-slate-800/30 transition-colors">
+                logs.map((log: AdminAuditLog) => (
+                  <tr
+                    key={log.id}
+                    className="hover:bg-slate-800/30 transition-colors"
+                  >
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
                         {log.action}
@@ -158,7 +172,8 @@ export default function AdminAuditLogsPage() {
         {/* Pagination Bar */}
         <div className="p-4 border-t border-slate-800 bg-[#0C0E14] flex items-center justify-between text-xs text-slate-400">
           <div>
-            Showing <span className="font-semibold text-white">{logs.length}</span> of{" "}
+            Showing{" "}
+            <span className="font-semibold text-white">{logs.length}</span> of{" "}
             <span className="font-semibold text-white">{meta.total}</span> logs
           </div>
           <div className="flex items-center gap-2">
@@ -173,7 +188,9 @@ export default function AdminAuditLogsPage() {
               Page {page} of {meta.totalPages || 1}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(meta.totalPages || 1, p + 1))}
+              onClick={() =>
+                setPage((p) => Math.min(meta.totalPages || 1, p + 1))
+              }
               disabled={page >= (meta.totalPages || 1)}
               className="p-1.5 rounded-lg border border-slate-800 bg-[#090A0F] text-slate-300 disabled:opacity-40 hover:bg-slate-800"
             >

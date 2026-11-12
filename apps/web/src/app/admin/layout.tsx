@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -53,17 +52,18 @@ export default function AdminLayout({
   const isLoginPage = pathname === "/admin/login";
 
   useEffect(() => {
-    if (isLoginPage) {
-      setLoading(false);
-      return;
-    }
+    if (isLoginPage) return;
 
     let isMounted = true;
     adminApi
       .getMe()
       .then((res) => {
         if (isMounted) {
-          setAdmin(res.admin);
+          setAdmin({
+            ...res.admin,
+            name: res.admin.name ?? "System Administrator",
+            role: res.admin.role ?? "ADMIN",
+          });
           setLoading(false);
         }
       })
@@ -99,7 +99,9 @@ export default function AdminLayout({
     return (
       <div className="min-h-screen bg-[#090A0F] text-slate-200 flex flex-col items-center justify-center gap-3">
         <RefreshCw className="h-7 w-7 animate-spin text-emerald-400" />
-        <p className="text-sm text-slate-400">Authenticating OKOA SEM Admin Portal...</p>
+        <p className="text-sm text-slate-400">
+          Authenticating OKOA SEM Admin Portal...
+        </p>
       </div>
     );
   }
@@ -165,7 +167,9 @@ export default function AdminLayout({
                     : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
                 }`}
               >
-                <Icon className={`h-4 w-4 ${isActive ? "text-emerald-400" : "text-slate-400"}`} />
+                <Icon
+                  className={`h-4 w-4 ${isActive ? "text-emerald-400" : "text-slate-400"}`}
+                />
                 <span>{item.label}</span>
               </Link>
             );
@@ -179,7 +183,9 @@ export default function AdminLayout({
               <p className="text-xs font-medium text-slate-200 truncate">
                 {admin?.name || "Administrator"}
               </p>
-              <p className="text-[11px] text-slate-400 truncate">{admin?.email}</p>
+              <p className="text-[11px] text-slate-400 truncate">
+                {admin?.email}
+              </p>
             </div>
             <button
               type="button"
@@ -232,9 +238,7 @@ export default function AdminLayout({
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-4 lg:p-8 overflow-y-auto">
-          {children}
-        </main>
+        <main className="flex-1 p-4 lg:p-8 overflow-y-auto">{children}</main>
       </div>
     </div>
   );

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -15,10 +14,17 @@ import {
   Eye,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminMeta, AdminUserSummary } from "@/lib/admin-types";
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [meta, setMeta] = useState<AdminMeta>({
+    total: 0,
+    page: 1,
+    limit: 15,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,15 +47,17 @@ export default function AdminUsersPage() {
       });
       setUsers(res.users);
       setMeta(res.meta);
-    } catch (err: any) {
-      setError(err.message || "Failed to retrieve user directory");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to retrieve user directory"));
     } finally {
       setLoading(false);
     }
   }, [page, search, status, role]);
 
   useEffect(() => {
-    fetchUsers();
+    queueMicrotask(() => {
+      void fetchUsers();
+    });
   }, [fetchUsers]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -67,7 +75,8 @@ export default function AdminUsersPage() {
             User Directory
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Student accounts, enrollment status, device synchronization telemetry.
+            Student accounts, enrollment status, device synchronization
+            telemetry.
           </p>
         </div>
         <button
@@ -75,14 +84,19 @@ export default function AdminUsersPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-medium transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+          />
           <span>Refresh</span>
         </button>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-[#10121A] border border-slate-800/80 flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="relative flex-1 max-w-md"
+        >
           <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-500" />
           <input
             type="text"
@@ -152,8 +166,11 @@ export default function AdminUsersPage() {
                   </td>
                 </tr>
               ) : users.length > 0 ? (
-                users.map((u: any) => (
-                  <tr key={u.id} className="hover:bg-slate-800/30 transition-colors">
+                users.map((u: AdminUserSummary) => (
+                  <tr
+                    key={u.id}
+                    className="hover:bg-slate-800/30 transition-colors"
+                  >
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <div className="h-8 w-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 font-semibold">
@@ -195,8 +212,8 @@ export default function AdminUsersPage() {
                               u.lastSyncStatus === "SUCCESS"
                                 ? "text-emerald-400"
                                 : u.lastSyncStatus === "FAILED"
-                                ? "text-rose-400"
-                                : "text-slate-400"
+                                  ? "text-rose-400"
+                                  : "text-slate-400"
                             }`}
                           >
                             {u.lastSyncStatus || "IDLE"}
@@ -210,7 +227,7 @@ export default function AdminUsersPage() {
                         <span className="text-[10px] text-slate-500">
                           {u.lastSyncSuccessAt
                             ? `Last sync: ${new Date(
-                                u.lastSyncSuccessAt
+                                u.lastSyncSuccessAt,
                               ).toLocaleDateString()}`
                             : "Never synced"}
                         </span>
@@ -244,7 +261,8 @@ export default function AdminUsersPage() {
         {/* Pagination Bar */}
         <div className="p-4 border-t border-slate-800 bg-[#0C0E14] flex items-center justify-between text-xs text-slate-400">
           <div>
-            Showing <span className="font-semibold text-white">{users.length}</span> of{" "}
+            Showing{" "}
+            <span className="font-semibold text-white">{users.length}</span> of{" "}
             <span className="font-semibold text-white">{meta.total}</span> users
           </div>
           <div className="flex items-center gap-2">
@@ -259,7 +277,9 @@ export default function AdminUsersPage() {
               Page {page} of {meta.totalPages || 1}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(meta.totalPages || 1, p + 1))}
+              onClick={() =>
+                setPage((p) => Math.min(meta.totalPages || 1, p + 1))
+              }
               disabled={page >= (meta.totalPages || 1)}
               className="p-1.5 rounded-lg border border-slate-800 bg-[#090A0F] text-slate-300 disabled:opacity-40 hover:bg-slate-800"
             >

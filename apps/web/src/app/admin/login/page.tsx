@@ -1,9 +1,15 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, Lock, Mail, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
+import {
+  ShieldCheck,
+  Lock,
+  Mail,
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+} from "lucide-react";
 import { adminApi, AdminApiError } from "@/lib/admin-api";
 
 export default function AdminLoginPage() {
@@ -21,10 +27,12 @@ export default function AdminLoginPage() {
     try {
       await adminApi.login({ email, password });
       router.replace("/admin");
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof AdminApiError) {
         if (err.status === 429) {
-          setError("Too many login attempts. Account temporarily locked for 15 minutes.");
+          setError(
+            "Too many login attempts. Account temporarily locked for 15 minutes.",
+          );
         } else {
           setError(err.message || "Invalid administrative credentials.");
         }
@@ -47,7 +55,8 @@ export default function AdminLoginPage() {
             OKOA SEM Admin Console
           </h1>
           <p className="text-xs text-slate-400 mt-1.5 max-w-xs">
-            Private administrative portal for platform monitoring, compliance oversight, and telemetry audits.
+            Private administrative portal for platform monitoring, compliance
+            oversight, and telemetry audits.
           </p>
         </div>
 
@@ -124,7 +133,8 @@ export default function AdminLoginPage() {
 
         <div className="mt-6 pt-6 border-t border-slate-800/80 text-center">
           <p className="text-[11px] text-slate-500">
-            Protected under strict audit logging and rate limiting. Unauthorized access attempts are monitored and recorded.
+            Protected under strict audit logging and rate limiting. Unauthorized
+            access attempts are monitored and recorded.
           </p>
         </div>
       </div>

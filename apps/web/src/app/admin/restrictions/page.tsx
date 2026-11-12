@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
@@ -13,10 +12,17 @@ import {
   Smartphone,
 } from "lucide-react";
 import { adminApi } from "@/lib/admin-api";
+import { getErrorMessage } from "@/lib/admin-types";
+import type { AdminMeta, AdminRestriction } from "@/lib/admin-types";
 
 export default function AdminRestrictionsPage() {
-  const [restrictions, setRestrictions] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [restrictions, setRestrictions] = useState<AdminRestriction[]>([]);
+  const [meta, setMeta] = useState<AdminMeta>({
+    total: 0,
+    page: 1,
+    limit: 15,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,15 +41,17 @@ export default function AdminRestrictionsPage() {
       });
       setRestrictions(res.restrictions);
       setMeta(res.meta);
-    } catch (err: any) {
-      setError(err.message || "Failed to load restriction events");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Failed to load restriction events"));
     } finally {
       setLoading(false);
     }
   }, [page, eventType]);
 
   useEffect(() => {
-    fetchRestrictions();
+    queueMicrotask(() => {
+      void fetchRestrictions();
+    });
   }, [fetchRestrictions]);
 
   return (
@@ -55,7 +63,8 @@ export default function AdminRestrictionsPage() {
             Restriction & Enforcement Monitor
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Task-based blocks, step-gated restrictions, and 7:00 AM unplanned-day lockdowns.
+            Task-based blocks, step-gated restrictions, and 7:00 AM
+            unplanned-day lockdowns.
           </p>
         </div>
         <button
@@ -63,7 +72,9 @@ export default function AdminRestrictionsPage() {
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-medium transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+          />
           <span>Refresh</span>
         </button>
       </div>
@@ -117,8 +128,11 @@ export default function AdminRestrictionsPage() {
                   </td>
                 </tr>
               ) : restrictions.length > 0 ? (
-                restrictions.map((r: any) => (
-                  <tr key={r.id} className="hover:bg-slate-800/30 transition-colors">
+                restrictions.map((r: AdminRestriction) => (
+                  <tr
+                    key={r.id}
+                    className="hover:bg-slate-800/30 transition-colors"
+                  >
                     <td className="py-3.5 px-4 font-semibold text-slate-200">
                       {r.eventType}
                     </td>
@@ -136,10 +150,10 @@ export default function AdminRestrictionsPage() {
                           r.outcome === "ACTIVATED"
                             ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                             : r.outcome === "RELEASED"
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                            : r.outcome === "OVERRIDDEN"
-                            ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
-                            : "bg-slate-800 text-slate-300"
+                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                              : r.outcome === "OVERRIDDEN"
+                                ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                                : "bg-slate-800 text-slate-300"
                         }`}
                       >
                         {r.outcome}
@@ -173,8 +187,12 @@ export default function AdminRestrictionsPage() {
         {/* Pagination Bar */}
         <div className="p-4 border-t border-slate-800 bg-[#0C0E14] flex items-center justify-between text-xs text-slate-400">
           <div>
-            Showing <span className="font-semibold text-white">{restrictions.length}</span> of{" "}
-            <span className="font-semibold text-white">{meta.total}</span> events
+            Showing{" "}
+            <span className="font-semibold text-white">
+              {restrictions.length}
+            </span>{" "}
+            of <span className="font-semibold text-white">{meta.total}</span>{" "}
+            events
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -188,7 +206,9 @@ export default function AdminRestrictionsPage() {
               Page {page} of {meta.totalPages || 1}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(meta.totalPages || 1, p + 1))}
+              onClick={() =>
+                setPage((p) => Math.min(meta.totalPages || 1, p + 1))
+              }
               disabled={page >= (meta.totalPages || 1)}
               className="p-1.5 rounded-lg border border-slate-800 bg-[#090A0F] text-slate-300 disabled:opacity-40 hover:bg-slate-800"
             >
