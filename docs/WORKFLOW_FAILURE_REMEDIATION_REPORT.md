@@ -206,11 +206,14 @@ The remediation adds one in-memory `AppDatabase` per widget test, overrides `app
 
 At the time of this report:
 
-- `main` points to the latest report update after verified code commit `f9c20c0` and its documentation follow-up.
+- `main` points to the latest report update after verified compatibility commit `362a101` and this documentation follow-up.
 - Mobile Quality #150 passed.
 - Security Checks #187 passed.
 - Mobile Quality #152 passed after the #151 remediation.
 - Security Checks #190 passed after the #151 remediation.
+- Mobile Quality #163 passed after the #162 remediation.
+- Android Native Quality #35 passed after the #34 remediation.
+- Security Checks #205 passed after the #162/#34 remediation.
 - The working tree is clean after the remediation and report update.
 - The production current-day filtering and dashboard behavior remain intact; only deterministic test fixtures and formatting were changed for #147–#149.
 
@@ -233,9 +236,13 @@ Workflow [Android Native Quality #34](https://github.com/loscar234/okoa_sem/acti
 - Updated `.github/workflows/mobile-quality.yml` to run `flutter analyze --no-fatal-infos`. Informational diagnostics remain visible in CI, while actual errors and warnings continue to fail the quality gate.
 - No application behavior, enforcement policy, payment flow, or native lockdown logic was changed.
 
-### Verification status
+### Final verification
 
-Replacement Mobile Quality and Android Native Quality runs will provide the final verification for this addendum.
+- [Mobile Quality #163 — passed](https://github.com/loscar234/okoa_sem/actions/runs/43170809624)
+- [Android Native Quality #35 — passed](https://github.com/loscar234/okoa_sem/actions/runs/43170809732)
+- [Security Checks #205 — passed](https://github.com/loscar234/okoa_sem/actions/runs/43170809592)
+- The replacement runs passed after formatting, analysis, Android assembly, lint, and native unit-test gates completed.
+- Remediation commit: `362a101`.
 
 ## Scope and limitations
 
