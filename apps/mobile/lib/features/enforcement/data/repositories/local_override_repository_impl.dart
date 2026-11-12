@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../sync/data/services/sync_coordinator_service.dart';
+import '../../../sync/domain/entities/sync_mutation.dart';
 import '../../domain/entities/override_session_entity.dart';
 import '../../domain/repositories/override_repository.dart';
 import '../../domain/services/override_policy_engine.dart';
@@ -12,8 +14,9 @@ import '../mappers/override_session_mapper.dart';
 /// Enforces transactional allowance checks and the "Consumed on Acceptance" rule.
 class LocalOverrideRepositoryImpl implements OverrideRepository {
   final AppDatabase database;
+  final SyncCoordinatorService? syncCoordinator;
 
-  LocalOverrideRepositoryImpl(this.database);
+  LocalOverrideRepositoryImpl(this.database, [this.syncCoordinator]);
 
   @override
   Future<List<OverrideSessionEntity>> getOverridesForDay(
@@ -180,6 +183,22 @@ class LocalOverrideRepositoryImpl implements OverrideRepository {
       );
 
       await database.into(database.localOverrideRecords).insert(companion);
+
+      await syncCoordinator?.queueMutation(
+        entityId: recordId,
+        entityType: SyncEntityType.override,
+        action: SyncAction.upsert,
+        payload: {
+          'occurrenceId': occurrenceId,
+          'taskId': taskId,
+          'createdAt': nowUtc.toIso8601String(),
+          'expiresAt': expiresAt.toIso8601String(),
+          'localDayKey': localDayKey,
+          'status': 'ACTIVE',
+          'isEmergency': isEmergency,
+          'reason': reason.trim(),
+        },
+      );
 
       return OverrideSessionEntity(
         id: recordId,

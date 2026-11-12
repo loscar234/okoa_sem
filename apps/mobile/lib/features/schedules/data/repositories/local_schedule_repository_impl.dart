@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../../../enforcement/domain/services/enforcement_policy_engine.dart';
+import '../../../sync/data/services/sync_coordinator_service.dart';
+import '../../../sync/domain/entities/sync_mutation.dart';
 import '../../../tasks/data/mappers/task_mapper.dart';
 import '../../domain/entities/schedule_occurrence_entity.dart';
 import '../../domain/entities/schedule_template_entity.dart';
@@ -14,8 +16,9 @@ import '../mappers/schedule_template_mapper.dart';
 /// Concrete implementation of [ScheduleRepository] backed by Drift SQLite database.
 class LocalScheduleRepositoryImpl implements ScheduleRepository {
   final AppDatabase database;
+  final SyncCoordinatorService? syncCoordinator;
 
-  LocalScheduleRepositoryImpl(this.database);
+  LocalScheduleRepositoryImpl(this.database, [this.syncCoordinator]);
 
   @override
   Future<void> createOneTimeSchedule(
@@ -42,6 +45,34 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
             .into(database.localScheduleOccurrences)
             .insert(occurrence.toCompanion());
       });
+
+      await syncCoordinator?.queueMutation(
+        entityId: template.id,
+        entityType: SyncEntityType.scheduleTemplate,
+        action: SyncAction.upsert,
+        payload: {
+          'name': template.name,
+          'startTime': template.startTime,
+          'endTime': template.endTime,
+          'daysOfWeek': template.recurrenceRules,
+          'recurrenceType': 'daily',
+          'isActive': true,
+        },
+      );
+
+      final dateStr = occurrence.scheduledDate.toIso8601String().substring(0, 10);
+      await syncCoordinator?.queueMutation(
+        entityId: occurrence.id,
+        entityType: SyncEntityType.scheduleOccurrence,
+        action: SyncAction.upsert,
+        payload: {
+          'templateId': template.id,
+          'scheduledDate': dateStr,
+          'status': occurrence.status.toUpperCase(),
+          'actualStartTime': occurrence.actualStartTime?.toUtc().toIso8601String(),
+          'actualEndTime': occurrence.actualEndTime?.toUtc().toIso8601String(),
+        },
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException(
@@ -65,6 +96,20 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       await database
           .into(database.localScheduleTemplates)
           .insert(template.toCompanion());
+
+      await syncCoordinator?.queueMutation(
+        entityId: template.id,
+        entityType: SyncEntityType.scheduleTemplate,
+        action: SyncAction.upsert,
+        payload: {
+          'name': template.name,
+          'startTime': template.startTime,
+          'endTime': template.endTime,
+          'daysOfWeek': template.recurrenceRules,
+          'recurrenceType': 'daily',
+          'isActive': true,
+        },
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException(

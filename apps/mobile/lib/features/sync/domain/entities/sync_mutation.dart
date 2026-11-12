@@ -7,7 +7,8 @@ enum SyncEntityType {
   scheduleOccurrence('SCHEDULE_OCCURRENCE'),
   completion('COMPLETION'),
   override('OVERRIDE'),
-  audit('AUDIT');
+  audit('AUDIT'),
+  restrictionEvent('RESTRICTION_EVENT');
 
   final String wireName;
   const SyncEntityType(this.wireName);
@@ -63,9 +64,11 @@ class SyncMutation {
   Map<String, dynamic> toRemoteJson() {
     return {
       'localId': entityId,
+      'mutationId': id,
       'entityType': entityType.wireName,
       'action': action.wireName,
       'baseVersion': baseVersion,
+      'occurredAt': createdAt.toUtc().toIso8601String(),
       'payload': payload,
     };
   }

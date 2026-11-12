@@ -5,6 +5,8 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/preferences_repository.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../../sync/data/services/sync_coordinator_service.dart';
+import '../../sync/domain/entities/sync_mutation.dart';
 import '../../enforcement/domain/services/enforcement_policy_engine.dart';
 import '../../schedules/data/mappers/schedule_occurrence_mapper.dart';
 import '../../schedules/data/mappers/schedule_template_mapper.dart';
@@ -21,10 +23,12 @@ import '../domain/repositories/movement_session_repository.dart';
 class LocalMovementSessionRepositoryImpl implements MovementSessionRepository {
   final AppDatabase database;
   final PreferencesRepository preferences;
+  final SyncCoordinatorService? syncCoordinator;
 
   LocalMovementSessionRepositoryImpl({
     required this.database,
     required this.preferences,
+    this.syncCoordinator,
   });
 
   static String _checkpointKey(String occurrenceId) =>
@@ -165,6 +169,18 @@ class LocalMovementSessionRepositoryImpl implements MovementSessionRepository {
         );
       }
     });
+
+    await syncCoordinator?.queueMutation(
+      entityId: deterministicRecordId,
+      entityType: SyncEntityType.completion,
+      action: SyncAction.upsert,
+      payload: {
+        'occurrenceId': occurrenceId,
+        'status': status.name.toUpperCase(),
+        'isVerifiedBySystem': isVerifiedBySystem,
+        'completedAt': timestamp.toIso8601String(),
+      },
+    );
   }
 
   /// Validates that [occurrenceId] (either a [LocalScheduleOccurrence] ID or

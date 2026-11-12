@@ -42,17 +42,43 @@ class SyncDeltasDto {
   }
 }
 
+class SyncRejectedDto {
+  final String localId;
+  final String? mutationId;
+  final String reason;
+
+  const SyncRejectedDto({
+    required this.localId,
+    this.mutationId,
+    required this.reason,
+  });
+
+  factory SyncRejectedDto.fromJson(Map<String, dynamic> json) {
+    return SyncRejectedDto(
+      localId: json['localId']?.toString() ?? '',
+      mutationId: json['mutationId']?.toString(),
+      reason: json['reason']?.toString() ?? 'Rejected by server',
+    );
+  }
+}
+
 /// Response payload from backend `POST /sync`.
 class SyncResponseDto {
+  final String? batchId;
   final DateTime serverTimestamp;
   final List<String> applied;
+  final List<String> duplicates;
   final List<SyncConflict> conflicts;
+  final List<SyncRejectedDto> rejected;
   final SyncDeltasDto deltas;
 
   const SyncResponseDto({
+    this.batchId,
     required this.serverTimestamp,
     this.applied = const [],
+    this.duplicates = const [],
     this.conflicts = const [],
+    this.rejected = const [],
     this.deltas = const SyncDeltasDto(),
   });
 
@@ -66,6 +92,9 @@ class SyncResponseDto {
     final appliedList =
         (json['applied'] as List?)?.map((e) => e.toString()).toList() ?? [];
 
+    final duplicatesList =
+        (json['duplicates'] as List?)?.map((e) => e.toString()).toList() ?? [];
+
     final conflictsList =
         (json['conflicts'] as List?)
             ?.map(
@@ -76,14 +105,27 @@ class SyncResponseDto {
             .toList() ??
         [];
 
+    final rejectedList =
+        (json['rejected'] as List?)
+            ?.map(
+              (r) => SyncRejectedDto.fromJson(
+                Map<String, dynamic>.from(r as Map<dynamic, dynamic>),
+              ),
+            )
+            .toList() ??
+        [];
+
     final deltasDto = SyncDeltasDto.fromJson(
       json['deltas'] as Map<String, dynamic>?,
     );
 
     return SyncResponseDto(
+      batchId: json['batchId'] as String?,
       serverTimestamp: serverTimestamp,
       applied: appliedList,
+      duplicates: duplicatesList,
       conflicts: conflictsList,
+      rejected: rejectedList,
       deltas: deltasDto,
     );
   }

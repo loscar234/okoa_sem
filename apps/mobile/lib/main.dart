@@ -21,6 +21,7 @@ import 'features/enforcement/presentation/widgets/enforcement_health_banner.dart
 import 'features/movement/presentation/controllers/movement_tracking_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/planning/presentation/controllers/daily_plan_controller.dart';
+import 'features/sync/presentation/controllers/sync_state_controller.dart';
 import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/settings/presentation/account_lifecycle_section.dart';
 import 'features/settings/presentation/deadline_settings_section.dart';
@@ -157,6 +158,13 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
       try {
         ref.read(enforcementPlatformServiceProvider).startForegroundService();
       } catch (_) {}
+
+      // Initialize offline-to-online sync lifecycle coordinator
+      try {
+        ref.read(syncLifecycleCoordinatorProvider).initialize();
+      } catch (e) {
+        AppLogger.instance.warning('Could not initialize sync coordinator: $e');
+      }
 
       _appBlockedSubscription = ref
           .read(enforcementPlatformServiceProvider)
