@@ -73,6 +73,15 @@ async function main() {
   const destructive = pending.flatMap(({ name, sql }) =>
     [...sql.matchAll(destructivePattern)].map((match) => ({ migration: name, statement: match[0] })),
   );
+  const reviewedAllowlist = new Set(
+    (process.env.MIGRATION_PREFLIGHT_REVIEWED_ALLOWLIST ?? "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean),
+  );
+  const unreviewedDestructive = destructive.filter(
+    ({ migration }) => !reviewedAllowlist.has(migration),
+  );
 
   const report = {
     database: process.env.DATABASE_URL.replace(/:[^:@/]+@/, ":***@"),
@@ -82,12 +91,16 @@ async function main() {
     records,
     pendingMigrations: pending.map((migration) => migration.name),
     destructiveOperations: destructive,
+    reviewedDestructiveMigrations: [...reviewedAllowlist].filter((migration) =>
+      destructive.some((operation) => operation.migration === migration),
+    ),
+    unreviewedDestructiveOperations: unreviewedDestructive,
   };
   console.log(JSON.stringify(report, null, 2));
 
-  if (destructive.length > 0) {
+  if (unreviewedDestructive.length > 0) {
     throw new Error(
-      "Destructive migration operation detected. Review and explicitly approve it before deployment.",
+      "Unreviewed destructive migration operation detected. Review and explicitly approve it before deployment.",
     );
   }
 }
