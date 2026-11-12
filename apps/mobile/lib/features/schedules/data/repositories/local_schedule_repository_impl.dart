@@ -60,7 +60,10 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         },
       );
 
-      final dateStr = occurrence.scheduledDate.toIso8601String().substring(0, 10);
+      final dateStr = occurrence.scheduledDate.toIso8601String().substring(
+        0,
+        10,
+      );
       await syncCoordinator?.queueMutation(
         entityId: occurrence.id,
         entityType: SyncEntityType.scheduleOccurrence,
@@ -69,7 +72,9 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
           'templateId': template.id,
           'scheduledDate': dateStr,
           'status': occurrence.status.toUpperCase(),
-          'actualStartTime': occurrence.actualStartTime?.toUtc().toIso8601String(),
+          'actualStartTime': occurrence.actualStartTime
+              ?.toUtc()
+              .toIso8601String(),
           'actualEndTime': occurrence.actualEndTime?.toUtc().toIso8601String(),
         },
       );

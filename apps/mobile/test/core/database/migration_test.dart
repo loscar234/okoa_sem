@@ -620,12 +620,12 @@ void main() {
     });
 
     test('Database upgrades to v12 adding sync retry columns and local_restriction_events table', () async {
-      final db = AppDatabase(
-        NativeDatabase.memory(),
-      );
+      final db = AppDatabase(NativeDatabase.memory());
 
       // Verify local_restriction_events accepts rows
-      await db.into(db.localRestrictionEvents).insert(
+      await db
+          .into(db.localRestrictionEvents)
+          .insert(
             LocalRestrictionEventsCompanion.insert(
               id: 'test-event-1',
               eventType: 'UNPLANNED_LOCKDOWN',

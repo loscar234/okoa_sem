@@ -183,15 +183,10 @@ class SyncCoordinatorService {
   Future<void> _applySyncSuccess(SyncResponseDto response) async {
     await database.transaction(() async {
       // 1. Delete applied and duplicate mutations from local queue
-      final acknowledged = [
-        ...response.applied,
-        ...response.duplicates,
-      ];
+      final acknowledged = [...response.applied, ...response.duplicates];
       if (acknowledged.isNotEmpty) {
         await (database.delete(database.localSyncQueue)..where(
-              (t) =>
-                  t.entityId.isIn(acknowledged) |
-                  t.id.isIn(acknowledged),
+              (t) => t.entityId.isIn(acknowledged) | t.id.isIn(acknowledged),
             ))
             .go();
       }
@@ -200,15 +195,16 @@ class SyncCoordinatorService {
       if (response.rejected.isNotEmpty) {
         for (final rej in response.rejected) {
           final targetId = rej.mutationId ?? rej.localId;
-          await (database.update(database.localSyncQueue)
-                ..where((t) => t.id.equals(targetId) | t.entityId.equals(targetId)))
+          await (database.update(database.localSyncQueue)..where(
+                (t) => t.id.equals(targetId) | t.entityId.equals(targetId),
+              ))
               .write(
-            LocalSyncQueueCompanion(
-              status: const Value('FAILED'),
-              lastError: Value(rej.reason),
-              lastAttemptAt: Value(DateTime.now().toUtc()),
-            ),
-          );
+                LocalSyncQueueCompanion(
+                  status: const Value('FAILED'),
+                  lastError: Value(rej.reason),
+                  lastAttemptAt: Value(DateTime.now().toUtc()),
+                ),
+              );
         }
       }
 

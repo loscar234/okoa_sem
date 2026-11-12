@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
@@ -56,7 +57,9 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
       );
 
       if (isOnline) {
-        AppLogger.instance.info('Network connectivity restored; triggering sync.');
+        AppLogger.instance.info(
+          'Network connectivity restored; triggering sync.',
+        );
         unawaited(triggerSync(reason: 'connectivity_restored'));
       }
     });
@@ -76,7 +79,9 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
   /// Triggers a synchronization cycle with concurrency protection.
   Future<bool> triggerSync({String reason = 'manual'}) async {
     if (_isSyncing) {
-      AppLogger.instance.info('Sync already in progress; skipping trigger ($reason).');
+      AppLogger.instance.info(
+        'Sync already in progress; skipping trigger ($reason).',
+      );
       return false;
     }
 

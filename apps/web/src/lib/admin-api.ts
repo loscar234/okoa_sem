@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 /**
  * OKOA SEM Admin Portal — Secure API Client
  *

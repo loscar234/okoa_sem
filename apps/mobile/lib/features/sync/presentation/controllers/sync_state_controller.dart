@@ -33,7 +33,9 @@ final syncCoordinatorServiceProvider = Provider<SyncCoordinatorService>((ref) {
 });
 
 /// Provider for [SyncLifecycleCoordinator].
-final syncLifecycleCoordinatorProvider = Provider<SyncLifecycleCoordinator>((ref) {
+final syncLifecycleCoordinatorProvider = Provider<SyncLifecycleCoordinator>((
+  ref,
+) {
   final coordinator = ref.watch(syncCoordinatorServiceProvider);
   final lifecycle = SyncLifecycleCoordinator(syncCoordinator: coordinator);
   ref.onDispose(() => lifecycle.dispose());

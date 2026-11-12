@@ -148,8 +148,9 @@ class LocalSyncQueue extends Table {
   IntColumn get retryCount => integer().withDefault(const Constant(0))();
   DateTimeColumn get lastAttemptAt => dateTime().nullable()();
   TextColumn get lastError => text().nullable()();
-  TextColumn get status =>
-      text().withDefault(const Constant('PENDING'))(); // 'PENDING', 'SYNCING', 'FAILED'
+  TextColumn get status => text().withDefault(
+    const Constant('PENDING'),
+  )(); // 'PENDING', 'SYNCING', 'FAILED'
   DateTimeColumn get createdAt => dateTime()();
 
   @override
@@ -161,8 +162,10 @@ class LocalRestrictionEvents extends Table {
   TextColumn get id => text()();
   TextColumn get taskId => text().nullable()();
   TextColumn get occurrenceId => text().nullable()();
-  TextColumn get eventType => text()(); // 'TASK_BLOCK', 'MOVEMENT_GATE', 'UNPLANNED_LOCKDOWN'
-  TextColumn get outcome => text()(); // 'ACTIVATED', 'RELEASED', 'OVERRIDDEN', 'EXPIRED'
+  TextColumn get eventType =>
+      text()(); // 'TASK_BLOCK', 'MOVEMENT_GATE', 'UNPLANNED_LOCKDOWN'
+  TextColumn get outcome =>
+      text()(); // 'ACTIVATED', 'RELEASED', 'OVERRIDDEN', 'EXPIRED'
   TextColumn get reason => text()();
   IntColumn get restrictedCount => integer().withDefault(const Constant(0))();
   TextColumn get localDayKey => text().nullable()();
