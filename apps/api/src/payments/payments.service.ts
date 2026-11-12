@@ -209,6 +209,7 @@ export class PaymentsService {
             resultCode: 0,
             resultDescription: result.resultDescription,
             mpesaReceiptNumber: result.receiptNumber ?? tx.mpesaReceiptNumber,
+            confirmedAt: tx.confirmedAt ?? new Date(),
           },
         });
         return this.publicTransaction(updated);
@@ -231,7 +232,6 @@ export class PaymentsService {
   }
 
   async handleCallback(payload: Record<string, unknown>) {
-    this.logger.log(`Received Daraja callback: ${JSON.stringify(payload)}`);
     const body = (payload.Body ?? payload.body) as Record<string, unknown> | undefined;
     const callback = (body?.stkCallback ?? body?.StkCallback) as Record<string, unknown> | undefined;
     const checkoutRequestId = callback?.CheckoutRequestID ?? callback?.checkoutRequestId;
@@ -242,6 +242,7 @@ export class PaymentsService {
 
     const rawResultCode = callback?.ResultCode ?? callback?.resultCode;
     const resultCode = Number(rawResultCode);
+    this.logger.log(`Received Daraja callback for checkoutRequestId=${checkoutRequestId} resultCode=${resultCode}`);
     const rawDesc =
       typeof callback?.ResultDesc === 'string'
         ? callback.ResultDesc
@@ -297,6 +298,7 @@ export class PaymentsService {
           resultCode: 0,
           resultDescription: 'Payment confirmed successfully.',
           mpesaReceiptNumber: typeof receipt === 'string' ? receipt : undefined,
+          confirmedAt: tx.confirmedAt ?? new Date(),
           callbackPayload: payload as Prisma.InputJsonValue,
         },
       });

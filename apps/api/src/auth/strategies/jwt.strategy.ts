@@ -20,13 +20,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: JwtPayload) {
     const user = await this.usersService.findById(payload.sub);
-    if (!user) {
+    if (!user || user.status === 'SUSPENDED') {
       throw new UnauthorizedException('User session no longer valid');
     }
     return {
       userId: user.id,
       email: user.email,
       displayName: user.displayName,
+      role: user.role ?? 'STUDENT',
     };
   }
 }

@@ -1,8 +1,11 @@
+import { Type } from 'class-transformer';
 import {
+  IsDate,
   IsEnum,
   IsInt,
   IsNotEmpty,
   IsObject,
+  IsOptional,
   IsString,
   Min,
 } from 'class-validator';
@@ -14,6 +17,7 @@ export enum SyncEntityType {
   COMPLETION = 'COMPLETION',
   OVERRIDE = 'OVERRIDE',
   AUDIT = 'AUDIT',
+  RESTRICTION_EVENT = 'RESTRICTION_EVENT',
 }
 
 export enum SyncAction {
@@ -26,9 +30,13 @@ export class MutationDto {
   @IsNotEmpty()
   localId!: string;
 
+  @IsOptional()
+  @IsString()
+  mutationId?: string;
+
   @IsEnum(SyncEntityType, {
     message:
-      'entityType must be one of: TASK, SCHEDULE_TEMPLATE, SCHEDULE_OCCURRENCE, COMPLETION, OVERRIDE, AUDIT',
+      'entityType must be one of: TASK, SCHEDULE_TEMPLATE, SCHEDULE_OCCURRENCE, COMPLETION, OVERRIDE, AUDIT, RESTRICTION_EVENT',
   })
   entityType!: SyncEntityType;
 
@@ -40,6 +48,11 @@ export class MutationDto {
   @IsInt()
   @Min(0)
   baseVersion!: number;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  occurredAt?: Date;
 
   @IsObject()
   payload!: Record<string, any>;
