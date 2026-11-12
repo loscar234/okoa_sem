@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../sync/data/services/sync_coordinator_service.dart';
+import '../../../sync/domain/entities/sync_mutation.dart';
 import '../../domain/entities/task_entity.dart';
 import '../../domain/repositories/task_repository.dart';
 import '../mappers/task_mapper.dart';
@@ -9,8 +11,9 @@ import '../mappers/task_mapper.dart';
 /// Concrete implementation of [TaskRepository] backed by Drift SQLite database.
 class LocalTaskRepositoryImpl implements TaskRepository {
   final AppDatabase database;
+  final SyncCoordinatorService? syncCoordinator;
 
-  LocalTaskRepositoryImpl(this.database);
+  LocalTaskRepositoryImpl(this.database, [this.syncCoordinator]);
 
   @override
   Future<void> createTask(TaskEntity task) async {
@@ -19,6 +22,21 @@ class LocalTaskRepositoryImpl implements TaskRepository {
         throw const DatabaseException('Task title cannot be empty.');
       }
       await database.into(database.localTasks).insert(task.toCompanion());
+      await syncCoordinator?.queueMutation(
+        entityId: task.id,
+        entityType: SyncEntityType.task,
+        action: SyncAction.upsert,
+        payload: {
+          'title': task.title,
+          'description': task.description,
+          'taskType': task.taskType.name.toUpperCase(),
+          'targetDurationMinutes': task.durationMinutes,
+          'targetStepCount': task.targetSteps,
+          'allowedPackages': task.permittedApps,
+          'isArchived': task.isArchived,
+          'templateId': task.templateId,
+        },
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to create task: ${task.title}', e);
@@ -102,6 +120,22 @@ class LocalTaskRepositoryImpl implements TaskRepository {
       if (rowsAffected == 0) {
         throw TaskNotFoundException(task.id);
       }
+
+      await syncCoordinator?.queueMutation(
+        entityId: task.id,
+        entityType: SyncEntityType.task,
+        action: SyncAction.upsert,
+        payload: {
+          'title': task.title,
+          'description': task.description,
+          'taskType': task.taskType.name.toUpperCase(),
+          'targetDurationMinutes': task.durationMinutes,
+          'targetStepCount': task.targetSteps,
+          'allowedPackages': task.permittedApps,
+          'isArchived': task.isArchived,
+          'templateId': task.templateId,
+        },
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to update task with id ${task.id}', e);
@@ -201,6 +235,13 @@ class LocalTaskRepositoryImpl implements TaskRepository {
           throw TaskNotFoundException(id);
         }
       });
+
+      await syncCoordinator?.queueMutation(
+        entityId: id,
+        entityType: SyncEntityType.task,
+        action: SyncAction.delete,
+        payload: {},
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to delete task with id $id', e);

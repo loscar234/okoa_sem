@@ -53,9 +53,14 @@ export class UsersService {
         throw new NotFoundException('User not found.');
       }
 
+      if (tx.adminSession) await tx.adminSession.deleteMany({ where: { adminUserId: userId } });
       await tx.refreshToken.deleteMany({ where: { userId } });
+      if (tx.restrictionEvent) await tx.restrictionEvent.deleteMany({ where: { userId } });
+      if (tx.syncBatchLog) await tx.syncBatchLog.deleteMany({ where: { userId } });
+      if (tx.syncProcessedMutation) await tx.syncProcessedMutation.deleteMany({ where: { userId } });
       await tx.auditLog.deleteMany({ where: { userId } });
       await tx.overrideRecord.deleteMany({ where: { userId } });
+      if (tx.paymentTransaction) await tx.paymentTransaction.deleteMany({ where: { userId } });
       await tx.completionRecord.deleteMany({ where: { userId } });
       await tx.scheduleOccurrence.deleteMany({ where: { userId } });
       await tx.scheduleTemplate.deleteMany({ where: { userId } });

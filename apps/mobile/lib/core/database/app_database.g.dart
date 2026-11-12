@@ -4020,6 +4020,51 @@ class $LocalSyncQueueTable extends LocalSyncQueue
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _retryCountMeta = const VerificationMeta(
+    'retryCount',
+  );
+  @override
+  late final GeneratedColumn<int> retryCount = GeneratedColumn<int>(
+    'retry_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastAttemptAtMeta = const VerificationMeta(
+    'lastAttemptAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastAttemptAt =
+      GeneratedColumn<DateTime>(
+        'last_attempt_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _lastErrorMeta = const VerificationMeta(
+    'lastError',
+  );
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+    'last_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('PENDING'),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -4039,6 +4084,10 @@ class $LocalSyncQueueTable extends LocalSyncQueue
     action,
     baseVersion,
     payload,
+    retryCount,
+    lastAttemptAt,
+    lastError,
+    status,
     createdAt,
   ];
   @override
@@ -4099,6 +4148,33 @@ class $LocalSyncQueueTable extends LocalSyncQueue
     } else if (isInserting) {
       context.missing(_payloadMeta);
     }
+    if (data.containsKey('retry_count')) {
+      context.handle(
+        _retryCountMeta,
+        retryCount.isAcceptableOrUnknown(data['retry_count']!, _retryCountMeta),
+      );
+    }
+    if (data.containsKey('last_attempt_at')) {
+      context.handle(
+        _lastAttemptAtMeta,
+        lastAttemptAt.isAcceptableOrUnknown(
+          data['last_attempt_at']!,
+          _lastAttemptAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(
+        _lastErrorMeta,
+        lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -4140,6 +4216,22 @@ class $LocalSyncQueueTable extends LocalSyncQueue
         DriftSqlType.string,
         data['${effectivePrefix}payload'],
       )!,
+      retryCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}retry_count'],
+      )!,
+      lastAttemptAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_attempt_at'],
+      ),
+      lastError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error'],
+      ),
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -4161,6 +4253,10 @@ class LocalSyncQueueData extends DataClass
   final String action;
   final int baseVersion;
   final String payload;
+  final int retryCount;
+  final DateTime? lastAttemptAt;
+  final String? lastError;
+  final String status;
   final DateTime createdAt;
   const LocalSyncQueueData({
     required this.id,
@@ -4169,6 +4265,10 @@ class LocalSyncQueueData extends DataClass
     required this.action,
     required this.baseVersion,
     required this.payload,
+    required this.retryCount,
+    this.lastAttemptAt,
+    this.lastError,
+    required this.status,
     required this.createdAt,
   });
   @override
@@ -4180,6 +4280,14 @@ class LocalSyncQueueData extends DataClass
     map['action'] = Variable<String>(action);
     map['base_version'] = Variable<int>(baseVersion);
     map['payload'] = Variable<String>(payload);
+    map['retry_count'] = Variable<int>(retryCount);
+    if (!nullToAbsent || lastAttemptAt != null) {
+      map['last_attempt_at'] = Variable<DateTime>(lastAttemptAt);
+    }
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    map['status'] = Variable<String>(status);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -4192,6 +4300,14 @@ class LocalSyncQueueData extends DataClass
       action: Value(action),
       baseVersion: Value(baseVersion),
       payload: Value(payload),
+      retryCount: Value(retryCount),
+      lastAttemptAt: lastAttemptAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAttemptAt),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+      status: Value(status),
       createdAt: Value(createdAt),
     );
   }
@@ -4208,6 +4324,10 @@ class LocalSyncQueueData extends DataClass
       action: serializer.fromJson<String>(json['action']),
       baseVersion: serializer.fromJson<int>(json['baseVersion']),
       payload: serializer.fromJson<String>(json['payload']),
+      retryCount: serializer.fromJson<int>(json['retryCount']),
+      lastAttemptAt: serializer.fromJson<DateTime?>(json['lastAttemptAt']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+      status: serializer.fromJson<String>(json['status']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -4221,6 +4341,10 @@ class LocalSyncQueueData extends DataClass
       'action': serializer.toJson<String>(action),
       'baseVersion': serializer.toJson<int>(baseVersion),
       'payload': serializer.toJson<String>(payload),
+      'retryCount': serializer.toJson<int>(retryCount),
+      'lastAttemptAt': serializer.toJson<DateTime?>(lastAttemptAt),
+      'lastError': serializer.toJson<String?>(lastError),
+      'status': serializer.toJson<String>(status),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -4232,6 +4356,10 @@ class LocalSyncQueueData extends DataClass
     String? action,
     int? baseVersion,
     String? payload,
+    int? retryCount,
+    Value<DateTime?> lastAttemptAt = const Value.absent(),
+    Value<String?> lastError = const Value.absent(),
+    String? status,
     DateTime? createdAt,
   }) => LocalSyncQueueData(
     id: id ?? this.id,
@@ -4240,6 +4368,12 @@ class LocalSyncQueueData extends DataClass
     action: action ?? this.action,
     baseVersion: baseVersion ?? this.baseVersion,
     payload: payload ?? this.payload,
+    retryCount: retryCount ?? this.retryCount,
+    lastAttemptAt: lastAttemptAt.present
+        ? lastAttemptAt.value
+        : this.lastAttemptAt,
+    lastError: lastError.present ? lastError.value : this.lastError,
+    status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
   );
   LocalSyncQueueData copyWithCompanion(LocalSyncQueueCompanion data) {
@@ -4254,6 +4388,14 @@ class LocalSyncQueueData extends DataClass
           ? data.baseVersion.value
           : this.baseVersion,
       payload: data.payload.present ? data.payload.value : this.payload,
+      retryCount: data.retryCount.present
+          ? data.retryCount.value
+          : this.retryCount,
+      lastAttemptAt: data.lastAttemptAt.present
+          ? data.lastAttemptAt.value
+          : this.lastAttemptAt,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      status: data.status.present ? data.status.value : this.status,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -4267,6 +4409,10 @@ class LocalSyncQueueData extends DataClass
           ..write('action: $action, ')
           ..write('baseVersion: $baseVersion, ')
           ..write('payload: $payload, ')
+          ..write('retryCount: $retryCount, ')
+          ..write('lastAttemptAt: $lastAttemptAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('status: $status, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -4280,6 +4426,10 @@ class LocalSyncQueueData extends DataClass
     action,
     baseVersion,
     payload,
+    retryCount,
+    lastAttemptAt,
+    lastError,
+    status,
     createdAt,
   );
   @override
@@ -4292,6 +4442,10 @@ class LocalSyncQueueData extends DataClass
           other.action == this.action &&
           other.baseVersion == this.baseVersion &&
           other.payload == this.payload &&
+          other.retryCount == this.retryCount &&
+          other.lastAttemptAt == this.lastAttemptAt &&
+          other.lastError == this.lastError &&
+          other.status == this.status &&
           other.createdAt == this.createdAt);
 }
 
@@ -4302,6 +4456,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
   final Value<String> action;
   final Value<int> baseVersion;
   final Value<String> payload;
+  final Value<int> retryCount;
+  final Value<DateTime?> lastAttemptAt;
+  final Value<String?> lastError;
+  final Value<String> status;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const LocalSyncQueueCompanion({
@@ -4311,6 +4469,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
     this.action = const Value.absent(),
     this.baseVersion = const Value.absent(),
     this.payload = const Value.absent(),
+    this.retryCount = const Value.absent(),
+    this.lastAttemptAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.status = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -4321,6 +4483,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
     required String action,
     this.baseVersion = const Value.absent(),
     required String payload,
+    this.retryCount = const Value.absent(),
+    this.lastAttemptAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.status = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -4336,6 +4502,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
     Expression<String>? action,
     Expression<int>? baseVersion,
     Expression<String>? payload,
+    Expression<int>? retryCount,
+    Expression<DateTime>? lastAttemptAt,
+    Expression<String>? lastError,
+    Expression<String>? status,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -4346,6 +4516,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
       if (action != null) 'action': action,
       if (baseVersion != null) 'base_version': baseVersion,
       if (payload != null) 'payload': payload,
+      if (retryCount != null) 'retry_count': retryCount,
+      if (lastAttemptAt != null) 'last_attempt_at': lastAttemptAt,
+      if (lastError != null) 'last_error': lastError,
+      if (status != null) 'status': status,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -4358,6 +4532,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
     Value<String>? action,
     Value<int>? baseVersion,
     Value<String>? payload,
+    Value<int>? retryCount,
+    Value<DateTime?>? lastAttemptAt,
+    Value<String?>? lastError,
+    Value<String>? status,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -4368,6 +4546,10 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
       action: action ?? this.action,
       baseVersion: baseVersion ?? this.baseVersion,
       payload: payload ?? this.payload,
+      retryCount: retryCount ?? this.retryCount,
+      lastAttemptAt: lastAttemptAt ?? this.lastAttemptAt,
+      lastError: lastError ?? this.lastError,
+      status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -4394,6 +4576,18 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
     if (payload.present) {
       map['payload'] = Variable<String>(payload.value);
     }
+    if (retryCount.present) {
+      map['retry_count'] = Variable<int>(retryCount.value);
+    }
+    if (lastAttemptAt.present) {
+      map['last_attempt_at'] = Variable<DateTime>(lastAttemptAt.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -4412,7 +4606,636 @@ class LocalSyncQueueCompanion extends UpdateCompanion<LocalSyncQueueData> {
           ..write('action: $action, ')
           ..write('baseVersion: $baseVersion, ')
           ..write('payload: $payload, ')
+          ..write('retryCount: $retryCount, ')
+          ..write('lastAttemptAt: $lastAttemptAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('status: $status, ')
           ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalRestrictionEventsTable extends LocalRestrictionEvents
+    with TableInfo<$LocalRestrictionEventsTable, LocalRestrictionEvent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalRestrictionEventsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _occurrenceIdMeta = const VerificationMeta(
+    'occurrenceId',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceId = GeneratedColumn<String>(
+    'occurrence_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _eventTypeMeta = const VerificationMeta(
+    'eventType',
+  );
+  @override
+  late final GeneratedColumn<String> eventType = GeneratedColumn<String>(
+    'event_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outcomeMeta = const VerificationMeta(
+    'outcome',
+  );
+  @override
+  late final GeneratedColumn<String> outcome = GeneratedColumn<String>(
+    'outcome',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _restrictedCountMeta = const VerificationMeta(
+    'restrictedCount',
+  );
+  @override
+  late final GeneratedColumn<int> restrictedCount = GeneratedColumn<int>(
+    'restricted_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _localDayKeyMeta = const VerificationMeta(
+    'localDayKey',
+  );
+  @override
+  late final GeneratedColumn<String> localDayKey = GeneratedColumn<String>(
+    'local_day_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
+    'occurredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> occurredAt = GeneratedColumn<DateTime>(
+    'occurred_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    taskId,
+    occurrenceId,
+    eventType,
+    outcome,
+    reason,
+    restrictedCount,
+    localDayKey,
+    occurredAt,
+    synced,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_restriction_events';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalRestrictionEvent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    }
+    if (data.containsKey('occurrence_id')) {
+      context.handle(
+        _occurrenceIdMeta,
+        occurrenceId.isAcceptableOrUnknown(
+          data['occurrence_id']!,
+          _occurrenceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('event_type')) {
+      context.handle(
+        _eventTypeMeta,
+        eventType.isAcceptableOrUnknown(data['event_type']!, _eventTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_eventTypeMeta);
+    }
+    if (data.containsKey('outcome')) {
+      context.handle(
+        _outcomeMeta,
+        outcome.isAcceptableOrUnknown(data['outcome']!, _outcomeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outcomeMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('restricted_count')) {
+      context.handle(
+        _restrictedCountMeta,
+        restrictedCount.isAcceptableOrUnknown(
+          data['restricted_count']!,
+          _restrictedCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('local_day_key')) {
+      context.handle(
+        _localDayKeyMeta,
+        localDayKey.isAcceptableOrUnknown(
+          data['local_day_key']!,
+          _localDayKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('occurred_at')) {
+      context.handle(
+        _occurredAtMeta,
+        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtMeta);
+    }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalRestrictionEvent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalRestrictionEvent(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      ),
+      occurrenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_id'],
+      ),
+      eventType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_type'],
+      )!,
+      outcome: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outcome'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      restrictedCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}restricted_count'],
+      )!,
+      localDayKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_day_key'],
+      ),
+      occurredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}occurred_at'],
+      )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalRestrictionEventsTable createAlias(String alias) {
+    return $LocalRestrictionEventsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalRestrictionEvent extends DataClass
+    implements Insertable<LocalRestrictionEvent> {
+  final String id;
+  final String? taskId;
+  final String? occurrenceId;
+  final String eventType;
+  final String outcome;
+  final String reason;
+  final int restrictedCount;
+  final String? localDayKey;
+  final DateTime occurredAt;
+  final bool synced;
+  const LocalRestrictionEvent({
+    required this.id,
+    this.taskId,
+    this.occurrenceId,
+    required this.eventType,
+    required this.outcome,
+    required this.reason,
+    required this.restrictedCount,
+    this.localDayKey,
+    required this.occurredAt,
+    required this.synced,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || taskId != null) {
+      map['task_id'] = Variable<String>(taskId);
+    }
+    if (!nullToAbsent || occurrenceId != null) {
+      map['occurrence_id'] = Variable<String>(occurrenceId);
+    }
+    map['event_type'] = Variable<String>(eventType);
+    map['outcome'] = Variable<String>(outcome);
+    map['reason'] = Variable<String>(reason);
+    map['restricted_count'] = Variable<int>(restrictedCount);
+    if (!nullToAbsent || localDayKey != null) {
+      map['local_day_key'] = Variable<String>(localDayKey);
+    }
+    map['occurred_at'] = Variable<DateTime>(occurredAt);
+    map['synced'] = Variable<bool>(synced);
+    return map;
+  }
+
+  LocalRestrictionEventsCompanion toCompanion(bool nullToAbsent) {
+    return LocalRestrictionEventsCompanion(
+      id: Value(id),
+      taskId: taskId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taskId),
+      occurrenceId: occurrenceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(occurrenceId),
+      eventType: Value(eventType),
+      outcome: Value(outcome),
+      reason: Value(reason),
+      restrictedCount: Value(restrictedCount),
+      localDayKey: localDayKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localDayKey),
+      occurredAt: Value(occurredAt),
+      synced: Value(synced),
+    );
+  }
+
+  factory LocalRestrictionEvent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalRestrictionEvent(
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String?>(json['taskId']),
+      occurrenceId: serializer.fromJson<String?>(json['occurrenceId']),
+      eventType: serializer.fromJson<String>(json['eventType']),
+      outcome: serializer.fromJson<String>(json['outcome']),
+      reason: serializer.fromJson<String>(json['reason']),
+      restrictedCount: serializer.fromJson<int>(json['restrictedCount']),
+      localDayKey: serializer.fromJson<String?>(json['localDayKey']),
+      occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
+      synced: serializer.fromJson<bool>(json['synced']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String?>(taskId),
+      'occurrenceId': serializer.toJson<String?>(occurrenceId),
+      'eventType': serializer.toJson<String>(eventType),
+      'outcome': serializer.toJson<String>(outcome),
+      'reason': serializer.toJson<String>(reason),
+      'restrictedCount': serializer.toJson<int>(restrictedCount),
+      'localDayKey': serializer.toJson<String?>(localDayKey),
+      'occurredAt': serializer.toJson<DateTime>(occurredAt),
+      'synced': serializer.toJson<bool>(synced),
+    };
+  }
+
+  LocalRestrictionEvent copyWith({
+    String? id,
+    Value<String?> taskId = const Value.absent(),
+    Value<String?> occurrenceId = const Value.absent(),
+    String? eventType,
+    String? outcome,
+    String? reason,
+    int? restrictedCount,
+    Value<String?> localDayKey = const Value.absent(),
+    DateTime? occurredAt,
+    bool? synced,
+  }) => LocalRestrictionEvent(
+    id: id ?? this.id,
+    taskId: taskId.present ? taskId.value : this.taskId,
+    occurrenceId: occurrenceId.present ? occurrenceId.value : this.occurrenceId,
+    eventType: eventType ?? this.eventType,
+    outcome: outcome ?? this.outcome,
+    reason: reason ?? this.reason,
+    restrictedCount: restrictedCount ?? this.restrictedCount,
+    localDayKey: localDayKey.present ? localDayKey.value : this.localDayKey,
+    occurredAt: occurredAt ?? this.occurredAt,
+    synced: synced ?? this.synced,
+  );
+  LocalRestrictionEvent copyWithCompanion(
+    LocalRestrictionEventsCompanion data,
+  ) {
+    return LocalRestrictionEvent(
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      occurrenceId: data.occurrenceId.present
+          ? data.occurrenceId.value
+          : this.occurrenceId,
+      eventType: data.eventType.present ? data.eventType.value : this.eventType,
+      outcome: data.outcome.present ? data.outcome.value : this.outcome,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      restrictedCount: data.restrictedCount.present
+          ? data.restrictedCount.value
+          : this.restrictedCount,
+      localDayKey: data.localDayKey.present
+          ? data.localDayKey.value
+          : this.localDayKey,
+      occurredAt: data.occurredAt.present
+          ? data.occurredAt.value
+          : this.occurredAt,
+      synced: data.synced.present ? data.synced.value : this.synced,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalRestrictionEvent(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceId: $occurrenceId, ')
+          ..write('eventType: $eventType, ')
+          ..write('outcome: $outcome, ')
+          ..write('reason: $reason, ')
+          ..write('restrictedCount: $restrictedCount, ')
+          ..write('localDayKey: $localDayKey, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('synced: $synced')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    taskId,
+    occurrenceId,
+    eventType,
+    outcome,
+    reason,
+    restrictedCount,
+    localDayKey,
+    occurredAt,
+    synced,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalRestrictionEvent &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.occurrenceId == this.occurrenceId &&
+          other.eventType == this.eventType &&
+          other.outcome == this.outcome &&
+          other.reason == this.reason &&
+          other.restrictedCount == this.restrictedCount &&
+          other.localDayKey == this.localDayKey &&
+          other.occurredAt == this.occurredAt &&
+          other.synced == this.synced);
+}
+
+class LocalRestrictionEventsCompanion
+    extends UpdateCompanion<LocalRestrictionEvent> {
+  final Value<String> id;
+  final Value<String?> taskId;
+  final Value<String?> occurrenceId;
+  final Value<String> eventType;
+  final Value<String> outcome;
+  final Value<String> reason;
+  final Value<int> restrictedCount;
+  final Value<String?> localDayKey;
+  final Value<DateTime> occurredAt;
+  final Value<bool> synced;
+  final Value<int> rowid;
+  const LocalRestrictionEventsCompanion({
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.occurrenceId = const Value.absent(),
+    this.eventType = const Value.absent(),
+    this.outcome = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.restrictedCount = const Value.absent(),
+    this.localDayKey = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.synced = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalRestrictionEventsCompanion.insert({
+    required String id,
+    this.taskId = const Value.absent(),
+    this.occurrenceId = const Value.absent(),
+    required String eventType,
+    required String outcome,
+    required String reason,
+    this.restrictedCount = const Value.absent(),
+    this.localDayKey = const Value.absent(),
+    required DateTime occurredAt,
+    this.synced = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       eventType = Value(eventType),
+       outcome = Value(outcome),
+       reason = Value(reason),
+       occurredAt = Value(occurredAt);
+  static Insertable<LocalRestrictionEvent> custom({
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? occurrenceId,
+    Expression<String>? eventType,
+    Expression<String>? outcome,
+    Expression<String>? reason,
+    Expression<int>? restrictedCount,
+    Expression<String>? localDayKey,
+    Expression<DateTime>? occurredAt,
+    Expression<bool>? synced,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (occurrenceId != null) 'occurrence_id': occurrenceId,
+      if (eventType != null) 'event_type': eventType,
+      if (outcome != null) 'outcome': outcome,
+      if (reason != null) 'reason': reason,
+      if (restrictedCount != null) 'restricted_count': restrictedCount,
+      if (localDayKey != null) 'local_day_key': localDayKey,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (synced != null) 'synced': synced,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalRestrictionEventsCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? taskId,
+    Value<String?>? occurrenceId,
+    Value<String>? eventType,
+    Value<String>? outcome,
+    Value<String>? reason,
+    Value<int>? restrictedCount,
+    Value<String?>? localDayKey,
+    Value<DateTime>? occurredAt,
+    Value<bool>? synced,
+    Value<int>? rowid,
+  }) {
+    return LocalRestrictionEventsCompanion(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      occurrenceId: occurrenceId ?? this.occurrenceId,
+      eventType: eventType ?? this.eventType,
+      outcome: outcome ?? this.outcome,
+      reason: reason ?? this.reason,
+      restrictedCount: restrictedCount ?? this.restrictedCount,
+      localDayKey: localDayKey ?? this.localDayKey,
+      occurredAt: occurredAt ?? this.occurredAt,
+      synced: synced ?? this.synced,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (occurrenceId.present) {
+      map['occurrence_id'] = Variable<String>(occurrenceId.value);
+    }
+    if (eventType.present) {
+      map['event_type'] = Variable<String>(eventType.value);
+    }
+    if (outcome.present) {
+      map['outcome'] = Variable<String>(outcome.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (restrictedCount.present) {
+      map['restricted_count'] = Variable<int>(restrictedCount.value);
+    }
+    if (localDayKey.present) {
+      map['local_day_key'] = Variable<String>(localDayKey.value);
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<DateTime>(occurredAt.value);
+    }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalRestrictionEventsCompanion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceId: $occurrenceId, ')
+          ..write('eventType: $eventType, ')
+          ..write('outcome: $outcome, ')
+          ..write('reason: $reason, ')
+          ..write('restrictedCount: $restrictedCount, ')
+          ..write('localDayKey: $localDayKey, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('synced: $synced, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4436,6 +5259,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalOverrideRecordsTable localOverrideRecords =
       $LocalOverrideRecordsTable(this);
   late final $LocalSyncQueueTable localSyncQueue = $LocalSyncQueueTable(this);
+  late final $LocalRestrictionEventsTable localRestrictionEvents =
+      $LocalRestrictionEventsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4450,6 +5275,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localCompletionRecords,
     localOverrideRecords,
     localSyncQueue,
+    localRestrictionEvents,
   ];
 }
 
@@ -7683,6 +8509,10 @@ typedef $$LocalSyncQueueTableCreateCompanionBuilder =
       required String action,
       Value<int> baseVersion,
       required String payload,
+      Value<int> retryCount,
+      Value<DateTime?> lastAttemptAt,
+      Value<String?> lastError,
+      Value<String> status,
       required DateTime createdAt,
       Value<int> rowid,
     });
@@ -7694,6 +8524,10 @@ typedef $$LocalSyncQueueTableUpdateCompanionBuilder =
       Value<String> action,
       Value<int> baseVersion,
       Value<String> payload,
+      Value<int> retryCount,
+      Value<DateTime?> lastAttemptAt,
+      Value<String?> lastError,
+      Value<String> status,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -7734,6 +8568,26 @@ class $$LocalSyncQueueTableFilterComposer
 
   ColumnFilters<String> get payload => $composableBuilder(
     column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastAttemptAt => $composableBuilder(
+    column: $table.lastAttemptAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7782,6 +8636,26 @@ class $$LocalSyncQueueTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastAttemptAt => $composableBuilder(
+    column: $table.lastAttemptAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -7818,6 +8692,22 @@ class $$LocalSyncQueueTableAnnotationComposer
 
   GeneratedColumn<String> get payload =>
       $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastAttemptAt => $composableBuilder(
+    column: $table.lastAttemptAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -7866,6 +8756,10 @@ class $$LocalSyncQueueTableTableManager
                 Value<String> action = const Value.absent(),
                 Value<int> baseVersion = const Value.absent(),
                 Value<String> payload = const Value.absent(),
+                Value<int> retryCount = const Value.absent(),
+                Value<DateTime?> lastAttemptAt = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<String> status = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalSyncQueueCompanion(
@@ -7875,6 +8769,10 @@ class $$LocalSyncQueueTableTableManager
                 action: action,
                 baseVersion: baseVersion,
                 payload: payload,
+                retryCount: retryCount,
+                lastAttemptAt: lastAttemptAt,
+                lastError: lastError,
+                status: status,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -7886,6 +8784,10 @@ class $$LocalSyncQueueTableTableManager
                 required String action,
                 Value<int> baseVersion = const Value.absent(),
                 required String payload,
+                Value<int> retryCount = const Value.absent(),
+                Value<DateTime?> lastAttemptAt = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<String> status = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => LocalSyncQueueCompanion.insert(
@@ -7895,6 +8797,10 @@ class $$LocalSyncQueueTableTableManager
                 action: action,
                 baseVersion: baseVersion,
                 payload: payload,
+                retryCount: retryCount,
+                lastAttemptAt: lastAttemptAt,
+                lastError: lastError,
+                status: status,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -7932,6 +8838,340 @@ typedef $$LocalSyncQueueTableProcessedTableManager =
       LocalSyncQueueData,
       PrefetchHooks Function()
     >;
+typedef $$LocalRestrictionEventsTableCreateCompanionBuilder =
+    LocalRestrictionEventsCompanion Function({
+      required String id,
+      Value<String?> taskId,
+      Value<String?> occurrenceId,
+      required String eventType,
+      required String outcome,
+      required String reason,
+      Value<int> restrictedCount,
+      Value<String?> localDayKey,
+      required DateTime occurredAt,
+      Value<bool> synced,
+      Value<int> rowid,
+    });
+typedef $$LocalRestrictionEventsTableUpdateCompanionBuilder =
+    LocalRestrictionEventsCompanion Function({
+      Value<String> id,
+      Value<String?> taskId,
+      Value<String?> occurrenceId,
+      Value<String> eventType,
+      Value<String> outcome,
+      Value<String> reason,
+      Value<int> restrictedCount,
+      Value<String?> localDayKey,
+      Value<DateTime> occurredAt,
+      Value<bool> synced,
+      Value<int> rowid,
+    });
+
+class $$LocalRestrictionEventsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalRestrictionEventsTable> {
+  $$LocalRestrictionEventsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceId => $composableBuilder(
+    column: $table.occurrenceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get eventType => $composableBuilder(
+    column: $table.eventType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get restrictedCount => $composableBuilder(
+    column: $table.restrictedCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localDayKey => $composableBuilder(
+    column: $table.localDayKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalRestrictionEventsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalRestrictionEventsTable> {
+  $$LocalRestrictionEventsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceId => $composableBuilder(
+    column: $table.occurrenceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get eventType => $composableBuilder(
+    column: $table.eventType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get restrictedCount => $composableBuilder(
+    column: $table.restrictedCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localDayKey => $composableBuilder(
+    column: $table.localDayKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalRestrictionEventsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalRestrictionEventsTable> {
+  $$LocalRestrictionEventsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<String> get occurrenceId => $composableBuilder(
+    column: $table.occurrenceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get eventType =>
+      $composableBuilder(column: $table.eventType, builder: (column) => column);
+
+  GeneratedColumn<String> get outcome =>
+      $composableBuilder(column: $table.outcome, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<int> get restrictedCount => $composableBuilder(
+    column: $table.restrictedCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get localDayKey => $composableBuilder(
+    column: $table.localDayKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+}
+
+class $$LocalRestrictionEventsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalRestrictionEventsTable,
+          LocalRestrictionEvent,
+          $$LocalRestrictionEventsTableFilterComposer,
+          $$LocalRestrictionEventsTableOrderingComposer,
+          $$LocalRestrictionEventsTableAnnotationComposer,
+          $$LocalRestrictionEventsTableCreateCompanionBuilder,
+          $$LocalRestrictionEventsTableUpdateCompanionBuilder,
+          (
+            LocalRestrictionEvent,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalRestrictionEventsTable,
+              LocalRestrictionEvent
+            >,
+          ),
+          LocalRestrictionEvent,
+          PrefetchHooks Function()
+        > {
+  $$LocalRestrictionEventsTableTableManager(
+    _$AppDatabase db,
+    $LocalRestrictionEventsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalRestrictionEventsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LocalRestrictionEventsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalRestrictionEventsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
+                Value<String?> occurrenceId = const Value.absent(),
+                Value<String> eventType = const Value.absent(),
+                Value<String> outcome = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<int> restrictedCount = const Value.absent(),
+                Value<String?> localDayKey = const Value.absent(),
+                Value<DateTime> occurredAt = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalRestrictionEventsCompanion(
+                id: id,
+                taskId: taskId,
+                occurrenceId: occurrenceId,
+                eventType: eventType,
+                outcome: outcome,
+                reason: reason,
+                restrictedCount: restrictedCount,
+                localDayKey: localDayKey,
+                occurredAt: occurredAt,
+                synced: synced,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> taskId = const Value.absent(),
+                Value<String?> occurrenceId = const Value.absent(),
+                required String eventType,
+                required String outcome,
+                required String reason,
+                Value<int> restrictedCount = const Value.absent(),
+                Value<String?> localDayKey = const Value.absent(),
+                required DateTime occurredAt,
+                Value<bool> synced = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalRestrictionEventsCompanion.insert(
+                id: id,
+                taskId: taskId,
+                occurrenceId: occurrenceId,
+                eventType: eventType,
+                outcome: outcome,
+                reason: reason,
+                restrictedCount: restrictedCount,
+                localDayKey: localDayKey,
+                occurredAt: occurredAt,
+                synced: synced,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalRestrictionEventsTable,
+                    LocalRestrictionEvent
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocalRestrictionEventsTable,
+                    LocalRestrictionEvent
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalRestrictionEventsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalRestrictionEventsTable,
+      LocalRestrictionEvent,
+      $$LocalRestrictionEventsTableFilterComposer,
+      $$LocalRestrictionEventsTableOrderingComposer,
+      $$LocalRestrictionEventsTableAnnotationComposer,
+      $$LocalRestrictionEventsTableCreateCompanionBuilder,
+      $$LocalRestrictionEventsTableUpdateCompanionBuilder,
+      (
+        LocalRestrictionEvent,
+        BaseReferences<
+          _$AppDatabase,
+          $LocalRestrictionEventsTable,
+          LocalRestrictionEvent
+        >,
+      ),
+      LocalRestrictionEvent,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7963,4 +9203,9 @@ class $AppDatabaseManager {
       $$LocalOverrideRecordsTableTableManager(_db, _db.localOverrideRecords);
   $$LocalSyncQueueTableTableManager get localSyncQueue =>
       $$LocalSyncQueueTableTableManager(_db, _db.localSyncQueue);
+  $$LocalRestrictionEventsTableTableManager get localRestrictionEvents =>
+      $$LocalRestrictionEventsTableTableManager(
+        _db,
+        _db.localRestrictionEvents,
+      );
 }

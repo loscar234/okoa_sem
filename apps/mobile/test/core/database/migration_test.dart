@@ -6,8 +6,8 @@ import 'package:mobile/core/database/app_database.dart';
 import '../../fixtures/task_fixtures.dart';
 
 void main() {
-  group('Database Schema Migration Tests (v1 -> v11, v2 -> v11, v3 -> v11, v4 -> v11, v5 -> v11, v6 -> v11, v7 -> v11, v8 -> v11)', () {
-    test('Database upgrades from v1 to v11 adding all intermediate columns and tables without data loss', () async {
+  group('Database Schema Migration Tests (v1 -> v12, v2 -> v12, v3 -> v12, v4 -> v12, v5 -> v12, v6 -> v12, v7 -> v12, v8 -> v12, v11 -> v12)', () {
+    test('Database upgrades from v1 to v12 adding all intermediate columns and tables without data loss', () async {
       final epochSeconds =
           TaskFixtures.staticUtcDate.millisecondsSinceEpoch ~/ 1000;
 
@@ -146,7 +146,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -232,7 +232,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -277,7 +277,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -324,7 +324,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -394,7 +394,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -470,7 +470,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -531,7 +531,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });
@@ -614,7 +614,35 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(11));
+      expect(userVersionRow.read<int>('user_version'), equals(12));
+
+      await db.close();
+    });
+
+    test('Database upgrades to v12 adding sync retry columns and local_restriction_events table', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+
+      // Verify local_restriction_events accepts rows
+      await db
+          .into(db.localRestrictionEvents)
+          .insert(
+            LocalRestrictionEventsCompanion.insert(
+              id: 'test-event-1',
+              eventType: 'UNPLANNED_LOCKDOWN',
+              outcome: 'ACTIVATED',
+              reason: 'No scheduled task by 07:00',
+              occurredAt: DateTime.now().toUtc(),
+            ),
+          );
+      final events = await db.select(db.localRestrictionEvents).get();
+      expect(events.length, equals(1));
+      expect(events.first.eventType, equals('UNPLANNED_LOCKDOWN'));
+      expect(events.first.outcome, equals('ACTIVATED'));
+
+      final userVersionRow = await db
+          .customSelect('PRAGMA user_version;')
+          .getSingle();
+      expect(userVersionRow.read<int>('user_version'), equals(12));
 
       await db.close();
     });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
+import { PublicNavbar } from "@/components/PublicNavWrapper";
+import { PublicFooter } from "@/components/PublicFooterWrapper";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -54,11 +54,11 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        <Navbar />
+        <PublicNavbar />
         <main id="main-content" className="flex-1">
           {children}
         </main>
-        <Footer />
+        <PublicFooter />
       </body>
     </html>
   );

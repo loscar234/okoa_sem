@@ -62,7 +62,7 @@ class EnvConfig {
   String get apiBaseUrl =>
       dotenv.env['API_BASE_URL'] ??
       _envVars['API_BASE_URL'] ??
-      'http://192.168.1.133:3000';
+      'http://10.129.134.153:3000';
 
   String get darajaBaseUrl =>
       dotenv.env['DARAJA_BASE_URL'] ??

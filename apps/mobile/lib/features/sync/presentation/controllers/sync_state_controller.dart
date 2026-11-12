@@ -10,6 +10,8 @@ import '../../data/services/sync_coordinator_service.dart';
 import '../../domain/entities/sync_mutation.dart';
 import '../../domain/entities/sync_state.dart';
 
+import '../services/sync_lifecycle_coordinator.dart';
+
 /// Provider for [SyncRemoteDataSource].
 final syncRemoteDataSourceProvider = Provider<SyncRemoteDataSource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -28,6 +30,16 @@ final syncCoordinatorServiceProvider = Provider<SyncCoordinatorService>((ref) {
     preferencesRepository: preferencesRepository,
     remoteDataSource: remoteDataSource,
   );
+});
+
+/// Provider for [SyncLifecycleCoordinator].
+final syncLifecycleCoordinatorProvider = Provider<SyncLifecycleCoordinator>((
+  ref,
+) {
+  final coordinator = ref.watch(syncCoordinatorServiceProvider);
+  final lifecycle = SyncLifecycleCoordinator(syncCoordinator: coordinator);
+  ref.onDispose(() => lifecycle.dispose());
+  return lifecycle;
 });
 
 /// Riverpod Notifier managing sync UI state and user sync actions.

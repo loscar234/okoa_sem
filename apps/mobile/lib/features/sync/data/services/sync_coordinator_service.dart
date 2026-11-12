@@ -112,11 +112,14 @@ class SyncCoordinatorService {
       attempt++;
       try {
         final pending = await getPendingMutations();
+        final pendingCount = await getPendingCount();
         final lastSyncTimestamp = await preferencesRepository
             .getLastSyncTimestamp();
 
         final request = SyncRequestDto(
+          batchId: _uuid.v4(),
           lastSyncTimestamp: lastSyncTimestamp,
+          pendingQueueCount: pendingCount,
           mutations: pending,
         );
 
@@ -179,14 +182,30 @@ class SyncCoordinatorService {
   /// upserts deltas in dependency order, and updates lastSyncTimestamp.
   Future<void> _applySyncSuccess(SyncResponseDto response) async {
     await database.transaction(() async {
-      // 1. Delete applied mutations from local queue
-      if (response.applied.isNotEmpty) {
+      // 1. Delete applied and duplicate mutations from local queue
+      final acknowledged = [...response.applied, ...response.duplicates];
+      if (acknowledged.isNotEmpty) {
         await (database.delete(database.localSyncQueue)..where(
-              (t) =>
-                  t.entityId.isIn(response.applied) |
-                  t.id.isIn(response.applied),
+              (t) => t.entityId.isIn(acknowledged) | t.id.isIn(acknowledged),
             ))
             .go();
+      }
+
+      // 1b. Mark server-rejected mutations as failed so they don't block
+      if (response.rejected.isNotEmpty) {
+        for (final rej in response.rejected) {
+          final targetId = rej.mutationId ?? rej.localId;
+          await (database.update(database.localSyncQueue)..where(
+                (t) => t.id.equals(targetId) | t.entityId.equals(targetId),
+              ))
+              .write(
+                LocalSyncQueueCompanion(
+                  status: const Value('FAILED'),
+                  lastError: Value(rej.reason),
+                  lastAttemptAt: Value(DateTime.now().toUtc()),
+                ),
+              );
+        }
       }
 
       // 2. Ingest Tasks Deltas

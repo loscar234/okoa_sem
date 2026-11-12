@@ -145,7 +145,32 @@ class LocalSyncQueue extends Table {
   TextColumn get action => text()(); // 'UPSERT' or 'DELETE'
   IntColumn get baseVersion => integer().withDefault(const Constant(0))();
   TextColumn get payload => text()(); // JSON payload
+  IntColumn get retryCount => integer().withDefault(const Constant(0))();
+  DateTimeColumn get lastAttemptAt => dateTime().nullable()();
+  TextColumn get lastError => text().nullable()();
+  TextColumn get status => text().withDefault(
+    const Constant('PENDING'),
+  )(); // 'PENDING', 'SYNCING', 'FAILED'
   DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Anonymized focus & restriction events logged locally for audit & sync.
+class LocalRestrictionEvents extends Table {
+  TextColumn get id => text()();
+  TextColumn get taskId => text().nullable()();
+  TextColumn get occurrenceId => text().nullable()();
+  TextColumn get eventType =>
+      text()(); // 'TASK_BLOCK', 'MOVEMENT_GATE', 'UNPLANNED_LOCKDOWN'
+  TextColumn get outcome =>
+      text()(); // 'ACTIVATED', 'RELEASED', 'OVERRIDDEN', 'EXPIRED'
+  TextColumn get reason => text()();
+  IntColumn get restrictedCount => integer().withDefault(const Constant(0))();
+  TextColumn get localDayKey => text().nullable()();
+  DateTimeColumn get occurredAt => dateTime()();
+  BoolColumn get synced => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -170,14 +195,15 @@ LazyDatabase _openConnection() {
     LocalCompletionRecords,
     LocalOverrideRecords,
     LocalSyncQueue,
+    LocalRestrictionEvents,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
-  // Bumping schema to version 11 for Override limit & payment status tracking
+  // Bumping schema to version 12 for offline sync queue resilience and restriction events
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -224,6 +250,15 @@ class AppDatabase extends _$AppDatabase {
       if (from < 11) {
         await m.addColumn(localTasks, localTasks.overrideCount);
         await m.addColumn(localTasks, localTasks.status);
+      }
+      if (from < 12) {
+        if (from >= 7) {
+          await m.addColumn(localSyncQueue, localSyncQueue.retryCount);
+          await m.addColumn(localSyncQueue, localSyncQueue.lastAttemptAt);
+          await m.addColumn(localSyncQueue, localSyncQueue.lastError);
+          await m.addColumn(localSyncQueue, localSyncQueue.status);
+        }
+        await m.createTable(localRestrictionEvents);
       }
     },
     beforeOpen: (OpeningDetails details) async {
