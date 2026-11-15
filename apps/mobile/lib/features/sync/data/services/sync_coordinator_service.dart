@@ -187,10 +187,8 @@ class SyncCoordinatorService {
   /// The conditional SQLite upsert is atomic, so an in-memory Dart flag is not
   /// the only protection when WorkManager and the foreground isolate overlap.
   Future<bool> _acquireSyncLease(String owner) async {
-    final expiresAt = DateTime.now()
-        .toUtc()
-        .add(_syncLeaseDuration)
-        .microsecondsSinceEpoch;
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final expiresAt = now + _syncLeaseDuration.inMicroseconds;
     final leaseValue = '$expiresAt:$owner';
 
     await database.customStatement('''
@@ -198,7 +196,7 @@ class SyncCoordinatorService {
       VALUES ('$_syncLeaseKey', '$leaseValue')
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
       WHERE CAST(substr(app_preferences.value, 1,
-        instr(app_preferences.value, ':') - 1) AS INTEGER) < $expiresAt
+        instr(app_preferences.value, ':') - 1) AS INTEGER) <= $now
     ''');
 
     final current = await preferencesRepository.getString(_syncLeaseKey);
