@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { buildPaginatedResult } from '../common/admin-pagination.dto.js';
 
 export interface AdminAuditEntry {
   actorAdminId?: string | null;
@@ -117,12 +118,6 @@ export class AdminAuditService {
       }),
     ]);
 
-    return {
-      data: logs,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / Math.max(1, limit)),
-    };
+    return buildPaginatedResult(logs, total, page, limit);
   }
 }

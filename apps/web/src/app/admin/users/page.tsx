@@ -60,6 +60,18 @@ export default function AdminUsersPage() {
     });
   }, [fetchUsers]);
 
+  useEffect(() => {
+    const hasActiveSync = users.some(
+      (user) => user.activeSyncStatus === "IN_PROGRESS",
+    );
+    if (!hasActiveSync) return;
+
+    const interval = window.setInterval(() => {
+      void fetchUsers();
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [fetchUsers, users]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
@@ -139,7 +151,14 @@ export default function AdminUsersPage() {
       {error && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-center gap-3 text-xs text-rose-300">
           <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
-          <span>{error}</span>
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={fetchUsers}
+            className="rounded-lg border border-rose-400/30 px-2.5 py-1.5 text-rose-200 hover:bg-rose-400/10"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -209,15 +228,52 @@ export default function AdminUsersPage() {
                           <Smartphone className="h-3 w-3 text-slate-500" />
                           <span
                             className={`font-semibold text-[11px] ${
-                              u.lastSyncStatus === "SUCCESS"
+                              u.activeSyncStatus === "IN_PROGRESS"
+                                ? "text-sky-400"
+                                : u.activeSyncStatus === "PARTIAL_SUCCESS" ||
+                                    u.lastSyncStatus === "PARTIAL"
+                                  ? "text-amber-400"
+                                  : u.activeSyncStatus === "FAILED" ||
+                                      u.lastSyncStatus === "FAILED"
+                                    ? "text-rose-400"
+                                    : u.lastSyncStatus === "SUCCESS"
                                 ? "text-emerald-400"
-                                : u.lastSyncStatus === "FAILED"
-                                  ? "text-rose-400"
-                                  : "text-slate-400"
+                                : "text-slate-400"
                             }`}
                           >
-                            {u.lastSyncStatus || "IDLE"}
+                            {u.activeSyncStatus === "IN_PROGRESS"
+                              ? "SYNCING"
+                              : u.activeSyncStatus || u.lastSyncStatus || "IDLE"}
                           </span>
+                          {u.activeSyncStatus === "IN_PROGRESS" && (
+                            <>
+                              <span className="text-[10px] text-sky-300">
+                                {Math.min(
+                                  100,
+                                  Math.round(
+                                    ((u.activeSyncProcessedItems ?? 0) /
+                                      Math.max(1, u.activeSyncTotalItems ?? 0)) *
+                                      100,
+                                  ),
+                                )}%
+                              </span>
+                              <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-slate-800">
+                                <div
+                                  className="h-full rounded-full bg-sky-400 transition-[width] duration-300"
+                                  style={{
+                                    width: `${Math.min(
+                                      100,
+                                      Math.round(
+                                        ((u.activeSyncProcessedItems ?? 0) /
+                                          Math.max(1, u.activeSyncTotalItems ?? 0)) *
+                                          100,
+                                      ),
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
                           {(u.lastReportedPendingCount ?? 0) > 0 && (
                             <span className="text-[10px] bg-amber-500/15 text-amber-400 px-1 rounded-sm">
                               {u.lastReportedPendingCount} pending
@@ -225,7 +281,9 @@ export default function AdminUsersPage() {
                           )}
                         </div>
                         <span className="text-[10px] text-slate-500">
-                          {u.lastSyncSuccessAt
+                          {u.activeSyncStatus === "IN_PROGRESS"
+                            ? `${u.activeSyncProcessedItems ?? 0} of ${u.activeSyncTotalItems ?? 0} processed${u.activeSyncStage ? ` · ${u.activeSyncStage}` : ""}`
+                            : u.lastSyncSuccessAt
                             ? `Last sync: ${new Date(
                                 u.lastSyncSuccessAt,
                               ).toLocaleDateString()}`

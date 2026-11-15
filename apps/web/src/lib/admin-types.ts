@@ -20,6 +20,15 @@ export interface AdminUserSummary {
   failedLoginAttempts?: number | null;
   lockedUntil?: string | null;
   lastSyncAttemptAt?: string | null;
+  activeSyncBatchId?: string | null;
+  activeSyncStatus?: string | null;
+  activeSyncTotalItems?: number | null;
+  activeSyncProcessedItems?: number | null;
+  activeSyncSuccessfulItems?: number | null;
+  activeSyncFailedItems?: number | null;
+  activeSyncStage?: string | null;
+  activeSyncStartedAt?: string | null;
+  activeSyncUpdatedAt?: string | null;
 }
 
 export interface AdminTask {
@@ -65,8 +74,19 @@ export interface AdminPayment {
 
 export interface AdminSyncBatch {
   id: string;
+  batchId?: string | null;
+  userId?: string | null;
   deviceId?: string | null;
   status?: string | null;
+  outcome?: string | null;
+  totalItems?: number | null;
+  processedItems?: number | null;
+  successfulItems?: number | null;
+  failedItems?: number | null;
+  currentStage?: string | null;
+  startedAt?: string | null;
+  updatedAt?: string | null;
+  completedAt?: string | null;
   acceptedCount?: number | null;
   rejectedCount?: number | null;
   receivedAt?: string | null;

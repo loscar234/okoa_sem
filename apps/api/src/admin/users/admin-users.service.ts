@@ -26,6 +26,15 @@ export interface AdminUserListItem {
   lastSyncSuccessAt: Date | null;
   lastSyncStatus: string | null;
   lastReportedPendingCount: number;
+  activeSyncBatchId: string | null;
+  activeSyncStatus: string | null;
+  activeSyncTotalItems: number | null;
+  activeSyncProcessedItems: number | null;
+  activeSyncSuccessfulItems: number | null;
+  activeSyncFailedItems: number | null;
+  activeSyncStage: string | null;
+  activeSyncStartedAt: Date | null;
+  activeSyncUpdatedAt: Date | null;
   tasksCount: number;
   completionsCount: number;
   restrictionsCount: number;
@@ -92,7 +101,30 @@ export class AdminUsersService {
       }),
     ]);
 
-    const items: AdminUserListItem[] = users.map((u) => ({
+    const latestBatches = await this.prisma.syncBatchLog.findMany({
+      where: { userId: { in: users.map((u) => u.id) } },
+      orderBy: { startedAt: 'desc' },
+      distinct: ['userId'],
+      select: {
+        userId: true,
+        batchId: true,
+        status: true,
+        totalItems: true,
+        processedItems: true,
+        successfulItems: true,
+        failedItems: true,
+        currentStage: true,
+        startedAt: true,
+        updatedAt: true,
+      },
+    });
+    const latestBatchByUser = new Map(
+      latestBatches.map((batch) => [batch.userId, batch]),
+    );
+
+    const items: AdminUserListItem[] = users.map((u) => {
+      const latestBatch = latestBatchByUser.get(u.id);
+      return {
       id: u.id,
       email: u.email,
       displayName: u.displayName,
@@ -104,11 +136,21 @@ export class AdminUsersService {
       lastSyncSuccessAt: u.lastSyncSuccessAt,
       lastSyncStatus: u.lastSyncStatus,
       lastReportedPendingCount: u.lastReportedPendingCount,
+      activeSyncBatchId: latestBatch?.batchId ?? null,
+      activeSyncStatus: latestBatch?.status ?? null,
+      activeSyncTotalItems: latestBatch?.totalItems ?? null,
+      activeSyncProcessedItems: latestBatch?.processedItems ?? null,
+      activeSyncSuccessfulItems: latestBatch?.successfulItems ?? null,
+      activeSyncFailedItems: latestBatch?.failedItems ?? null,
+      activeSyncStage: latestBatch?.currentStage ?? null,
+      activeSyncStartedAt: latestBatch?.startedAt ?? null,
+      activeSyncUpdatedAt: latestBatch?.updatedAt ?? null,
       tasksCount: u._count.tasks,
       completionsCount: u._count.completionRecords,
       restrictionsCount: u._count.restrictionEvents,
       paymentsCount: u._count.paymentTransactions,
-    }));
+      };
+    });
 
     return buildPaginatedResult(items, total, query.page, query.limit);
   }

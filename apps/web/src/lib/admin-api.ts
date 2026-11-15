@@ -13,6 +13,7 @@ import type {
   AdminActivity,
   AdminAuditLog,
   AdminDashboardStats,
+  AdminMeta,
   AdminPayment,
   AdminRestriction,
   AdminSession,
@@ -58,6 +59,37 @@ function subscribeTokenRefresh(cb: (success: boolean) => void) {
 function onRefreshed(success: boolean) {
   refreshSubscribers.forEach((cb) => cb(success));
   refreshSubscribers = [];
+}
+
+interface NormalizedAdminPage<T> {
+  items: T[];
+  meta: AdminMeta;
+}
+
+/** Normalize the backend `{ data, total, page, limit, totalPages }` envelope. */
+export function normalizeAdminPage<T>(payload: unknown): NormalizedAdminPage<T> {
+  if (typeof payload !== "object" || payload === null) {
+    throw new AdminApiError(502, "The server returned an invalid list response.");
+  }
+
+  const record = payload as Record<string, unknown>;
+  const rawItems = record.data ?? record.items;
+  if (!Array.isArray(rawItems)) {
+    throw new AdminApiError(502, "The server returned an invalid list response.");
+  }
+
+  const total = typeof record.total === "number" ? record.total : rawItems.length;
+  const page = typeof record.page === "number" ? record.page : 1;
+  const limit = typeof record.limit === "number" ? record.limit : rawItems.length || 1;
+  const totalPages =
+    typeof record.totalPages === "number"
+      ? record.totalPages
+      : Math.ceil(total / Math.max(1, limit));
+
+  return {
+    items: rawItems as T[],
+    meta: { total, page, limit, totalPages: Math.max(1, totalPages) },
+  };
 }
 
 export async function adminFetch<T = unknown>(
@@ -240,13 +272,12 @@ export const adminApi = {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", params.page.toString());
     if (params?.limit) query.set("limit", params.limit.toString());
-    if (params?.search) query.set("search", params.search);
+    if (params?.search) query.set("q", params.search);
     if (params?.status) query.set("status", params.status);
     if (params?.role) query.set("role", params.role);
-    return adminFetch<{
-      users: AdminUserSummary[];
-      meta: { total: number; page: number; limit: number; totalPages: number };
-    }>(`/admin/users?${query.toString()}`);
+    const payload = await adminFetch<unknown>(`/admin/users?${query.toString()}`);
+    const page = normalizeAdminPage<AdminUserSummary>(payload);
+    return { users: page.items, meta: page.meta };
   },
 
   async getUser(id: string) {
@@ -277,11 +308,10 @@ export const adminApi = {
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.status) query.set("status", params.status);
     if (params?.userId) query.set("userId", params.userId);
-    if (params?.search) query.set("search", params.search);
-    return adminFetch<{
-      tasks: AdminTask[];
-      meta: { total: number; page: number; limit: number; totalPages: number };
-    }>(`/admin/tasks?${query.toString()}`);
+    if (params?.search) query.set("q", params.search);
+    const payload = await adminFetch<unknown>(`/admin/tasks?${query.toString()}`);
+    const page = normalizeAdminPage<AdminTask>(payload);
+    return { tasks: page.items, meta: page.meta };
   },
 
   async getTask(id: string) {
@@ -300,10 +330,11 @@ export const adminApi = {
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.userId) query.set("userId", params.userId);
     if (params?.eventType) query.set("eventType", params.eventType);
-    return adminFetch<{
-      restrictions: AdminRestriction[];
-      meta: { total: number; page: number; limit: number; totalPages: number };
-    }>(`/admin/restrictions?${query.toString()}`);
+    const payload = await adminFetch<unknown>(
+      `/admin/restrictions?${query.toString()}`,
+    );
+    const page = normalizeAdminPage<AdminRestriction>(payload);
+    return { restrictions: page.items, meta: page.meta };
   },
 
   // Payments & Overrides
@@ -318,10 +349,9 @@ export const adminApi = {
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.userId) query.set("userId", params.userId);
     if (params?.status) query.set("status", params.status);
-    return adminFetch<{
-      payments: AdminPayment[];
-      meta: { total: number; page: number; limit: number; totalPages: number };
-    }>(`/admin/payments?${query.toString()}`);
+    const payload = await adminFetch<unknown>(`/admin/payments?${query.toString()}`);
+    const page = normalizeAdminPage<AdminPayment>(payload);
+    return { payments: page.items, meta: page.meta };
   },
 
   // Sync Telemetry
@@ -334,10 +364,11 @@ export const adminApi = {
     if (params?.page) query.set("page", params.page.toString());
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.userId) query.set("userId", params.userId);
-    return adminFetch<{
-      batches: AdminSyncBatch[];
-      meta: { total: number; page: number; limit: number; totalPages: number };
-    }>(`/admin/sync/batches?${query.toString()}`);
+    const payload = await adminFetch<unknown>(
+      `/admin/sync/batches?${query.toString()}`,
+    );
+    const page = normalizeAdminPage<AdminSyncBatch>(payload);
+    return { batches: page.items, meta: page.meta };
   },
 
   // Audit Logs
@@ -352,10 +383,11 @@ export const adminApi = {
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.adminId) query.set("adminId", params.adminId);
     if (params?.action) query.set("action", params.action);
-    return adminFetch<{
-      logs: AdminAuditLog[];
-      meta: { total: number; page: number; limit: number; totalPages: number };
-    }>(`/admin/audit-logs?${query.toString()}`);
+    const payload = await adminFetch<unknown>(
+      `/admin/audit-logs?${query.toString()}`,
+    );
+    const page = normalizeAdminPage<AdminAuditLog>(payload);
+    return { logs: page.items, meta: page.meta };
   },
 
   // Reports

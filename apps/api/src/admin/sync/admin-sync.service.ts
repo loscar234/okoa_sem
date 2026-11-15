@@ -92,7 +92,9 @@ export class AdminSyncService {
       FAILED: 0,
     };
     for (const g of outcomeGroups) {
-      outcomes[g.outcome] = g._count._all;
+      if (g.outcome) {
+        outcomes[g.outcome] = g._count._all;
+      }
     }
 
     const successCount = outcomes.SUCCESS ?? 0;

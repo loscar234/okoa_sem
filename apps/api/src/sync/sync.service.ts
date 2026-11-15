@@ -4,6 +4,7 @@ import {
   RestrictionEventType,
   RestrictionOutcome,
   SyncBatchOutcome,
+  SyncBatchStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -33,6 +34,57 @@ export class SyncService {
     const rejected: SyncRejectedMutation[] = [];
 
     const receivedAt = new Date();
+    let processedItems = 0;
+    let successfulItems = 0;
+    let failedItems = 0;
+
+    const updateBatchProgress = async (currentStage: string) => {
+      if (!this.prisma.syncBatchLog?.update) return;
+      try {
+        await this.prisma.syncBatchLog.update({
+          where: { batchId },
+          data: {
+            processedItems,
+            successfulItems,
+            failedItems,
+            currentStage,
+          },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Unable to update sync progress for batch ${batchId}: ${(error as Error).message}`,
+        );
+      }
+    };
+
+    try {
+      if (this.prisma.syncBatchLog?.create) {
+        await this.prisma.syncBatchLog.create({
+          data: {
+            batchId,
+            userId,
+            receivedCount: dto.mutations.length,
+            outcome: null,
+            status: SyncBatchStatus.IN_PROGRESS,
+            startedAt: receivedAt,
+            totalItems: dto.mutations.length,
+            processedItems: 0,
+            successfulItems: 0,
+            failedItems: 0,
+            currentStage:
+              dto.mutations.length > 0
+                ? 'Preparing synchronization'
+                : 'Completed',
+            reportedPendingCount: dto.pendingQueueCount ?? null,
+            receivedAt,
+          },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Unable to create sync progress record for batch ${batchId}: ${(error as Error).message}`,
+      );
+    }
 
     // =========================================================================
     // Process Mutations Sequentially with Partial-Batch Isolation & Idempotency
@@ -92,6 +144,7 @@ export class SyncService {
 
         if (outcome.type === 'duplicate') {
           duplicates.push(localId);
+          successfulItems++;
         } else if (outcome.type === 'conflict') {
           conflicts.push({
             localId,
@@ -102,9 +155,13 @@ export class SyncService {
             serverState: outcome.serverState,
             reason: `${entityType} was modified on server at version ${outcome.serverVersion}`,
           });
+          failedItems++;
         } else {
           applied.push(localId);
+          successfulItems++;
         }
+        processedItems++;
+        await updateBatchProgress(`Synchronizing ${entityType.toLowerCase()}`);
       } catch (error) {
         this.logger.warn(
           `Mutation rejected for user ${userId} [${entityType} ${localId}]: ${(error as Error).message}`,
@@ -115,41 +172,55 @@ export class SyncService {
           entityType,
           reason: (error as Error).message || 'Invalid mutation payload',
         });
+        processedItems++;
+        failedItems++;
+        await updateBatchProgress(`Synchronizing ${entityType.toLowerCase()}`);
       }
     }
 
     // =========================================================================
     // Record User Sync Telemetry & Batch Diagnostics Log
     // =========================================================================
+    const hasFailures = rejected.length > 0 || conflicts.length > 0;
     const batchOutcome: SyncBatchOutcome =
-      rejected.length > 0 && applied.length === 0
+      hasFailures && applied.length + duplicates.length === 0
         ? SyncBatchOutcome.FAILED
-        : rejected.length > 0
+        : hasFailures
           ? SyncBatchOutcome.PARTIAL
           : SyncBatchOutcome.SUCCESS;
+    const batchStatus =
+      batchOutcome === SyncBatchOutcome.SUCCESS
+        ? SyncBatchStatus.COMPLETED
+        : batchOutcome === SyncBatchOutcome.PARTIAL
+          ? SyncBatchStatus.PARTIAL_SUCCESS
+          : SyncBatchStatus.FAILED;
 
     try {
-      if (this.prisma.syncBatchLog) {
-        await this.prisma.syncBatchLog.create({
+      if (this.prisma.syncBatchLog?.update) {
+        await this.prisma.syncBatchLog.update({
+          where: { batchId },
           data: {
-            batchId,
-            userId,
-            receivedCount: dto.mutations.length,
             acceptedCount: applied.length,
             duplicateCount: duplicates.length,
             conflictCount: conflicts.length,
             rejectedCount: rejected.length,
             outcome: batchOutcome,
+            status: batchStatus,
+            processedItems,
+            successfulItems,
+            failedItems,
+            currentStage: 'Completed',
+            completedAt: new Date(),
             errorSummary:
-              rejected.length > 0
-                ? rejected
-                    .map((r) => `${r.localId}: ${r.reason}`)
+              hasFailures
+                ? [
+                    ...rejected.map((r) => `${r.localId}: ${r.reason}`),
+                    ...conflicts.map((c) => `${c.localId}: ${c.reason}`),
+                  ]
                     .slice(0, 5)
                     .join('; ')
                 : null,
             reportedPendingCount: dto.pendingQueueCount ?? null,
-            receivedAt,
-            processedAt: new Date(),
           },
         });
       }

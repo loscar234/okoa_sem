@@ -101,7 +101,14 @@ export default function AdminAuditLogsPage() {
       {error && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-center gap-3 text-xs text-rose-300">
           <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
-          <span>{error}</span>
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={fetchLogs}
+            className="rounded-lg border border-rose-400/30 px-2.5 py-1.5 text-rose-200 hover:bg-rose-400/10"
+          >
+            Retry
+          </button>
         </div>
       )}
 

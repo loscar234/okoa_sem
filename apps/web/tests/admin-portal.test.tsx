@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import AdminLoginPage from "@/app/admin/login/page";
 import AdminReportsPage from "@/app/admin/reports/page";
-import { adminApi } from "@/lib/admin-api";
+import AdminAuditLogsPage from "@/app/admin/audit-logs/page";
+import AdminRestrictionsPage from "@/app/admin/restrictions/page";
+import AdminUsersPage from "@/app/admin/users/page";
+import { adminApi, normalizeAdminPage } from "@/lib/admin-api";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -66,5 +69,52 @@ describe("OKOA SEM Admin Portal Client Tests", () => {
       name: /Download Selected Report \(\.xlsx\)/i,
     });
     expect(downloadBtn).toBeInTheDocument();
+  });
+
+  it("normalizes the backend shared pagination envelope for admin lists", () => {
+    const page = normalizeAdminPage({
+      data: [{ id: "user-1" }],
+      total: 1,
+      page: 1,
+      limit: 15,
+      totalPages: 1,
+    });
+
+    expect(page).toEqual({
+      items: [{ id: "user-1" }],
+      meta: { total: 1, page: 1, limit: 15, totalPages: 1 },
+    });
+  });
+
+  it("rejects malformed list responses instead of allowing a render crash", () => {
+    expect(() => normalizeAdminPage({ total: 0 })).toThrow(
+      "The server returned an invalid list response.",
+    );
+  });
+
+  it("renders empty users, restrictions, and audit-log states without crashing", async () => {
+    vi.spyOn(adminApi, "getUsers").mockResolvedValue({
+      users: [],
+      meta: { total: 0, page: 1, limit: 15, totalPages: 1 },
+    });
+    vi.spyOn(adminApi, "getRestrictions").mockResolvedValue({
+      restrictions: [],
+      meta: { total: 0, page: 1, limit: 15, totalPages: 1 },
+    });
+    vi.spyOn(adminApi, "getAuditLogs").mockResolvedValue({
+      logs: [],
+      meta: { total: 0, page: 1, limit: 15, totalPages: 1 },
+    });
+
+    const { unmount: unmountUsers } = render(<AdminUsersPage />);
+    await waitFor(() => expect(screen.getByText(/No users matching/i)).toBeInTheDocument());
+    unmountUsers();
+
+    const { unmount: unmountRestrictions } = render(<AdminRestrictionsPage />);
+    await waitFor(() => expect(screen.getByText(/No restriction events/i)).toBeInTheDocument());
+    unmountRestrictions();
+
+    render(<AdminAuditLogsPage />);
+    await waitFor(() => expect(screen.getByText(/No audit records/i)).toBeInTheDocument());
   });
 });
