@@ -221,18 +221,18 @@ class SyncCoordinatorService {
     final now = DateTime.now().toUtc();
     await database.transaction(() async {
       for (final mutation in mutations) {
-        final row = await (database.select(database.localSyncQueue)
-              ..where((t) => t.id.equals(mutation.id)))
-            .getSingleOrNull();
+        final row = await (database.select(
+          database.localSyncQueue,
+        )..where((t) => t.id.equals(mutation.id))).getSingleOrNull();
         if (row == null) continue;
-        await (database.update(database.localSyncQueue)
-              ..where((t) => t.id.equals(mutation.id)))
-            .write(
-              LocalSyncQueueCompanion(
-                retryCount: Value(row.retryCount + 1),
-                lastAttemptAt: Value(now),
-              ),
-            );
+        await (database.update(
+          database.localSyncQueue,
+        )..where((t) => t.id.equals(mutation.id))).write(
+          LocalSyncQueueCompanion(
+            retryCount: Value(row.retryCount + 1),
+            lastAttemptAt: Value(now),
+          ),
+        );
       }
     });
   }
@@ -263,25 +263,26 @@ class SyncCoordinatorService {
         // entries. Remove exactly one matching queue row per acknowledgement;
         // deleting by entityId in bulk could discard newer offline edits for
         // the same entity.
-        final row = await (database.select(database.localSyncQueue)
-              ..where(
-                (t) =>
-                    t.status.equals('PENDING') &
-                    (t.id.equals(acknowledgedId) |
-                        t.entityId.equals(acknowledgedId)),
-              )
-              ..orderBy([
-                (t) => OrderingTerm(
-                  expression: t.createdAt,
-                  mode: OrderingMode.asc,
-                ),
-              ])
-              ..limit(1))
-            .getSingleOrNull();
+        final row =
+            await (database.select(database.localSyncQueue)
+                  ..where(
+                    (t) =>
+                        t.status.equals('PENDING') &
+                        (t.id.equals(acknowledgedId) |
+                            t.entityId.equals(acknowledgedId)),
+                  )
+                  ..orderBy([
+                    (t) => OrderingTerm(
+                      expression: t.createdAt,
+                      mode: OrderingMode.asc,
+                    ),
+                  ])
+                  ..limit(1))
+                .getSingleOrNull();
         if (row != null) {
-          await (database.delete(database.localSyncQueue)
-                ..where((t) => t.id.equals(row.id)))
-              .go();
+          await (database.delete(
+            database.localSyncQueue,
+          )..where((t) => t.id.equals(row.id))).go();
         }
       }
 
@@ -289,30 +290,31 @@ class SyncCoordinatorService {
       if (response.rejected.isNotEmpty) {
         for (final rej in response.rejected) {
           final targetId = rej.mutationId ?? rej.localId;
-          final row = await (database.select(database.localSyncQueue)
-                ..where(
-                  (t) =>
-                      t.status.equals('PENDING') &
-                      (t.id.equals(targetId) | t.entityId.equals(targetId)),
-                )
-                ..orderBy([
-                  (t) => OrderingTerm(
-                    expression: t.createdAt,
-                    mode: OrderingMode.asc,
-                  ),
-                ])
-                ..limit(1))
-              .getSingleOrNull();
+          final row =
+              await (database.select(database.localSyncQueue)
+                    ..where(
+                      (t) =>
+                          t.status.equals('PENDING') &
+                          (t.id.equals(targetId) | t.entityId.equals(targetId)),
+                    )
+                    ..orderBy([
+                      (t) => OrderingTerm(
+                        expression: t.createdAt,
+                        mode: OrderingMode.asc,
+                      ),
+                    ])
+                    ..limit(1))
+                  .getSingleOrNull();
           if (row != null) {
-            await (database.update(database.localSyncQueue)
-                  ..where((t) => t.id.equals(row.id)))
-                .write(
-                  LocalSyncQueueCompanion(
-                    status: const Value('FAILED'),
-                    lastError: Value(rej.reason),
-                    lastAttemptAt: Value(DateTime.now().toUtc()),
-                  ),
-                );
+            await (database.update(
+              database.localSyncQueue,
+            )..where((t) => t.id.equals(row.id))).write(
+              LocalSyncQueueCompanion(
+                status: const Value('FAILED'),
+                lastError: Value(rej.reason),
+                lastAttemptAt: Value(DateTime.now().toUtc()),
+              ),
+            );
           }
         }
       }

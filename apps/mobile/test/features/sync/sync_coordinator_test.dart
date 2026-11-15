@@ -211,51 +211,44 @@ void main() {
         final result = await coordinator.synchronize(maxRetries: 0);
 
         expect(result.isFailure, isTrue);
-        final row = await (db.select(db.localSyncQueue)
-              ..where((t) => t.id.equals(mutationId)))
-            .getSingle();
+        final row = await (db.select(
+          db.localSyncQueue,
+        )..where((t) => t.id.equals(mutationId))).getSingle();
         expect(row.status, 'PENDING');
         expect(row.retryCount, 1);
         expect(row.lastAttemptAt, isNotNull);
       },
     );
 
-    test(
-      '7. Durable lease prevents foreground and background coordinators competing',
-      () async {
-        final gate = Completer<SyncResponseDto>();
-        when(() => mockRemoteDataSource.sync(any())).thenAnswer(
-          (_) => gate.future.then(Result.success),
-        );
+    test('7. Durable lease prevents foreground and background coordinators competing', () async {
+      final gate = Completer<SyncResponseDto>();
+      when(() => mockRemoteDataSource.sync(any()))
+          .thenAnswer((_) => gate.future.then(Result.success));
 
-        final first = coordinator.synchronize(maxRetries: 0);
-        await Future<void>.delayed(Duration.zero);
+      final first = coordinator.synchronize(maxRetries: 0);
+      await Future<void>.delayed(Duration.zero);
 
-        final competing = SyncCoordinatorService(
-          database: db,
-          preferencesRepository: prefsRepo,
-          remoteDataSource: mockRemoteDataSource,
-        );
-        final secondResult = await competing.synchronize(maxRetries: 0);
+      final competing = SyncCoordinatorService(
+        database: db,
+        preferencesRepository: prefsRepo,
+        remoteDataSource: mockRemoteDataSource,
+      );
+      final secondResult = await competing.synchronize(maxRetries: 0);
 
-        expect(secondResult.isFailure, isTrue);
-        expect(
-          (secondResult as FailureResult).failure,
-          isA<SyncBusyFailure>(),
-        );
+      expect(secondResult.isFailure, isTrue);
+      expect((secondResult as FailureResult).failure, isA<SyncBusyFailure>());
 
-        gate.complete(
-          SyncResponseDto(
-            serverTimestamp: DateTime.now().toUtc(),
-            applied: const [],
-            conflicts: const [],
-            deltas: const SyncDeltasDto(),
-          ),
-        );
-        expect((await first).isSuccess, isTrue);
-        verify(() => mockRemoteDataSource.sync(any())).called(1);
-      },
-    );
+      gate.complete(
+        SyncResponseDto(
+          serverTimestamp: DateTime.now().toUtc(),
+          applied: const [],
+          conflicts: const [],
+          deltas: const SyncDeltasDto(),
+        ),
+      );
+      expect((await first).isSuccess, isTrue);
+      verify(() => mockRemoteDataSource.sync(any())).called(1);
+    });
 
     test('8. Ingests nested deltas (task -> template -> occurrence -> completion -> override)', () async {
       final now = DateTime.now().toUtc();
