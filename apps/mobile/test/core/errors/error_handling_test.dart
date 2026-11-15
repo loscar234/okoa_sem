@@ -58,6 +58,7 @@ void main() {
         PermissionFailure() => 'permission',
         AuthFailure() => 'auth',
         NetworkFailure() => 'network',
+        SyncBusyFailure() => 'sync_busy',
         UnexpectedFailure() => 'unexpected',
       };
       expect(category, equals('database'));

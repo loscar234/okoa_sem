@@ -193,7 +193,68 @@ void main() {
       },
     );
 
-    test('6. Ingests nested deltas (task -> template -> occurrence -> completion -> override)', () async {
+    test(
+      '6. Temporary failure retains the mutation and records the attempt',
+      () async {
+        final mutationId = await coordinator.queueMutation(
+          entityId: 'task-retain-1',
+          entityType: SyncEntityType.task,
+          action: SyncAction.upsert,
+          payload: {'title': 'Retain while offline'},
+        );
+        when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+          (_) async => const Result.failure(NetworkFailure('offline')),
+        );
+
+        final result = await coordinator.synchronize(maxRetries: 0);
+
+        expect(result.isFailure, isTrue);
+        final row = await (db.select(
+          db.localSyncQueue,
+        )..where((t) => t.id.equals(mutationId))).getSingle();
+        expect(row.status, 'PENDING');
+        expect(row.retryCount, 1);
+        expect(row.lastAttemptAt, isNotNull);
+      },
+    );
+
+    test('7. Durable lease prevents foreground and background coordinators competing', () async {
+      final activeLeaseExpiresAt = DateTime.now()
+          .toUtc()
+          .add(const Duration(minutes: 5))
+          .microsecondsSinceEpoch;
+      await prefsRepo.setString(
+        'sync_coordinator_lease',
+        '$activeLeaseExpiresAt:foreground-owner',
+      );
+
+      final competing = SyncCoordinatorService(
+        database: db,
+        preferencesRepository: prefsRepo,
+        remoteDataSource: mockRemoteDataSource,
+      );
+      final secondResult = await competing.synchronize(maxRetries: 0);
+
+      expect(secondResult.isFailure, isTrue);
+      expect((secondResult as FailureResult).failure, isA<SyncBusyFailure>());
+
+      await prefsRepo.remove('sync_coordinator_lease');
+      when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+        (_) async => Result.success(
+          SyncResponseDto(
+            serverTimestamp: DateTime.now().toUtc(),
+            applied: const [],
+            conflicts: const [],
+            deltas: const SyncDeltasDto(),
+          ),
+        ),
+      );
+
+      expect((await coordinator.synchronize(maxRetries: 0)).isSuccess, isTrue);
+      verify(() => mockRemoteDataSource.sync(any())).called(1);
+    });
+
+    test('8. Ingests nested deltas (task -> template -> occurrence -> completion -> override)', () async {
       final now = DateTime.now().toUtc();
       final responseDto = SyncResponseDto(
         serverTimestamp: now,
@@ -274,7 +335,7 @@ void main() {
       expect(over!.isEmergency, isTrue);
     });
 
-    test('7. Persists MOVEMENT task targetStepCount and restrictedApps together cleanly on sync delta', () async {
+    test('9. Persists MOVEMENT task targetStepCount and restrictedApps together cleanly on sync delta', () async {
       final now = DateTime.now().toUtc();
       final responseDto = SyncResponseDto(
         serverTimestamp: now,

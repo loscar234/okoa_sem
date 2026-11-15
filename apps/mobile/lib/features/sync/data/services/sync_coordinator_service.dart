@@ -24,6 +24,8 @@ class SyncCoordinatorService {
   final int Function(int max)? jitterFn;
 
   static const _uuid = Uuid();
+  static const _syncLeaseKey = 'sync_coordinator_lease';
+  static const _syncLeaseDuration = Duration(minutes: 5);
 
   SyncCoordinatorService({
     required this.database,
@@ -98,7 +100,8 @@ class SyncCoordinatorService {
   Future<int> getPendingCount() async {
     final countExp = database.localSyncQueue.id.count();
     final query = database.selectOnly(database.localSyncQueue)
-      ..addColumns([countExp]);
+      ..addColumns([countExp])
+      ..where(database.localSyncQueue.status.equals('PENDING'));
     final result = await query.map((row) => row.read(countExp)).getSingle();
     return result ?? 0;
   }
@@ -107,61 +110,129 @@ class SyncCoordinatorService {
   /// Applies bounded exponential backoff with jitter on network/transient failures.
   /// Never retries on non-recoverable failures (401 Unauthorized, 400 Bad Request).
   Future<Result<SyncResponseDto>> synchronize({int maxRetries = 3}) async {
+    final leaseOwner = _uuid.v4();
+    if (!await _acquireSyncLease(leaseOwner)) {
+      return const Result.failure(
+        SyncBusyFailure(
+          'Another synchronization is already processing the local queue.',
+        ),
+      );
+    }
+
     int attempt = 0;
 
-    while (true) {
-      attempt++;
-      try {
-        final pending = await getPendingMutations();
-        final pendingCount = await getPendingCount();
-        final lastSyncTimestamp = await preferencesRepository
-            .getLastSyncTimestamp();
+    try {
+      while (true) {
+        attempt++;
+        try {
+          final pending = await getPendingMutations();
+          final pendingCount = await getPendingCount();
+          final lastSyncTimestamp = await preferencesRepository
+              .getLastSyncTimestamp();
 
-        final request = SyncRequestDto(
-          batchId: _uuid.v4(),
-          lastSyncTimestamp: lastSyncTimestamp,
-          pendingQueueCount: pendingCount,
-          mutations: pending,
-        );
+          await _recordAttempt(pending);
 
-        final result = await remoteDataSource.sync(request);
-
-        if (result.isSuccess) {
-          final response = (result as Success<SyncResponseDto>).value;
-          await _applySyncSuccess(response);
-          return Result.success(response);
-        }
-
-        final failure = (result as FailureResult<SyncResponseDto>).failure;
-
-        // Never retry permanent authentication or validation failures
-        if (failure is AuthFailure || failure is ValidationFailure) {
-          AppLogger.instance.warning(
-            'Non-retryable sync failure encountered: ${failure.message}',
+          final request = SyncRequestDto(
+            batchId: _uuid.v4(),
+            lastSyncTimestamp: lastSyncTimestamp,
+            pendingQueueCount: pendingCount,
+            mutations: pending,
           );
+
+          final result = await remoteDataSource.sync(request);
+
+          if (result.isSuccess) {
+            final response = (result as Success<SyncResponseDto>).value;
+            await _applySyncSuccess(response);
+            return Result.success(response);
+          }
+
+          final failure = (result as FailureResult<SyncResponseDto>).failure;
+
+          // Never retry permanent authentication or validation failures.
+          // The queued mutations remain durable for a later authenticated run.
+          if (failure is AuthFailure || failure is ValidationFailure) {
+            AppLogger.instance.warning(
+              'Non-retryable sync failure encountered: ${failure.message}',
+            );
+            return Result.failure(failure);
+          }
+
+          // Retry transient network failures with bounded exponential backoff.
+          if (attempt <= maxRetries) {
+            final delay = _calculateBackoffDelay(attempt);
+            AppLogger.instance.info(
+              'Transient sync failure. Retrying attempt $attempt/$maxRetries in ${delay.inMilliseconds}ms...',
+            );
+            await delayFn(delay);
+            continue;
+          }
+
           return Result.failure(failure);
-        }
-
-        // Retry transient network failures with bounded exponential backoff
-        if (attempt <= maxRetries) {
-          final delay = _calculateBackoffDelay(attempt);
-          AppLogger.instance.info(
-            'Transient sync failure. Retrying attempt $attempt/$maxRetries in ${delay.inMilliseconds}ms...',
+        } catch (e, st) {
+          AppLogger.instance.error(
+            'Unexpected exception during sync execution',
+            e,
+            st,
           );
-          await delayFn(delay);
-          continue;
+          return Result.failure(PlatformFailure(e.toString(), e));
         }
-
-        return Result.failure(failure);
-      } catch (e, st) {
-        AppLogger.instance.error(
-          'Unexpected exception during sync execution',
-          e,
-          st,
-        );
-        return Result.failure(PlatformFailure(e.toString(), e));
       }
+    } finally {
+      await _releaseSyncLease(leaseOwner);
     }
+  }
+
+  /// Uses the existing key/value table as a cross-isolate/process lease.
+  /// The conditional SQLite upsert is atomic, so an in-memory Dart flag is not
+  /// the only protection when WorkManager and the foreground isolate overlap.
+  Future<bool> _acquireSyncLease(String owner) async {
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final expiresAt = now + _syncLeaseDuration.inMicroseconds;
+    final leaseValue = '$expiresAt:$owner';
+
+    await database.customStatement('''
+      INSERT INTO app_preferences (key, value)
+      VALUES ('$_syncLeaseKey', '$leaseValue')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      WHERE CAST(substr(app_preferences.value, 1,
+        instr(app_preferences.value, ':') - 1) AS INTEGER) <= $now
+    ''');
+
+    final current = await preferencesRepository.getString(_syncLeaseKey);
+    return current == leaseValue;
+  }
+
+  Future<void> _releaseSyncLease(String owner) async {
+    final current = await preferencesRepository.getString(_syncLeaseKey);
+    if (current == null || !current.endsWith(':$owner')) return;
+    // Delete only the exact lease acquired by this coordinator. This avoids
+    // removing a newer lease if an unusually long sync outlives its expiry.
+    await database.customStatement('''
+      DELETE FROM app_preferences
+      WHERE key = '$_syncLeaseKey' AND value = '$current'
+    ''');
+  }
+
+  Future<void> _recordAttempt(List<SyncMutation> mutations) async {
+    if (mutations.isEmpty) return;
+    final now = DateTime.now().toUtc();
+    await database.transaction(() async {
+      for (final mutation in mutations) {
+        final row = await (database.select(
+          database.localSyncQueue,
+        )..where((t) => t.id.equals(mutation.id))).getSingleOrNull();
+        if (row == null) continue;
+        await (database.update(
+          database.localSyncQueue,
+        )..where((t) => t.id.equals(mutation.id))).write(
+          LocalSyncQueueCompanion(
+            retryCount: Value(row.retryCount + 1),
+            lastAttemptAt: Value(now),
+          ),
+        );
+      }
+    });
   }
 
   Duration _calculateBackoffDelay(int attempt) {
@@ -190,25 +261,26 @@ class SyncCoordinatorService {
         // entries. Remove exactly one matching queue row per acknowledgement;
         // deleting by entityId in bulk could discard newer offline edits for
         // the same entity.
-        final row = await (database.select(database.localSyncQueue)
-              ..where(
-                (t) =>
-                    t.status.equals('PENDING') &
-                    (t.id.equals(acknowledgedId) |
-                        t.entityId.equals(acknowledgedId)),
-              )
-              ..orderBy([
-                (t) => OrderingTerm(
-                  expression: t.createdAt,
-                  mode: OrderingMode.asc,
-                ),
-              ])
-              ..limit(1))
-            .getSingleOrNull();
+        final row =
+            await (database.select(database.localSyncQueue)
+                  ..where(
+                    (t) =>
+                        t.status.equals('PENDING') &
+                        (t.id.equals(acknowledgedId) |
+                            t.entityId.equals(acknowledgedId)),
+                  )
+                  ..orderBy([
+                    (t) => OrderingTerm(
+                      expression: t.createdAt,
+                      mode: OrderingMode.asc,
+                    ),
+                  ])
+                  ..limit(1))
+                .getSingleOrNull();
         if (row != null) {
-          await (database.delete(database.localSyncQueue)
-                ..where((t) => t.id.equals(row.id)))
-              .go();
+          await (database.delete(
+            database.localSyncQueue,
+          )..where((t) => t.id.equals(row.id))).go();
         }
       }
 
@@ -216,30 +288,31 @@ class SyncCoordinatorService {
       if (response.rejected.isNotEmpty) {
         for (final rej in response.rejected) {
           final targetId = rej.mutationId ?? rej.localId;
-          final row = await (database.select(database.localSyncQueue)
-                ..where(
-                  (t) =>
-                      t.status.equals('PENDING') &
-                      (t.id.equals(targetId) | t.entityId.equals(targetId)),
-                )
-                ..orderBy([
-                  (t) => OrderingTerm(
-                    expression: t.createdAt,
-                    mode: OrderingMode.asc,
-                  ),
-                ])
-                ..limit(1))
-              .getSingleOrNull();
+          final row =
+              await (database.select(database.localSyncQueue)
+                    ..where(
+                      (t) =>
+                          t.status.equals('PENDING') &
+                          (t.id.equals(targetId) | t.entityId.equals(targetId)),
+                    )
+                    ..orderBy([
+                      (t) => OrderingTerm(
+                        expression: t.createdAt,
+                        mode: OrderingMode.asc,
+                      ),
+                    ])
+                    ..limit(1))
+                  .getSingleOrNull();
           if (row != null) {
-            await (database.update(database.localSyncQueue)
-                  ..where((t) => t.id.equals(row.id)))
-                .write(
-                  LocalSyncQueueCompanion(
-                    status: const Value('FAILED'),
-                    lastError: Value(rej.reason),
-                    lastAttemptAt: Value(DateTime.now().toUtc()),
-                  ),
-                );
+            await (database.update(
+              database.localSyncQueue,
+            )..where((t) => t.id.equals(row.id))).write(
+              LocalSyncQueueCompanion(
+                status: const Value('FAILED'),
+                lastError: Value(rej.reason),
+                lastAttemptAt: Value(DateTime.now().toUtc()),
+              ),
+            );
           }
         }
       }

@@ -55,6 +55,13 @@ final class NetworkFailure extends Failure {
   const NetworkFailure(super.message, [super.error]);
 }
 
+/// Indicates that another foreground or background synchronization owns the
+/// durable SQLite lease. The caller should skip this cycle rather than retry
+/// immediately; queued mutations remain untouched.
+final class SyncBusyFailure extends Failure {
+  const SyncBusyFailure(super.message, [super.error]);
+}
+
 /// Represents unanticipated or unhandled exceptions safely caught at boundary layers.
 final class UnexpectedFailure extends Failure {
   const UnexpectedFailure([
