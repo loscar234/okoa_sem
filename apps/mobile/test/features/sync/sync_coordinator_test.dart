@@ -222,11 +222,14 @@ void main() {
 
     test('7. Durable lease prevents foreground and background coordinators competing', () async {
       final gate = Completer<SyncResponseDto>();
-      when(() => mockRemoteDataSource.sync(any()))
-          .thenAnswer((_) => gate.future.then(Result.success));
+      final firstSyncStarted = Completer<void>();
+      when(() => mockRemoteDataSource.sync(any())).thenAnswer((_) {
+        if (!firstSyncStarted.isCompleted) firstSyncStarted.complete();
+        return gate.future.then(Result.success);
+      });
 
       final first = coordinator.synchronize(maxRetries: 0);
-      await Future<void>.delayed(Duration.zero);
+      await firstSyncStarted.future;
 
       final competing = SyncCoordinatorService(
         database: db,
