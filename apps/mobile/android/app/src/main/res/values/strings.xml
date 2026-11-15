@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OKOA SEM</string>
-    <string name="accessibility_service_description">Enforces focused study sessions by restricting distracting applications during scheduled tasks.</string>
+  <string name="app_name">OKOA SEM</string>
+  <string name="accessibility_service_description">Enforces focused study sessions by restricting distracting applications during scheduled tasks.</string>
 </resources>
