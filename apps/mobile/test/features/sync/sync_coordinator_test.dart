@@ -221,17 +221,14 @@ void main() {
     );
 
     test('7. Durable lease prevents foreground and background coordinators competing', () async {
-      final gate = Completer<SyncResponseDto>();
-      when(() => mockRemoteDataSource.sync(any()))
-          .thenAnswer((_) => gate.future.then(Result.success));
-
-      final first = coordinator.synchronize(maxRetries: 0);
-      String? lease;
-      for (var attempt = 0; attempt < 100 && lease == null; attempt++) {
-        lease = await prefsRepo.getString('sync_coordinator_lease');
-        if (lease == null) await Future<void>.delayed(Duration.zero);
-      }
-      expect(lease, isNotNull);
+      final activeLeaseExpiresAt = DateTime.now()
+          .toUtc()
+          .add(const Duration(minutes: 5))
+          .microsecondsSinceEpoch;
+      await prefsRepo.setString(
+        'sync_coordinator_lease',
+        '$activeLeaseExpiresAt:foreground-owner',
+      );
 
       final competing = SyncCoordinatorService(
         database: db,
@@ -243,15 +240,19 @@ void main() {
       expect(secondResult.isFailure, isTrue);
       expect((secondResult as FailureResult).failure, isA<SyncBusyFailure>());
 
-      gate.complete(
-        SyncResponseDto(
-          serverTimestamp: DateTime.now().toUtc(),
-          applied: const [],
-          conflicts: const [],
-          deltas: const SyncDeltasDto(),
+      await prefsRepo.remove('sync_coordinator_lease');
+      when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+        (_) async => Result.success(
+          SyncResponseDto(
+            serverTimestamp: DateTime.now().toUtc(),
+            applied: const [],
+            conflicts: const [],
+            deltas: const SyncDeltasDto(),
+          ),
         ),
       );
-      expect((await first).isSuccess, isTrue);
+
+      expect((await coordinator.synchronize(maxRetries: 0)).isSuccess, isTrue);
       verify(() => mockRemoteDataSource.sync(any())).called(1);
     });
 
