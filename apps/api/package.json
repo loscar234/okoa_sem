@@ -22,7 +22,7 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "admin:provision": "node --import tsx src/admin/cli/provision-admin.ts"
+    "admin:provision": "node dist/admin/cli/provision-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

@@ -78,7 +78,7 @@ function clearSessionCookies(res: Response): void {
   res.clearCookie(ADMIN_CSRF_COOKIE, { path: '/' });
 }
 
-@Controller('admin/auth')
+@Controller(['admin/auth', 'auth/admin'])
 @UseGuards(AdminJwtGuard, AdminCsrfGuard)
 export class AdminAuthController {
   constructor(private readonly adminAuthService: AdminAuthService) {}
@@ -96,7 +96,10 @@ export class AdminAuthController {
     const result = await this.adminAuthService.login(dto, extractClientMeta(req));
     setSessionCookies(res, result);
     return {
-      admin: result.admin,
+      admin: {
+        ...result.admin,
+        name: result.admin.displayName,
+      },
       csrfToken: result.csrfToken,
       expiresAt: result.expiresAt,
     };
@@ -155,6 +158,7 @@ export class AdminAuthController {
       admin: {
         id: admin.adminId,
         email: admin.email,
+        name: admin.displayName,
         displayName: admin.displayName,
         role: admin.role,
         sessionId: admin.sessionId,

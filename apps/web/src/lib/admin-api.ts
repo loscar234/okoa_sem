@@ -92,9 +92,13 @@ export async function adminFetch<T = unknown>(
   if (
     response.status === 401 &&
     !isRetry &&
-    !endpoint.includes("/auth/admin/login")
+    !endpoint.includes("/auth/admin/login") &&
+    !endpoint.includes("/admin/auth/login")
   ) {
-    if (endpoint.includes("/auth/admin/refresh")) {
+    if (
+      endpoint.includes("/auth/admin/refresh") ||
+      endpoint.includes("/admin/auth/refresh")
+    ) {
       throw new AdminApiError(401, "Session expired. Please sign in again.");
     }
 

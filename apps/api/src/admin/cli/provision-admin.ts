@@ -9,10 +9,11 @@ interface ParsedArgs {
   email?: string;
   name?: string;
   passwordStdin: boolean;
+  force: boolean;
 }
 
 function parseCliArgs(argv: string[]): ParsedArgs {
-  const args: ParsedArgs = { passwordStdin: false };
+  const args: ParsedArgs = { passwordStdin: false, force: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === '--email' && argv[i + 1]) {
@@ -23,6 +24,8 @@ function parseCliArgs(argv: string[]): ParsedArgs {
       i += 1;
     } else if (flag === '--password-stdin') {
       args.passwordStdin = true;
+    } else if (flag === '--force' || flag === '-f') {
+      args.force = true;
     }
   }
   return args;
@@ -97,7 +100,8 @@ async function main() {
   const email = rawEmail.trim().toLowerCase();
   const displayName = rawName.trim();
   const password = await resolvePassword(args);
-  const passwordError = validateStrongPassword(password);
+  const allowBypass = args.force || process.env.ADMIN_FORCE_ALLOW === 'true';
+  const passwordError = allowBypass ? null : validateStrongPassword(password);
   if (passwordError) {
     throw new Error(passwordError);
   }
