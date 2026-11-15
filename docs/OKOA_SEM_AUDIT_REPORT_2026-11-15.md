@@ -103,4 +103,9 @@ Existing GitHub Actions quality gates were not weakened. No force push was used 
 - Background WorkManager synchronization: **NOT IMPLEMENTED**.
 - Destructive migration readiness: **BLOCKED pending live-data review and safe database test**.
 
-The Git commit SHA and push status are recorded in the delivery message after the final build and Git integration steps.
+## GitHub delivery
+
+- Commit: `d8cee3ed45b7baae2bd8b1b4acf452a8d3a2c3d2` (`fix: harden admin telemetry and offline sync contracts`)
+- Remote: `origin/main`
+- Push: **SUCCEEDED**; remote `main` resolves to the commit above.
+- Final working tree: **CLEAN**.
