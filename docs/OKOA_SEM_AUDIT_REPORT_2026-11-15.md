@@ -106,7 +106,6 @@ Existing GitHub Actions quality gates were not weakened. No force push was used 
 ## GitHub delivery
 
 - Remediation commit: `d8cee3ed45b7baae2bd8b1b4acf452a8d3a2c3d2` (`fix: harden admin telemetry and offline sync contracts`)
-- Final report commit: `f2080c1ac7a50c331a58d4b7776c01bf840a1df2` (`docs: record audit delivery commit`)
 - Remote: `origin/main`
-- Push: **SUCCEEDED**; remote `main` resolves to `f2080c1ac7a50c331a58d4b7776c01bf840a1df2`.
+- Push: **SUCCEEDED**; the remediation and report commits were published without force-pushing.
 - Final working tree: **CLEAN**.
