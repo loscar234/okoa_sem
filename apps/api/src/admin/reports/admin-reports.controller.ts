@@ -19,12 +19,14 @@ import {
 } from './admin-reports.service.js';
 
 const VALID_TYPES = new Set<ReportType>([
+  'all',
   'users',
   'tasks',
   'completions',
   'restrictions',
   'payments',
   'overrides',
+  'sync',
 ]);
 
 @Controller('admin/reports')
@@ -47,12 +49,24 @@ export class AdminReportsController {
       );
     }
 
+    const parsedDateFrom = dateFrom ? new Date(dateFrom) : undefined;
+    const parsedDateTo = dateTo ? new Date(dateTo) : undefined;
+    if (
+      (parsedDateFrom && Number.isNaN(parsedDateFrom.getTime())) ||
+      (parsedDateTo && Number.isNaN(parsedDateTo.getTime()))
+    ) {
+      throw new BadRequestException('dateFrom and dateTo must be valid dates.');
+    }
+    if (parsedDateFrom && parsedDateTo && parsedDateFrom > parsedDateTo) {
+      throw new BadRequestException('dateFrom must not be after dateTo.');
+    }
+
     const { buffer, filename } = await this.reportsService.generateReport(
       type.toLowerCase() as ReportType,
       {
         status,
-        dateFrom: dateFrom ? new Date(dateFrom) : undefined,
-        dateTo: dateTo ? new Date(dateTo) : undefined,
+        dateFrom: parsedDateFrom,
+        dateTo: parsedDateTo,
       },
       admin,
     );

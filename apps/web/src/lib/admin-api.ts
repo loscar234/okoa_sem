@@ -168,6 +168,31 @@ export async function adminFetch<T = unknown>(
   return response.text() as unknown as T;
 }
 
+export async function adminFetchBlob(
+  endpoint: string,
+  isRetry = false,
+): Promise<Blob> {
+  const url = endpoint.startsWith("http")
+    ? endpoint
+    : `${API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+  const response = await fetch(url, {
+    credentials: "include",
+    headers: {
+      Accept:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    },
+  });
+
+  if (response.status === 401 && !isRetry) {
+    await adminFetch("/auth/admin/refresh", { method: "POST" });
+    return adminFetchBlob(endpoint, true);
+  }
+  if (!response.ok) {
+    throw new AdminApiError(response.status, "Unable to download the report.");
+  }
+  return response.blob();
+}
+
 // ---------------- Admin Domain API Services ----------------
 
 export const adminApi = {
@@ -341,8 +366,8 @@ export const adminApi = {
   }): string {
     const query = new URLSearchParams();
     query.set("type", params.type);
-    if (params.startDate) query.set("startDate", params.startDate);
-    if (params.endDate) query.set("endDate", params.endDate);
+    if (params.startDate) query.set("dateFrom", params.startDate);
+    if (params.endDate) query.set("dateTo", params.endDate);
     return `${API_BASE_URL}/admin/reports/export?${query.toString()}`;
   },
 };

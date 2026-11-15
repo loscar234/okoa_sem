@@ -69,6 +69,7 @@ class SyncCoordinatorService {
   Future<List<SyncMutation>> getPendingMutations({int limit = 100}) async {
     final rows =
         await (database.select(database.localSyncQueue)
+              ..where((t) => t.status.equals('PENDING'))
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.createdAt,
@@ -184,27 +185,62 @@ class SyncCoordinatorService {
     await database.transaction(() async {
       // 1. Delete applied and duplicate mutations from local queue
       final acknowledged = [...response.applied, ...response.duplicates];
-      if (acknowledged.isNotEmpty) {
-        await (database.delete(database.localSyncQueue)..where(
-              (t) => t.entityId.isIn(acknowledged) | t.id.isIn(acknowledged),
-            ))
-            .go();
+      for (final acknowledgedId in acknowledged) {
+        // The current API returns local entity IDs for applied/duplicate
+        // entries. Remove exactly one matching queue row per acknowledgement;
+        // deleting by entityId in bulk could discard newer offline edits for
+        // the same entity.
+        final row = await (database.select(database.localSyncQueue)
+              ..where(
+                (t) =>
+                    t.status.equals('PENDING') &
+                    (t.id.equals(acknowledgedId) |
+                        t.entityId.equals(acknowledgedId)),
+              )
+              ..orderBy([
+                (t) => OrderingTerm(
+                  expression: t.createdAt,
+                  mode: OrderingMode.asc,
+                ),
+              ])
+              ..limit(1))
+            .getSingleOrNull();
+        if (row != null) {
+          await (database.delete(database.localSyncQueue)
+                ..where((t) => t.id.equals(row.id)))
+              .go();
+        }
       }
 
       // 1b. Mark server-rejected mutations as failed so they don't block
       if (response.rejected.isNotEmpty) {
         for (final rej in response.rejected) {
           final targetId = rej.mutationId ?? rej.localId;
-          await (database.update(database.localSyncQueue)..where(
-                (t) => t.id.equals(targetId) | t.entityId.equals(targetId),
-              ))
-              .write(
-                LocalSyncQueueCompanion(
-                  status: const Value('FAILED'),
-                  lastError: Value(rej.reason),
-                  lastAttemptAt: Value(DateTime.now().toUtc()),
-                ),
-              );
+          final row = await (database.select(database.localSyncQueue)
+                ..where(
+                  (t) =>
+                      t.status.equals('PENDING') &
+                      (t.id.equals(targetId) | t.entityId.equals(targetId)),
+                )
+                ..orderBy([
+                  (t) => OrderingTerm(
+                    expression: t.createdAt,
+                    mode: OrderingMode.asc,
+                  ),
+                ])
+                ..limit(1))
+              .getSingleOrNull();
+          if (row != null) {
+            await (database.update(database.localSyncQueue)
+                  ..where((t) => t.id.equals(row.id)))
+                .write(
+                  LocalSyncQueueCompanion(
+                    status: const Value('FAILED'),
+                    lastError: Value(rej.reason),
+                    lastAttemptAt: Value(DateTime.now().toUtc()),
+                  ),
+                );
+          }
         }
       }
 

@@ -56,6 +56,7 @@ export interface AdminPayment {
   userId: string;
   user?: { phoneNumber?: string | null } | null;
   receiptNumber?: string | null;
+  mpesaReceiptNumber?: string | null;
   checkoutRequestId?: string | null;
   status: string;
   createdAt: string;
@@ -116,9 +117,14 @@ export interface AdminActivity {
 }
 
 export interface AdminDashboardStats {
-  users: { total: number; activeToday: number; suspended: number };
-  tasks: { total: number; completedToday: number };
-  restrictions: { total: number; today: number };
+  users: {
+    total: number;
+    activeToday: number;
+    suspended: number;
+    newPast7Days?: number;
+  };
+  tasks: { total: number; completedToday: number; activeToday?: number };
+  restrictions: { total: number; today: number; overridesToday?: number };
   payments: {
     totalAmountKes: number;
     count: number;
@@ -141,6 +147,9 @@ export interface AdminUserDetail extends AdminUserSummary {
   tasks: AdminTask[];
   restrictionEvents: AdminRestriction[];
   paymentTransactions: AdminPayment[];
+  recentTasks?: AdminTask[];
+  recentRestrictions?: AdminRestriction[];
+  recentPayments?: AdminPayment[];
 }
 
 export function getErrorMessage(error: unknown, fallback: string): string {

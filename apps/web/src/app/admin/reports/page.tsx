@@ -13,7 +13,7 @@ import {
   Layers,
   ArrowRight,
 } from "lucide-react";
-import { adminApi } from "@/lib/admin-api";
+import { adminApi, adminFetchBlob } from "@/lib/admin-api";
 
 const REPORT_CARDS = [
   {
@@ -71,10 +71,12 @@ export default function AdminReportsPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  const handleDownload = (typeToDownload?: string) => {
+  const handleDownload = async (typeToDownload?: string) => {
     const reportType = typeToDownload || selectedType;
     setDownloading(true);
+    setDownloadError(null);
 
     const exportUrl = adminApi.getExportUrl({
       type: reportType,
@@ -82,18 +84,22 @@ export default function AdminReportsPage() {
       endDate: endDate || undefined,
     });
 
-    // Create an invisible anchor tag to trigger standard browser download with credentials
-    const a = document.createElement("a");
-    a.href = exportUrl;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-
-    setTimeout(() => {
+    try {
+      const blob = await adminFetchBlob(exportUrl);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `okoa_sem_${reportType}_report.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error ? error.message : "Report download failed.",
+      );
+    } finally {
       setDownloading(false);
-    }, 1500);
+    }
   };
 
   return (
@@ -137,7 +143,7 @@ export default function AdminReportsPage() {
         </div>
 
         <button
-          onClick={() => handleDownload()}
+          onClick={() => void handleDownload()}
           disabled={downloading}
           className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-slate-950 font-semibold text-xs transition-colors shadow-lg shadow-emerald-500/10"
         >
@@ -148,6 +154,11 @@ export default function AdminReportsPage() {
               : "Download Selected Report (.xlsx)"}
           </span>
         </button>
+        {downloadError && (
+          <p className="text-xs text-rose-400" role="alert">
+            {downloadError}
+          </p>
+        )}
       </div>
 
       {/* Report Cards Grid */}
@@ -195,7 +206,7 @@ export default function AdminReportsPage() {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleDownload(card.type);
+                    void handleDownload(card.type);
                   }}
                   className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
                   title="Direct Download"

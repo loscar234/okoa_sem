@@ -398,6 +398,33 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
         })
         .expect(401);
     });
+
+    it('rejects offline override mutations without creating an active override', async () => {
+      const overrideMutation = {
+        localId: 'override-should-not-be-authoritative',
+        mutationId: 'mutation-override-1',
+        entityType: 'OVERRIDE',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          occurrenceId: 'occ-1',
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          localDayKey: new Date().toISOString().slice(0, 10),
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [overrideMutation] })
+        .expect(200);
+
+      expect(response.body.applied).not.toContain(overrideMutation.localId);
+      expect(response.body.rejected[0].reason).toContain(
+        'not accepted through synchronization',
+      );
+      expect(overrideRecordsStore.size).toBe(0);
+    });
   });
 
   describe('a) Idempotency Verification', () => {

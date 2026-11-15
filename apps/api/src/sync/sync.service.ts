@@ -32,91 +32,50 @@ export class SyncService {
     const duplicates: string[] = [];
     const rejected: SyncRejectedMutation[] = [];
 
-    const now = new Date();
+    const receivedAt = new Date();
 
     // =========================================================================
     // Process Mutations Sequentially with Partial-Batch Isolation & Idempotency
     // =========================================================================
     for (const mutation of dto.mutations) {
-      const { localId, mutationId, entityType, action, baseVersion } =
-        mutation;
+      const { localId, mutationId, entityType, action, baseVersion } = mutation;
+      // Scope the ledger key to the authenticated tenant. This also keeps
+      // backwards compatibility for older clients that omitted mutationId.
+      const dedupeKey = `${userId}:${mutationId || `${entityType}:${action}:${localId}`}`;
 
-      // 1. Mutation Idempotency Ledger Check
-      const dedupeKey = mutationId || localId;
       try {
-        if (this.prisma.syncProcessedMutation) {
-          const processed = await this.prisma.syncProcessedMutation.findFirst({
-            where: { id: dedupeKey, userId },
-          });
-          if (processed) {
-            duplicates.push(localId);
-            continue;
+        const outcome = await this.prisma.$transaction(async (tx) => {
+          if (tx.syncProcessedMutation) {
+            const processed = await tx.syncProcessedMutation.findUnique({
+              where: { id: dedupeKey },
+            });
+            if (processed) return { type: 'duplicate' as const };
           }
-        }
-      } catch {
-        // If syncProcessedMutation is not mocked in unit test, proceed gracefully
-      }
 
-      // 2. Conflict Detection for Versioned Entities
-      if (entityType === SyncEntityType.TASK) {
-        const existing = await this.prisma.task.findFirst({
-          where: { id: localId, userId },
-        });
-        if (existing && existing.version > baseVersion) {
-          conflicts.push({
-            localId,
-            mutationId,
-            entityType,
-            baseVersion,
-            serverVersion: existing.version,
-            serverState: existing,
-            reason: `Task was modified on server at version ${existing.version}`,
-          });
-          continue;
-        }
-      } else if (entityType === SyncEntityType.SCHEDULE_TEMPLATE) {
-        const existing = await this.prisma.scheduleTemplate.findFirst({
-          where: { id: localId, userId },
-        });
-        if (existing && existing.version > baseVersion) {
-          conflicts.push({
-            localId,
-            mutationId,
-            entityType,
-            baseVersion,
-            serverVersion: existing.version,
-            serverState: existing,
-            reason: `Schedule template was modified on server at version ${existing.version}`,
-          });
-          continue;
-        }
-      } else if (entityType === SyncEntityType.SCHEDULE_OCCURRENCE) {
-        const existing = await this.prisma.scheduleOccurrence.findFirst({
-          where: { id: localId, userId },
-        });
-        if (existing && existing.version > baseVersion) {
-          conflicts.push({
-            localId,
-            mutationId,
-            entityType,
-            baseVersion,
-            serverVersion: existing.version,
-            serverState: existing,
-            reason: `Schedule occurrence was modified on server at version ${existing.version}`,
-          });
-          continue;
-        }
-      }
+          const conflictEntity =
+            entityType === SyncEntityType.TASK
+              ? await tx.task.findFirst({ where: { id: localId, userId } })
+              : entityType === SyncEntityType.SCHEDULE_TEMPLATE
+                ? await tx.scheduleTemplate.findFirst({
+                    where: { id: localId, userId },
+                  })
+                : entityType === SyncEntityType.SCHEDULE_OCCURRENCE
+                  ? await tx.scheduleOccurrence.findFirst({
+                      where: { id: localId, userId },
+                    })
+                  : null;
 
-      // 3. Entity-Specific Mutation Execution
-      try {
-        await this.applySingleMutation(userId, mutation);
-        applied.push(localId);
+          if (conflictEntity && conflictEntity.version > baseVersion) {
+            return {
+              type: 'conflict' as const,
+              serverVersion: conflictEntity.version,
+              serverState: conflictEntity,
+            };
+          }
 
-        // Record in processed ledger
-        if (this.prisma.syncProcessedMutation) {
-          await this.prisma.syncProcessedMutation
-            .create({
+          await this.applySingleMutation(userId, mutation, tx);
+          if (tx.syncProcessedMutation) {
+            await tx.syncProcessedMutation.create({
               data: {
                 id: dedupeKey,
                 userId,
@@ -124,9 +83,27 @@ export class SyncService {
                 entityId: localId,
                 action,
                 status: 'APPLIED',
+                processedAt: new Date(),
               },
-            })
-            .catch(() => undefined);
+            });
+          }
+          return { type: 'applied' as const };
+        });
+
+        if (outcome.type === 'duplicate') {
+          duplicates.push(localId);
+        } else if (outcome.type === 'conflict') {
+          conflicts.push({
+            localId,
+            mutationId,
+            entityType,
+            baseVersion,
+            serverVersion: outcome.serverVersion,
+            serverState: outcome.serverState,
+            reason: `${entityType} was modified on server at version ${outcome.serverVersion}`,
+          });
+        } else {
+          applied.push(localId);
         }
       } catch (error) {
         this.logger.warn(
@@ -165,10 +142,13 @@ export class SyncService {
             outcome: batchOutcome,
             errorSummary:
               rejected.length > 0
-                ? rejected.map((r) => `${r.localId}: ${r.reason}`).slice(0, 5).join('; ')
+                ? rejected
+                    .map((r) => `${r.localId}: ${r.reason}`)
+                    .slice(0, 5)
+                    .join('; ')
                 : null,
             reportedPendingCount: dto.pendingQueueCount ?? null,
-            receivedAt: now,
+            receivedAt,
             processedAt: new Date(),
           },
         });
@@ -177,8 +157,11 @@ export class SyncService {
       await this.prisma.user.update({
         where: { id: userId },
         data: {
-          lastSyncAttemptAt: now,
-          lastSyncSuccessAt: applied.length > 0 || duplicates.length > 0 ? now : undefined,
+          lastSyncAttemptAt: receivedAt,
+          lastSyncSuccessAt:
+            applied.length > 0 || duplicates.length > 0
+              ? new Date()
+              : undefined,
           lastSyncStatus: batchOutcome,
           lastReportedPendingCount: dto.pendingQueueCount ?? 0,
         },
@@ -287,13 +270,15 @@ export class SyncService {
   private async applySingleMutation(
     userId: string,
     mutation: MutationDto,
+    prisma: PrismaService | Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     const { localId, entityType, action, payload } = mutation;
+    const db = prisma;
 
     switch (entityType) {
       case SyncEntityType.TASK: {
         if (action === SyncAction.DELETE) {
-          await this.prisma.task.updateMany({
+          await db.task.updateMany({
             where: { id: localId, userId },
             data: {
               deletedAt: new Date(),
@@ -301,25 +286,29 @@ export class SyncService {
             },
           });
         } else {
-          const existing = await this.prisma.task.findFirst({
+          const existing = await db.task.findFirst({
             where: { id: localId, userId },
           });
 
           if (existing) {
-            await this.prisma.task.update({
+            await db.task.update({
               where: { id: localId },
               data: {
                 templateId: payload.templateId ?? existing.templateId,
-                title: payload.title !== undefined ? payload.title : existing.title,
+                title:
+                  payload.title !== undefined ? payload.title : existing.title,
                 description:
                   payload.description !== undefined
                     ? payload.description
                     : existing.description,
                 taskType: payload.taskType ?? existing.taskType,
                 targetDurationMinutes:
-                  payload.targetDurationMinutes ?? existing.targetDurationMinutes,
-                targetStepCount: payload.targetStepCount ?? existing.targetStepCount,
-                allowedPackages: payload.allowedPackages ?? existing.allowedPackages,
+                  payload.targetDurationMinutes ??
+                  existing.targetDurationMinutes,
+                targetStepCount:
+                  payload.targetStepCount ?? existing.targetStepCount,
+                allowedPackages:
+                  payload.allowedPackages ?? existing.allowedPackages,
                 isArchived:
                   payload.isArchived !== undefined
                     ? payload.isArchived
@@ -328,7 +317,7 @@ export class SyncService {
               },
             });
           } else {
-            await this.prisma.task.create({
+            await db.task.create({
               data: {
                 id: localId,
                 userId,
@@ -350,7 +339,7 @@ export class SyncService {
 
       case SyncEntityType.SCHEDULE_TEMPLATE: {
         if (action === SyncAction.DELETE) {
-          await this.prisma.scheduleTemplate.updateMany({
+          await db.scheduleTemplate.updateMany({
             where: { id: localId, userId },
             data: {
               deletedAt: new Date(),
@@ -358,19 +347,20 @@ export class SyncService {
             },
           });
         } else {
-          const existing = await this.prisma.scheduleTemplate.findFirst({
+          const existing = await db.scheduleTemplate.findFirst({
             where: { id: localId, userId },
           });
 
           if (existing) {
-            await this.prisma.scheduleTemplate.update({
+            await db.scheduleTemplate.update({
               where: { id: localId },
               data: {
                 name: payload.name ?? existing.name,
                 startTime: payload.startTime ?? existing.startTime,
                 endTime: payload.endTime ?? existing.endTime,
                 daysOfWeek: payload.daysOfWeek ?? existing.daysOfWeek,
-                recurrenceType: payload.recurrenceType ?? existing.recurrenceType,
+                recurrenceType:
+                  payload.recurrenceType ?? existing.recurrenceType,
                 isActive:
                   payload.isActive !== undefined
                     ? payload.isActive
@@ -379,7 +369,7 @@ export class SyncService {
               },
             });
           } else {
-            await this.prisma.scheduleTemplate.create({
+            await db.scheduleTemplate.create({
               data: {
                 id: localId,
                 userId,
@@ -399,7 +389,7 @@ export class SyncService {
 
       case SyncEntityType.SCHEDULE_OCCURRENCE: {
         if (action === SyncAction.DELETE) {
-          await this.prisma.scheduleOccurrence.updateMany({
+          await db.scheduleOccurrence.updateMany({
             where: { id: localId, userId },
             data: {
               status: 'CANCELLED',
@@ -407,7 +397,7 @@ export class SyncService {
             },
           });
         } else {
-          const existing = await this.prisma.scheduleOccurrence.findFirst({
+          const existing = await db.scheduleOccurrence.findFirst({
             where: { id: localId, userId },
           });
 
@@ -419,7 +409,7 @@ export class SyncService {
             : undefined;
 
           if (existing) {
-            await this.prisma.scheduleOccurrence.update({
+            await db.scheduleOccurrence.update({
               where: { id: localId },
               data: {
                 status: payload.status ?? existing.status,
@@ -429,7 +419,7 @@ export class SyncService {
               },
             });
           } else {
-            await this.prisma.scheduleOccurrence.create({
+            await db.scheduleOccurrence.create({
               data: {
                 id: localId,
                 templateId: payload.templateId,
@@ -447,11 +437,11 @@ export class SyncService {
       }
 
       case SyncEntityType.COMPLETION: {
-        const existing = await this.prisma.completionRecord.findFirst({
+        const existing = await db.completionRecord.findFirst({
           where: { id: localId, userId },
         });
         if (!existing) {
-          await this.prisma.completionRecord.create({
+          await db.completionRecord.create({
             data: {
               id: localId,
               occurrenceId: payload.occurrenceId,
@@ -469,37 +459,20 @@ export class SyncService {
       }
 
       case SyncEntityType.OVERRIDE: {
-        const existing = await this.prisma.overrideRecord.findFirst({
-          where: { id: localId, userId },
-        });
-        if (!existing) {
-          await this.prisma.overrideRecord.create({
-            data: {
-              id: localId,
-              userId,
-              occurrenceId: payload.occurrenceId,
-              taskId: payload.taskId,
-              createdAt: payload.createdAt
-                ? new Date(payload.createdAt)
-                : new Date(),
-              expiresAt: new Date(payload.expiresAt),
-              localDayKey: payload.localDayKey,
-              status: payload.status ?? 'ACTIVE',
-              isEmergency: payload.isEmergency ?? false,
-              reason: payload.reason ?? '',
-              version: 1,
-            },
-          });
-        }
-        break;
+        // An offline client may record an override request, but it must never
+        // manufacture an authoritative entitlement. Only the payment service
+        // can create an active override after Daraja verification and consume.
+        throw new Error(
+          'Override mutations are not accepted through synchronization; use the verified payment flow.',
+        );
       }
 
       case SyncEntityType.AUDIT: {
-        const existing = await this.prisma.auditLog.findFirst({
+        const existing = await db.auditLog.findFirst({
           where: { id: localId, userId },
         });
         if (!existing) {
-          await this.prisma.auditLog.create({
+          await db.auditLog.create({
             data: {
               id: localId,
               userId,
@@ -516,12 +489,12 @@ export class SyncService {
       }
 
       case SyncEntityType.RESTRICTION_EVENT: {
-        if (this.prisma.restrictionEvent) {
-          const existing = await this.prisma.restrictionEvent.findFirst({
+        if (db.restrictionEvent) {
+          const existing = await db.restrictionEvent.findFirst({
             where: { id: localId, userId },
           });
           if (!existing) {
-            await this.prisma.restrictionEvent.create({
+            await db.restrictionEvent.create({
               data: {
                 id: localId,
                 userId,

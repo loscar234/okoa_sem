@@ -40,7 +40,10 @@ export class AdminUsersService {
   ) {}
 
   async listUsers(
-    query: AdminPaginationQueryDto & { role?: UserRole; status?: AccountStatus },
+    query: AdminPaginationQueryDto & {
+      role?: UserRole;
+      status?: AccountStatus;
+    },
   ): Promise<PaginatedResult<AdminUserListItem>> {
     const where: Prisma.UserWhereInput = {};
 
@@ -147,53 +150,63 @@ export class AdminUsersService {
       throw new NotFoundException('User not found.');
     }
 
-    const [recentTasks, recentCompletions, recentRestrictions, recentPayments, recentSyncs] =
-      await Promise.all([
-        this.prisma.task.findMany({
-          where: { userId: id, deletedAt: null },
-          take: 10,
-          orderBy: { createdAt: 'desc' },
-        }),
-        this.prisma.completionRecord.findMany({
-          where: { userId: id },
-          take: 10,
-          orderBy: { completedAt: 'desc' },
-          include: { task: { select: { title: true, taskType: true } } },
-        }),
-        this.prisma.restrictionEvent.findMany({
-          where: { userId: id },
-          take: 10,
-          orderBy: { occurredAt: 'desc' },
-        }),
-        this.prisma.paymentTransaction.findMany({
-          where: { userId: id },
-          take: 10,
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            amount: true,
-            status: true,
-            mpesaReceiptNumber: true,
-            createdAt: true,
-            confirmedAt: true,
-            consumedAt: true,
-            resultDescription: true,
-          },
-        }),
-        this.prisma.syncBatchLog.findMany({
-          where: { userId: id },
-          take: 10,
-          orderBy: { receivedAt: 'desc' },
-        }),
-      ]);
-
-    return {
-      profile: user,
+    const [
       recentTasks,
       recentCompletions,
       recentRestrictions,
       recentPayments,
       recentSyncs,
+    ] = await Promise.all([
+      this.prisma.task.findMany({
+        where: { userId: id, deletedAt: null },
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.completionRecord.findMany({
+        where: { userId: id },
+        take: 10,
+        orderBy: { completedAt: 'desc' },
+        include: { task: { select: { title: true, taskType: true } } },
+      }),
+      this.prisma.restrictionEvent.findMany({
+        where: { userId: id },
+        take: 10,
+        orderBy: { occurredAt: 'desc' },
+      }),
+      this.prisma.paymentTransaction.findMany({
+        where: { userId: id },
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          amount: true,
+          status: true,
+          mpesaReceiptNumber: true,
+          createdAt: true,
+          confirmedAt: true,
+          consumedAt: true,
+          resultDescription: true,
+        },
+      }),
+      this.prisma.syncBatchLog.findMany({
+        where: { userId: id },
+        take: 10,
+        orderBy: { receivedAt: 'desc' },
+      }),
+    ]);
+
+    return {
+      user: {
+        ...user,
+        tasks: recentTasks,
+        restrictionEvents: recentRestrictions,
+        paymentTransactions: recentPayments,
+        recentTasks,
+        recentCompletions,
+        recentRestrictions,
+        recentPayments,
+        recentSyncs,
+      },
     };
   }
 
@@ -204,7 +217,9 @@ export class AdminUsersService {
     reason?: string,
   ) {
     if (id === admin.adminId) {
-      throw new ForbiddenException('Administrators cannot alter their own account status.');
+      throw new ForbiddenException(
+        'Administrators cannot alter their own account status.',
+      );
     }
 
     const targetUser = await this.prisma.user.findUnique({ where: { id } });
@@ -212,7 +227,10 @@ export class AdminUsersService {
       throw new NotFoundException('User not found.');
     }
 
-    if (newStatus !== AccountStatus.ACTIVE && newStatus !== AccountStatus.SUSPENDED) {
+    if (
+      newStatus !== AccountStatus.ACTIVE &&
+      newStatus !== AccountStatus.SUSPENDED
+    ) {
       throw new BadRequestException('Invalid account status.');
     }
 
