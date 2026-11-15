@@ -104,6 +104,8 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
     Connectivity? connectivity,
   }) : connectivity = connectivity ?? Connectivity();
 
+  bool get isInitialized => _isInitialized;
+
   void initialize() {
     if (_isInitialized) return;
     _isInitialized = true;

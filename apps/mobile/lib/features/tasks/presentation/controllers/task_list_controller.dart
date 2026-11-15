@@ -339,11 +339,10 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   Future<void> _syncPostTaskMutation() async {
     if (!ref.mounted) return;
     try {
-      unawaited(
-        ref
-            .read(syncLifecycleCoordinatorProvider)
-            .triggerSync(reason: 'task_mutation'),
-      );
+      final lifecycle = ref.read(syncLifecycleCoordinatorProvider);
+      if (lifecycle.isInitialized) {
+        unawaited(lifecycle.triggerSync(reason: 'task_mutation'));
+      }
     } catch (_) {}
     try {
       unawaited(
