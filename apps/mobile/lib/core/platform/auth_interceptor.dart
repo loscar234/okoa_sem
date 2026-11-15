@@ -18,7 +18,9 @@ class AuthInterceptor extends QueuedInterceptor {
 
   // UPDATED IP ADDRESS HERE
   static String get defaultBaseUrl =>
-      dotenv.env['API_BASE_URL'] ?? 'http://10.129.134.153:3000';
+      dotenv.isInitialized
+          ? (dotenv.env['API_BASE_URL'] ?? 'http://10.129.134.153:3000')
+          : 'http://10.129.134.153:3000';
 
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
