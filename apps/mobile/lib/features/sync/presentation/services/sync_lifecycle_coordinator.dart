@@ -11,6 +11,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/preferences_repository.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/utilities/result.dart';
 import '../../data/datasources/sync_remote_data_source.dart';
 import '../../data/services/sync_coordinator_service.dart';
 
@@ -35,7 +36,7 @@ void syncWorkmanagerCallbackDispatcher() {
       }
 
       database = AppDatabase();
-      final secureStorage = const FlutterSecureStorage(
+      const secureStorage = FlutterSecureStorage(
         aOptions: AndroidOptions(resetOnError: true),
       );
       final dio = Dio(
