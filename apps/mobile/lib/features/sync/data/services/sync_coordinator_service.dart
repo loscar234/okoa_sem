@@ -466,21 +466,35 @@ class SyncCoordinatorService {
               );
         }
 
+        final existingTemplate = await (database.select(
+          database.localScheduleTemplates,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
         final days = tmpl['daysOfWeek'];
         final recurrenceJson = days is List
             ? jsonEncode(days)
-            : jsonEncode([1, 2, 3, 4, 5]);
+            : existingTemplate?.recurrenceRules ?? jsonEncode([1, 2, 3, 4, 5]);
 
         await database
             .into(database.localScheduleTemplates)
             .insertOnConflictUpdate(
               LocalScheduleTemplatesCompanion.insert(
                 id: id,
+                name: Value(
+                  tmpl['name'] as String? ?? existingTemplate?.name,
+                ),
                 taskId: Value(taskId),
-                startTime: tmpl['startTime'] as String? ?? '08:00',
-                endTime: tmpl['endTime'] as String? ?? '17:00',
+                dateKey: Value(
+                  tmpl.containsKey('dateKey')
+                      ? tmpl['dateKey'] as String?
+                      : existingTemplate?.dateKey,
+                ),
+                startTime:
+                    tmpl['startTime'] as String? ?? existingTemplate?.startTime ?? '08:00',
+                endTime:
+                    tmpl['endTime'] as String? ?? existingTemplate?.endTime ?? '17:00',
                 recurrenceRules: recurrenceJson,
-                timezonePolicy: tmpl['timezone'] as String? ?? 'UTC',
+                timezonePolicy:
+                    tmpl['timezone'] as String? ?? existingTemplate?.timezonePolicy ?? 'UTC',
               ),
             );
       }
@@ -511,30 +525,35 @@ class SyncCoordinatorService {
               );
         }
 
+        final existingOccurrence = await (database.select(
+          database.localScheduleOccurrences,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        final scheduledDate = DateTime.tryParse(
+              occ['scheduledDate'] as String? ?? '',
+            )?.toUtc() ??
+            existingOccurrence?.scheduledDate;
+        if (scheduledDate == null) continue;
+        final actualStartTime = occ.containsKey('actualStartTime')
+            ? DateTime.tryParse(occ['actualStartTime'] as String? ?? '')?.toUtc()
+            : existingOccurrence?.actualStartTime;
+        final actualEndTime = occ.containsKey('actualEndTime')
+            ? DateTime.tryParse(occ['actualEndTime'] as String? ?? '')?.toUtc()
+            : existingOccurrence?.actualEndTime;
+
         await database
             .into(database.localScheduleOccurrences)
             .insertOnConflictUpdate(
               LocalScheduleOccurrencesCompanion.insert(
                 id: id,
                 templateId: templateId,
-                scheduledDate:
-                    DateTime.tryParse(occ['scheduledDate'] as String? ?? '')
-                        ?.toUtc() ??
-                    DateTime.now().toUtc(),
-                actualStartTime: Value(
-                  occ['actualStartTime'] != null
-                      ? DateTime.tryParse(occ['actualStartTime'] as String)
-                            ?.toUtc()
-                      : null,
-                ),
-                actualEndTime: Value(
-                  occ['actualEndTime'] != null
-                      ? DateTime.tryParse(occ['actualEndTime'] as String)
-                            ?.toUtc()
-                      : null,
-                ),
+                scheduledDate: scheduledDate,
+                actualStartTime: Value(actualStartTime),
+                actualEndTime: Value(actualEndTime),
                 status: Value(
-                  (occ['status'] as String? ?? 'pending').toLowerCase(),
+                  (occ['status'] as String? ??
+                          existingOccurrence?.status ??
+                          'pending')
+                      .toLowerCase(),
                 ),
               ),
             );

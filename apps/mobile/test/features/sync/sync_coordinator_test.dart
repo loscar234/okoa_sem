@@ -14,6 +14,10 @@ import 'package:mobile/features/sync/domain/entities/sync_mutation.dart';
 import 'package:mobile/features/tasks/data/mappers/task_mapper.dart';
 import 'package:mobile/features/tasks/data/repositories/local_task_repository_impl.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
+import 'package:mobile/features/schedules/data/mappers/schedule_template_mapper.dart';
+import 'package:mobile/features/schedules/data/repositories/local_schedule_repository_impl.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 
 class MockSyncRemoteDataSource extends Mock implements SyncRemoteDataSource {}
 
@@ -276,6 +280,8 @@ void main() {
             {
               'id': 'tmpl-1',
               'taskId': 'task-full',
+              'name': 'Morning focus',
+              'dateKey': '2026-11-16',
               'startTime': '09:00',
               'endTime': '10:00',
               'daysOfWeek': [1, 2, 3],
@@ -325,6 +331,11 @@ void main() {
       )..where((t) => t.id.equals('occ-1'))).getSingleOrNull();
       expect(occ, isNotNull);
       expect(occ!.status, 'completed');
+      final template = await (db.select(
+        db.localScheduleTemplates,
+      )..where((t) => t.id.equals('tmpl-1'))).getSingle();
+      expect(template.name, 'Morning focus');
+      expect(template.dateKey, '2026-11-16');
 
       final comp = await (db.select(
         db.localCompletionRecords,
@@ -509,6 +520,42 @@ void main() {
       expect(reloaded.templateId, task.templateId);
       expect(reloaded.startTime, task.startTime);
       expect(reloaded.enforceWithTime, isTrue);
+    });
+
+    test('12. Batch-generated occurrences are queued as durable mutations', () async {
+      final now = DateTime.utc(2026, 11, 16, 8);
+      await db.into(db.localTasks).insert(
+        TaskEntity(
+          id: 'task-batch-occurrence-1',
+          title: 'Generated schedule task',
+          taskType: TaskType.time,
+          createdAt: now,
+          updatedAt: now,
+        ).toCompanion(),
+      );
+      final template = ScheduleTemplateEntity(
+        id: 'template-batch-occurrence-1',
+        taskId: 'task-batch-occurrence-1',
+        startTime: '09:00',
+        endTime: '10:00',
+        recurrenceRules: const [1, 2, 3],
+        timezonePolicy: 'UTC',
+      );
+      await db.into(db.localScheduleTemplates).insert(template.toCompanion());
+      final occurrence = ScheduleOccurrenceEntity(
+        id: 'occurrence-batch-1',
+        templateId: template.id,
+        scheduledDate: DateTime.utc(2026, 11, 17),
+      );
+
+      final repository = LocalScheduleRepositoryImpl(db, coordinator);
+      await repository.batchInsertOccurrences([occurrence]);
+
+      final pending = await coordinator.getPendingMutations();
+      expect(pending.single.entityType, SyncEntityType.scheduleOccurrence);
+      expect(pending.single.entityId, occurrence.id);
+      expect(pending.single.payload['templateId'], template.id);
+      expect(pending.single.payload['scheduledDate'], '2026-11-17');
     });
   });
 }

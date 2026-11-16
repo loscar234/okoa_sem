@@ -52,6 +52,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         action: SyncAction.upsert,
         payload: {
           'name': template.name,
+          'dateKey': template.dateKey,
           'startTime': template.startTime,
           'endTime': template.endTime,
           'daysOfWeek': template.recurrenceRules,
@@ -108,6 +109,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         action: SyncAction.upsert,
         payload: {
           'name': template.name,
+          'dateKey': template.dateKey,
           'startTime': template.startTime,
           'endTime': template.endTime,
           'daysOfWeek': template.recurrenceRules,
@@ -138,6 +140,31 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
           mode: InsertMode.insertOrIgnore,
         );
       });
+
+      // Queue durable idempotent mutations after the local batch succeeds.
+      // This keeps generated occurrences available offline and lets retries
+      // converge on the same server rows by occurrence id.
+      for (final occurrence in occurrences) {
+        await syncCoordinator?.queueMutation(
+          entityId: occurrence.id,
+          entityType: SyncEntityType.scheduleOccurrence,
+          action: SyncAction.upsert,
+          payload: {
+            'templateId': occurrence.templateId,
+            'scheduledDate': occurrence.scheduledDate
+                .toUtc()
+                .toIso8601String()
+                .substring(0, 10),
+            'status': occurrence.status.toUpperCase(),
+            'actualStartTime': occurrence.actualStartTime
+                ?.toUtc()
+                .toIso8601String(),
+            'actualEndTime': occurrence.actualEndTime
+                ?.toUtc()
+                .toIso8601String(),
+          },
+        );
+      }
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to batch insert occurrences', e);
