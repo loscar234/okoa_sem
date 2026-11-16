@@ -139,7 +139,7 @@ export default function AdminPaymentsPage() {
                         href={`/admin/users/${p.userId}`}
                         className="text-slate-200 hover:text-emerald-400 transition-colors"
                       >
-                        {p.user?.phoneNumber || p.userId}
+                        {p.user?.email || p.user?.displayName || p.userId}
                       </Link>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300">

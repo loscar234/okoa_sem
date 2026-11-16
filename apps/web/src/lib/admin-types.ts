@@ -7,8 +7,8 @@ export interface AdminMeta {
 
 export interface AdminUserSummary {
   id: string;
-  phoneNumber?: string | null;
-  email?: string | null;
+  email: string;
+  displayName: string;
   role?: string | null;
   status?: string | null;
   lastSyncStatus?: string | null;
@@ -29,6 +29,10 @@ export interface AdminUserSummary {
   activeSyncStage?: string | null;
   activeSyncStartedAt?: string | null;
   activeSyncUpdatedAt?: string | null;
+  tasksCount?: number;
+  completionsCount?: number;
+  restrictionsCount?: number;
+  paymentsCount?: number;
 }
 
 export interface AdminTask {
@@ -36,8 +40,15 @@ export interface AdminTask {
   title: string;
   description?: string | null;
   userId: string;
-  user?: { phoneNumber?: string | null } | null;
+  user?: {
+    id?: string;
+    email?: string | null;
+    displayName?: string | null;
+  } | null;
+  taskType?: string | null;
+  templateId?: string | null;
   startTime?: string | null;
+  endTime?: string | null;
   durationMinutes?: number | null;
   actualStartTime?: string | null;
   actualEndTime?: string | null;
@@ -46,13 +57,16 @@ export interface AdminTask {
   enforceWithTime?: boolean | null;
   dailyScheduleId?: string | null;
   restrictedApps?: string[] | null;
+  isArchived?: boolean;
+  completionCount?: number;
+  paymentCount?: number;
 }
 
 export interface AdminRestriction {
   id: string;
   eventType: string;
   userId: string;
-  user?: { phoneNumber?: string | null } | null;
+  user?: { id?: string; email?: string | null; displayName?: string | null } | null;
   outcome: string;
   reason?: string | null;
   restrictedCount?: number | null;
@@ -63,7 +77,7 @@ export interface AdminPayment {
   id: string;
   amount: number;
   userId: string;
-  user?: { phoneNumber?: string | null } | null;
+  user?: { id?: string; email?: string | null; displayName?: string | null } | null;
   receiptNumber?: string | null;
   mpesaReceiptNumber?: string | null;
   checkoutRequestId?: string | null;
@@ -170,6 +184,11 @@ export interface AdminUserDetail extends AdminUserSummary {
   recentTasks?: AdminTask[];
   recentRestrictions?: AdminRestriction[];
   recentPayments?: AdminPayment[];
+  recentCompletions?: Array<Record<string, unknown>>;
+  scheduleTemplatesCount?: number;
+  scheduleOccurrencesCount?: number;
+  overridesCount?: number;
+  syncBatchesCount?: number;
 }
 
 export function getErrorMessage(error: unknown, fallback: string): string {

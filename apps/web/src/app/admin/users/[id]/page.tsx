@@ -150,12 +150,12 @@ export default function AdminUserProfilePage() {
       <div className="p-6 rounded-2xl bg-[#10121A] border border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="h-14 w-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-xl font-bold text-slate-200">
-            {user.phoneNumber ? user.phoneNumber.slice(-2) : "U"}
+            {user.email ? user.email.slice(0, 2).toUpperCase() : "U"}
           </div>
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-xl font-bold text-white tracking-tight">
-                {user.phoneNumber || user.email || "Unnamed User"}
+                {user.displayName || user.email || "Unnamed User"}
               </h1>
               <span
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
@@ -182,7 +182,7 @@ export default function AdminUserProfilePage() {
               Tasks
             </div>
             <div className="font-bold text-white text-base">
-              {user.tasks?.length || 0}
+              {user.tasksCount ?? 0}
             </div>
           </div>
           <div className="h-8 w-px bg-slate-800" />
@@ -191,7 +191,7 @@ export default function AdminUserProfilePage() {
               Restrictions
             </div>
             <div className="font-bold text-amber-400 text-base">
-              {user.restrictionEvents?.length || 0}
+              {user.restrictionsCount ?? 0}
             </div>
           </div>
           <div className="h-8 w-px bg-slate-800" />
@@ -200,7 +200,7 @@ export default function AdminUserProfilePage() {
               Overrides
             </div>
             <div className="font-bold text-purple-400 text-base">
-              {user.paymentTransactions?.length || 0}
+              {user.paymentsCount ?? 0}
             </div>
           </div>
         </div>
@@ -308,7 +308,7 @@ export default function AdminUserProfilePage() {
               User Tasks & Execution Windows
             </h2>
             <span className="text-xs text-slate-500">
-              Total Tasks: {user.tasks?.length || 0}
+              Total Tasks: {user.tasksCount ?? 0}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -392,7 +392,7 @@ export default function AdminUserProfilePage() {
               Enforcement & Restriction History
             </h2>
             <span className="text-xs text-slate-500">
-              Total Events: {user.restrictionEvents?.length || 0}
+              Total Events: {user.restrictionsCount ?? 0}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -458,7 +458,7 @@ export default function AdminUserProfilePage() {
               Daraja Override Transactions (KES 20)
             </h2>
             <span className="text-xs text-slate-500">
-              Total Overrides: {user.paymentTransactions?.length || 0}
+              Total Overrides: {user.paymentsCount ?? 0}
             </span>
           </div>
           <div className="overflow-x-auto">

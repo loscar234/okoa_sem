@@ -193,11 +193,11 @@ export default function AdminUsersPage() {
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <div className="h-8 w-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 font-semibold">
-                          {u.phoneNumber ? u.phoneNumber.slice(-2) : "U"}
+                          {u.email ? u.email.slice(0, 2).toUpperCase() : "U"}
                         </div>
                         <div>
                           <div className="font-semibold text-slate-200">
-                            {u.phoneNumber || u.email || "Unnamed User"}
+                            {u.displayName || u.email || "Unnamed User"}
                           </div>
                           <div className="text-[11px] text-slate-500 font-mono">
                             {u.id.slice(0, 13)}...

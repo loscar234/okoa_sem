@@ -9,6 +9,10 @@ import { AdminTasksService } from './admin-tasks.service.js';
 
 class TasksFilterQueryDto extends AdminPaginationQueryDto {
   @IsOptional()
+  @IsEnum(OccurrenceStatus)
+  status?: OccurrenceStatus;
+
+  @IsOptional()
   @IsEnum(TaskType)
   taskType?: TaskType;
 
