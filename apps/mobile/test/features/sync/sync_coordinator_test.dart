@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -393,7 +394,7 @@ void main() {
       expect(localTask.enforceWithTime, isTrue);
       expect(localTask.movementConfig, contains('3000'));
       expect(localTask.restrictedApps, contains('com.instagram.android'));
-      expect(localTask!.restrictedApps, contains('com.youtube.android'));
+      expect(localTask.restrictedApps, contains('com.youtube.android'));
     });
 
     test('10. Complete task mutation and partial delta preserve enforcement fields', () async {
@@ -543,12 +544,13 @@ void main() {
               TaskEntity(
                 id: 'task-batch-occurrence-1',
                 title: 'Generated schedule task',
+                description: '',
                 taskType: TaskType.time,
                 createdAt: now,
                 updatedAt: now,
               ).toCompanion(),
             );
-        final template = ScheduleTemplateEntity(
+        final template = const ScheduleTemplateEntity(
           id: 'template-batch-occurrence-1',
           taskId: 'task-batch-occurrence-1',
           startTime: '09:00',

@@ -482,7 +482,9 @@ class SyncCoordinatorService {
             .insertOnConflictUpdate(
               LocalScheduleTemplatesCompanion.insert(
                 id: id,
-                name: Value(tmpl['name'] as String? ?? existingTemplate?.name),
+                name: Value(
+                  tmpl['name'] as String? ?? existingTemplate?.name ?? '',
+                ),
                 taskId: Value(taskId),
                 dateKey: Value(
                   tmpl.containsKey('dateKey')
