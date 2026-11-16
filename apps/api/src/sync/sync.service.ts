@@ -200,7 +200,9 @@ export class SyncService {
         await this.prisma.syncBatchLog.update({
           where: { batchId },
           data: {
-            acceptedCount: applied.length,
+            // Duplicates were already durably applied on an earlier retry;
+            // they are still successfully processed outcomes for telemetry.
+            acceptedCount: applied.length + duplicates.length,
             duplicateCount: duplicates.length,
             conflictCount: conflicts.length,
             rejectedCount: rejected.length,
@@ -228,10 +230,10 @@ export class SyncService {
         where: { id: userId },
         data: {
           lastSyncAttemptAt: receivedAt,
+          // A pull-only or empty successful batch is still a verified sync
+          // interaction; do not report it as an attempt with no success.
           lastSyncSuccessAt:
-            applied.length > 0 || duplicates.length > 0
-              ? new Date()
-              : undefined,
+            batchOutcome === SyncBatchOutcome.SUCCESS ? new Date() : undefined,
           lastSyncStatus: batchOutcome,
           lastReportedPendingCount: dto.pendingQueueCount ?? 0,
         },
