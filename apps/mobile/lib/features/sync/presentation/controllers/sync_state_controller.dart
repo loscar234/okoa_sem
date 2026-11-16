@@ -1,10 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/failures.dart';
-import '../../../../core/providers/network_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../../core/utilities/result.dart';
-import '../../data/datasources/sync_remote_data_source.dart';
 import '../../data/models/sync_response_dto.dart';
 import '../../data/services/sync_coordinator_service.dart';
 import '../../domain/entities/sync_mutation.dart';
@@ -12,25 +10,8 @@ import '../../domain/entities/sync_state.dart';
 
 import '../services/sync_lifecycle_coordinator.dart';
 
-/// Provider for [SyncRemoteDataSource].
-final syncRemoteDataSourceProvider = Provider<SyncRemoteDataSource>((ref) {
-  final dio = ref.watch(dioProvider);
-  final secureStorage = ref.watch(secureStorageProvider);
-  return SyncRemoteDataSourceImpl(dio: dio, secureStorage: secureStorage);
-});
-
-/// Provider for [SyncCoordinatorService].
-final syncCoordinatorServiceProvider = Provider<SyncCoordinatorService>((ref) {
-  final database = ref.watch(appDatabaseProvider);
-  final preferencesRepository = ref.watch(preferencesRepositoryProvider);
-  final remoteDataSource = ref.watch(syncRemoteDataSourceProvider);
-
-  return SyncCoordinatorService(
-    database: database,
-    preferencesRepository: preferencesRepository,
-    remoteDataSource: remoteDataSource,
-  );
-});
+export '../../../../core/providers/repository_providers.dart'
+    show syncRemoteDataSourceProvider, syncCoordinatorServiceProvider;
 
 /// Provider for [SyncLifecycleCoordinator].
 final syncLifecycleCoordinatorProvider = Provider<SyncLifecycleCoordinator>((

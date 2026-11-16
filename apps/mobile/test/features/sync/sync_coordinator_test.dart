@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -11,6 +12,13 @@ import 'package:mobile/features/sync/data/models/sync_request_dto.dart';
 import 'package:mobile/features/sync/data/models/sync_response_dto.dart';
 import 'package:mobile/features/sync/data/services/sync_coordinator_service.dart';
 import 'package:mobile/features/sync/domain/entities/sync_mutation.dart';
+import 'package:mobile/features/tasks/data/mappers/task_mapper.dart';
+import 'package:mobile/features/tasks/data/repositories/local_task_repository_impl.dart';
+import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
+import 'package:mobile/features/schedules/data/mappers/schedule_template_mapper.dart';
+import 'package:mobile/features/schedules/data/repositories/local_schedule_repository_impl.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
+import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 
 class MockSyncRemoteDataSource extends Mock implements SyncRemoteDataSource {}
 
@@ -273,6 +281,8 @@ void main() {
             {
               'id': 'tmpl-1',
               'taskId': 'task-full',
+              'name': 'Morning focus',
+              'dateKey': '2026-11-16',
               'startTime': '09:00',
               'endTime': '10:00',
               'daysOfWeek': [1, 2, 3],
@@ -322,6 +332,11 @@ void main() {
       )..where((t) => t.id.equals('occ-1'))).getSingleOrNull();
       expect(occ, isNotNull);
       expect(occ!.status, 'completed');
+      final template = await (db.select(
+        db.localScheduleTemplates,
+      )..where((t) => t.id.equals('tmpl-1'))).getSingle();
+      expect(template.name, 'Morning focus');
+      expect(template.dateKey, '2026-11-16');
 
       final comp = await (db.select(
         db.localCompletionRecords,
@@ -381,5 +396,184 @@ void main() {
       expect(localTask.restrictedApps, contains('com.instagram.android'));
       expect(localTask.restrictedApps, contains('com.youtube.android'));
     });
+
+    test('10. Complete task mutation and partial delta preserve enforcement fields', () async {
+      final now = DateTime.utc(2026, 11, 16, 8);
+      final task = TaskEntity(
+        id: 'task-round-trip-1',
+        title: 'Focus session',
+        description: 'Keep selected apps blocked',
+        taskType: TaskType.application,
+        restrictedApps: const ['com.instagram.android', 'com.youtube.android'],
+        permittedApps: const ['com.khanacademy.android'],
+        templateId: 'template-round-trip-1',
+        dateKey: '2026-11-16',
+        startTime: '09:30',
+        durationMinutes: 45,
+        enforceWithTime: true,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      await db
+          .into(db.localScheduleTemplates)
+          .insert(
+            LocalScheduleTemplatesCompanion.insert(
+              id: 'template-round-trip-1',
+              taskId: const Value('task-round-trip-1'),
+              dateKey: const Value('2026-11-16'),
+              startTime: '09:30',
+              endTime: '10:15',
+              recurrenceRules: '[1]',
+              timezonePolicy: 'UTC',
+            ),
+          );
+      final repository = LocalTaskRepositoryImpl(db, coordinator);
+      await repository.createTask(task);
+
+      final queued = await coordinator.getPendingMutations();
+      expect(queued.single.payload['restrictedApps'], task.restrictedApps);
+      expect(queued.single.payload['permittedApps'], task.permittedApps);
+      expect(queued.single.payload['allowedPackages'], task.restrictedApps);
+      expect(queued.single.payload['startTime'], '09:30');
+      expect(queued.single.payload['enforceWithTime'], isTrue);
+
+      when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+        (_) async => Result.success(
+          SyncResponseDto(
+            serverTimestamp: now,
+            applied: [queued.single.id],
+            deltas: SyncDeltasDto(
+              tasks: [
+                {
+                  'id': task.id,
+                  'title': task.title,
+                  'taskType': 'APPLICATION',
+                  'updatedAt': now
+                      .add(const Duration(minutes: 1))
+                      .toIso8601String(),
+                },
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final result = await coordinator.synchronize();
+      expect(result.isSuccess, isTrue);
+
+      final reloaded = await repository.getTaskById(task.id);
+      expect(reloaded.restrictedApps, task.restrictedApps);
+      expect(reloaded.permittedApps, task.permittedApps);
+      expect(reloaded.templateId, task.templateId);
+      expect(reloaded.startTime, task.startTime);
+      expect(reloaded.durationMinutes, task.durationMinutes);
+      expect(reloaded.enforceWithTime, isTrue);
+    });
+
+    test(
+      '11. Explicit empty restrictedApps clears only that collection',
+      () async {
+        final now = DateTime.utc(2026, 11, 16, 8);
+        final task = TaskEntity(
+          id: 'task-explicit-clear-1',
+          title: 'Clear restriction',
+          description: '',
+          taskType: TaskType.application,
+          restrictedApps: const ['com.instagram.android'],
+          templateId: 'template-explicit-clear-1',
+          startTime: '10:00',
+          durationMinutes: 30,
+          enforceWithTime: true,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await db
+            .into(db.localScheduleTemplates)
+            .insert(
+              LocalScheduleTemplatesCompanion.insert(
+                id: 'template-explicit-clear-1',
+                taskId: const Value('task-explicit-clear-1'),
+                startTime: '10:00',
+                endTime: '10:30',
+                recurrenceRules: '[1]',
+                timezonePolicy: 'UTC',
+              ),
+            );
+        await db.into(db.localTasks).insert(task.toCompanion());
+
+        when(() => mockRemoteDataSource.sync(any())).thenAnswer(
+          (_) async => Result.success(
+            SyncResponseDto(
+              serverTimestamp: now,
+              deltas: SyncDeltasDto(
+                tasks: [
+                  {
+                    'id': task.id,
+                    'restrictedApps': <String>[],
+                    'updatedAt': now
+                        .add(const Duration(minutes: 1))
+                        .toIso8601String(),
+                  },
+                ],
+              ),
+            ),
+          ),
+        );
+
+        final result = await coordinator.synchronize();
+        expect(result.isSuccess, isTrue);
+
+        final reloaded = await (db.select(
+          db.localTasks,
+        )..where((row) => row.id.equals(task.id))).getSingle();
+        expect(reloaded.restrictedApps, '[]');
+        expect(reloaded.templateId, task.templateId);
+        expect(reloaded.startTime, task.startTime);
+        expect(reloaded.enforceWithTime, isTrue);
+      },
+    );
+
+    test(
+      '12. Batch-generated occurrences are queued as durable mutations',
+      () async {
+        final now = DateTime.utc(2026, 11, 16, 8);
+        await db
+            .into(db.localTasks)
+            .insert(
+              TaskEntity(
+                id: 'task-batch-occurrence-1',
+                title: 'Generated schedule task',
+                description: '',
+                taskType: TaskType.time,
+                createdAt: now,
+                updatedAt: now,
+              ).toCompanion(),
+            );
+        final template = const ScheduleTemplateEntity(
+          id: 'template-batch-occurrence-1',
+          taskId: 'task-batch-occurrence-1',
+          startTime: '09:00',
+          endTime: '10:00',
+          recurrenceRules: const [1, 2, 3],
+          timezonePolicy: 'UTC',
+        );
+        await db.into(db.localScheduleTemplates).insert(template.toCompanion());
+        final occurrence = ScheduleOccurrenceEntity(
+          id: 'occurrence-batch-1',
+          templateId: template.id,
+          scheduledDate: DateTime.utc(2026, 11, 17),
+        );
+
+        final repository = LocalScheduleRepositoryImpl(db, coordinator);
+        await repository.batchInsertOccurrences([occurrence]);
+
+        final pending = await coordinator.getPendingMutations();
+        expect(pending.single.entityType, SyncEntityType.scheduleOccurrence);
+        expect(pending.single.entityId, occurrence.id);
+        expect(pending.single.payload['templateId'], template.id);
+        expect(pending.single.payload['scheduledDate'], '2026-11-17');
+      },
+    );
   });
 }

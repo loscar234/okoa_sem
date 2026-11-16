@@ -166,7 +166,7 @@ export default function AdminTasksPage() {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-400">
-                      {t.user?.phoneNumber || t.userId}
+                      {t.user?.email || t.user?.displayName || t.userId}
                     </td>
                     <td className="py-3.5 px-4 text-slate-400">
                       {t.startTime

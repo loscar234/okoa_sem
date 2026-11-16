@@ -148,7 +148,7 @@ export default function AdminRestrictionsPage() {
                         href={`/admin/users/${r.userId}`}
                         className="text-emerald-400 hover:underline"
                       >
-                        {r.user?.phoneNumber || r.userId}
+                        {r.user?.email || r.user?.displayName || r.userId}
                       </Link>
                     </td>
                     <td className="py-3.5 px-4">
