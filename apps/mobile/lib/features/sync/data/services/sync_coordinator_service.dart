@@ -235,6 +235,19 @@ class SyncCoordinatorService {
     });
   }
 
+  String _jsonStringList(dynamic value, {String fallback = '[]'}) {
+    if (value is List) {
+      return jsonEncode(value.map((item) => item.toString()).toList());
+    }
+    return fallback;
+  }
+
+  String? _jsonMovementConfig(dynamic value, {String? fallback}) {
+    if (value is Map) return jsonEncode(Map<String, dynamic>.from(value));
+    if (value is String) return value;
+    return fallback;
+  }
+
   Duration _calculateBackoffDelay(int attempt) {
     // Base 500ms * 2^(attempt-1), capped at 30,000ms
     final exp = pow(2.0, attempt - 1).toDouble();
@@ -328,54 +341,100 @@ class SyncCoordinatorService {
                 ..where((t) => t.id.equals(id)))
               .write(const LocalTasksCompanion(isArchived: Value(true)));
         } else {
-          final restrictedRaw =
-              taskMap['restrictedApps'] ?? taskMap['allowedPackages'];
-          final restrictedJson = restrictedRaw is List
-              ? jsonEncode(restrictedRaw)
-              : '[]';
-          final permittedRaw =
-              taskMap['permittedApps'] ?? taskMap['allowedPackages'];
-          final permittedJson = permittedRaw is List
-              ? jsonEncode(permittedRaw)
-              : '[]';
+          final existing = await (database.select(
+            database.localTasks,
+          )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+          // Deltas are partial updates. An omitted field is not an explicit
+          // clear and must not erase the local policy used by enforcement.
+          final hasRestrictedApps = taskMap.containsKey('restrictedApps');
+          final restrictedJson = hasRestrictedApps &&
+                  taskMap['restrictedApps'] is List
+              ? _jsonStringList(taskMap['restrictedApps'])
+              : existing?.restrictedApps ??
+                  (existing == null && taskMap['allowedPackages'] is List
+                      ? _jsonStringList(taskMap['allowedPackages'])
+                      : '[]');
+          final permittedJson = taskMap.containsKey('permittedApps') &&
+                  taskMap['permittedApps'] is List
+              ? _jsonStringList(taskMap['permittedApps'])
+              : existing?.permittedApps ?? '[]';
           final stepCount =
               (taskMap['targetStepCount'] as num?)?.toInt() ??
-              (taskMap['targetSteps'] as num?)?.toInt();
-          final movementConfig = stepCount != null
-              ? jsonEncode({'targetSteps': stepCount})
-              : null;
+              (taskMap['targetSteps'] as num?)?.toInt() ??
+              existing?.targetSteps;
+          final movementConfig = taskMap.containsKey('movementConfig')
+              ? _jsonMovementConfig(taskMap['movementConfig'])
+              : (stepCount != null
+                    ? jsonEncode({'targetSteps': stepCount})
+                    : existing?.movementConfig);
           final durationMinutes =
               (taskMap['targetDurationMinutes'] as num?)?.toInt() ??
-              (taskMap['durationMinutes'] as num?)?.toInt();
-          final enforceWithTime = taskMap['enforceWithTime'] as bool? ?? false;
+              (taskMap['durationMinutes'] as num?)?.toInt() ??
+              existing?.durationMinutes;
+          final enforceWithTime = taskMap.containsKey('enforceWithTime')
+              ? taskMap['enforceWithTime'] as bool?
+              : existing?.enforceWithTime;
+          final templateId = taskMap.containsKey('templateId')
+              ? taskMap['templateId'] as String?
+              : existing?.templateId;
+          final dailyScheduleId = taskMap.containsKey('dailyScheduleId')
+              ? taskMap['dailyScheduleId'] as String?
+              : existing?.dailyScheduleId;
+          final status = taskMap.containsKey('status')
+              ? taskMap['status'] as String?
+              : existing?.status;
+          final createdAt = DateTime.tryParse(
+                taskMap['createdAt'] as String? ?? '',
+              )?.toUtc() ??
+              existing?.createdAt ??
+              DateTime.now().toUtc();
+          final updatedAt = DateTime.tryParse(
+                taskMap['updatedAt'] as String? ?? '',
+              )?.toUtc() ??
+              existing?.updatedAt ??
+              DateTime.now().toUtc();
 
           await database
               .into(database.localTasks)
               .insertOnConflictUpdate(
                 LocalTasksCompanion.insert(
                   id: id,
-                  title: taskMap['title'] as String? ?? 'Task',
-                  description: Value(taskMap['description'] as String? ?? ''),
-                  taskType: Value(
-                    (taskMap['taskType'] as String? ?? 'time').toLowerCase(),
+                  title: taskMap.containsKey('title')
+                      ? taskMap['title'] as String? ?? 'Task'
+                      : existing?.title ?? 'Task',
+                  description: Value(
+                    taskMap.containsKey('description')
+                        ? taskMap['description'] as String? ?? ''
+                        : existing?.description ?? '',
                   ),
+                  taskType: Value(
+                    (taskMap['taskType'] as String? ?? existing?.taskType ?? 'time')
+                        .toLowerCase(),
+                  ),
+                  templateId: Value(templateId),
+                  dailyScheduleId: Value(dailyScheduleId),
                   restrictedApps: Value(restrictedJson),
                   permittedApps: Value(permittedJson),
                   movementConfig: Value(movementConfig),
                   targetSteps: Value(stepCount),
                   durationMinutes: Value(durationMinutes),
-                  startTime: Value(taskMap['startTime'] as String?),
-                  enforceWithTime: Value(enforceWithTime),
-                  isArchived: const Value(false),
+                  startTime: Value(
+                    taskMap.containsKey('startTime')
+                        ? taskMap['startTime'] as String?
+                        : existing?.startTime,
+                  ),
+                  enforceWithTime: Value(enforceWithTime ?? false),
+                  isArchived: Value(
+                    taskMap.containsKey('isArchived')
+                        ? taskMap['isArchived'] as bool? ?? false
+                        : existing?.isArchived ?? false,
+                  ),
+                  overrideCount: Value(existing?.overrideCount ?? 0),
+                  status: Value(status ?? 'PENDING'),
                   synced: const Value(true),
-                  createdAt:
-                      DateTime.tryParse(taskMap['createdAt'] as String? ?? '')
-                          ?.toUtc() ??
-                      DateTime.now().toUtc(),
-                  updatedAt:
-                      DateTime.tryParse(taskMap['updatedAt'] as String? ?? '')
-                          ?.toUtc() ??
-                      DateTime.now().toUtc(),
+                  createdAt: createdAt,
+                  updatedAt: updatedAt,
                 ),
               );
         }

@@ -15,6 +15,29 @@ class LocalTaskRepositoryImpl implements TaskRepository {
 
   LocalTaskRepositoryImpl(this.database, [this.syncCoordinator]);
 
+  Map<String, dynamic> _taskSyncPayload(TaskEntity task) {
+    // Keep the legacy server alias for older API versions, while explicitly
+    // separating restricted and permitted packages for current clients.
+    return {
+      'contractVersion': 2,
+      'title': task.title,
+      'description': task.description,
+      'taskType': task.taskType.name.toUpperCase(),
+      'restrictedApps': task.restrictedApps,
+      'permittedApps': task.permittedApps,
+      'allowedPackages': task.restrictedApps,
+      'startTime': task.startTime,
+      'dateKey': task.dateKey,
+      'targetDurationMinutes': task.durationMinutes,
+      'targetStepCount': task.targetSteps,
+      'enforceWithTime': task.enforceWithTime,
+      'status': task.status,
+      'isArchived': task.isArchived,
+      'templateId': task.templateId,
+      'movementConfig': task.movementConfig?.toMap(),
+    };
+  }
+
   @override
   Future<void> createTask(TaskEntity task) async {
     try {
@@ -26,16 +49,7 @@ class LocalTaskRepositoryImpl implements TaskRepository {
         entityId: task.id,
         entityType: SyncEntityType.task,
         action: SyncAction.upsert,
-        payload: {
-          'title': task.title,
-          'description': task.description,
-          'taskType': task.taskType.name.toUpperCase(),
-          'targetDurationMinutes': task.durationMinutes,
-          'targetStepCount': task.targetSteps,
-          'allowedPackages': task.permittedApps,
-          'isArchived': task.isArchived,
-          'templateId': task.templateId,
-        },
+        payload: _taskSyncPayload(task),
       );
     } catch (e) {
       if (e is DatabaseException) rethrow;
@@ -125,16 +139,7 @@ class LocalTaskRepositoryImpl implements TaskRepository {
         entityId: task.id,
         entityType: SyncEntityType.task,
         action: SyncAction.upsert,
-        payload: {
-          'title': task.title,
-          'description': task.description,
-          'taskType': task.taskType.name.toUpperCase(),
-          'targetDurationMinutes': task.durationMinutes,
-          'targetStepCount': task.targetSteps,
-          'allowedPackages': task.permittedApps,
-          'isArchived': task.isArchived,
-          'templateId': task.templateId,
-        },
+        payload: _taskSyncPayload(task),
       );
     } catch (e) {
       if (e is DatabaseException) rethrow;

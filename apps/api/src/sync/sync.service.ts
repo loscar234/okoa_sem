@@ -211,15 +211,14 @@ export class SyncService {
             failedItems,
             currentStage: 'Completed',
             completedAt: new Date(),
-            errorSummary:
-              hasFailures
-                ? [
-                    ...rejected.map((r) => `${r.localId}: ${r.reason}`),
-                    ...conflicts.map((c) => `${c.localId}: ${c.reason}`),
-                  ]
-                    .slice(0, 5)
-                    .join('; ')
-                : null,
+            errorSummary: hasFailures
+              ? [
+                  ...rejected.map((r) => `${r.localId}: ${r.reason}`),
+                  ...conflicts.map((c) => `${c.localId}: ${c.reason}`),
+                ]
+                  .slice(0, 5)
+                  .join('; ')
+              : null,
             reportedPendingCount: dto.pendingQueueCount ?? null,
           },
         });
@@ -249,22 +248,27 @@ export class SyncService {
     // =========================================================================
     const cursor = dto.lastSyncTimestamp;
 
+    const taskDeltas = await this.prisma.task.findMany({
+      where: cursor
+        ? {
+            userId,
+            OR: [{ updatedAt: { gt: cursor } }, { deletedAt: { gt: cursor } }],
+          }
+        : {
+            userId,
+            deletedAt: null,
+          },
+      orderBy: { updatedAt: 'asc' },
+    });
+
     const deltas: SyncDeltas = {
-      tasks: await this.prisma.task.findMany({
-        where: cursor
-          ? {
-              userId,
-              OR: [
-                { updatedAt: { gt: cursor } },
-                { deletedAt: { gt: cursor } },
-              ],
-            }
-          : {
-              userId,
-              deletedAt: null,
-            },
-        orderBy: { updatedAt: 'asc' },
-      }),
+      tasks: taskDeltas.map((task) => ({
+        ...task,
+        // `allowedPackages` is the legacy persisted column. Expose the
+        // canonical name explicitly so mobile reconciliation never guesses
+        // that it is interchangeable with permitted applications.
+        restrictedApps: task.allowedPackages,
+      })),
       scheduleTemplates: await this.prisma.scheduleTemplate.findMany({
         where: cursor
           ? {
@@ -362,6 +366,11 @@ export class SyncService {
           });
 
           if (existing) {
+            const restrictedApps = Array.isArray(payload.restrictedApps)
+              ? payload.restrictedApps
+              : payload.contractVersion === 2
+                ? existing.allowedPackages
+                : (payload.allowedPackages ?? existing.allowedPackages);
             await db.task.update({
               where: { id: localId },
               data: {
@@ -378,8 +387,7 @@ export class SyncService {
                   existing.targetDurationMinutes,
                 targetStepCount:
                   payload.targetStepCount ?? existing.targetStepCount,
-                allowedPackages:
-                  payload.allowedPackages ?? existing.allowedPackages,
+                allowedPackages: restrictedApps,
                 isArchived:
                   payload.isArchived !== undefined
                     ? payload.isArchived
@@ -388,6 +396,9 @@ export class SyncService {
               },
             });
           } else {
+            const restrictedApps = Array.isArray(payload.restrictedApps)
+              ? payload.restrictedApps
+              : (payload.allowedPackages ?? []);
             await db.task.create({
               data: {
                 id: localId,
@@ -398,7 +409,7 @@ export class SyncService {
                 taskType: payload.taskType ?? 'TIME',
                 targetDurationMinutes: payload.targetDurationMinutes,
                 targetStepCount: payload.targetStepCount,
-                allowedPackages: payload.allowedPackages ?? [],
+                allowedPackages: restrictedApps,
                 isArchived: payload.isArchived ?? false,
                 version: 1,
               },
