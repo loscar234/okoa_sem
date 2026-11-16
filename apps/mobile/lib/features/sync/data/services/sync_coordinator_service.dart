@@ -348,14 +348,15 @@ class SyncCoordinatorService {
           // Deltas are partial updates. An omitted field is not an explicit
           // clear and must not erase the local policy used by enforcement.
           final hasRestrictedApps = taskMap.containsKey('restrictedApps');
-          final restrictedJson = hasRestrictedApps &&
-                  taskMap['restrictedApps'] is List
+          final restrictedJson =
+              hasRestrictedApps && taskMap['restrictedApps'] is List
               ? _jsonStringList(taskMap['restrictedApps'])
               : existing?.restrictedApps ??
-                  (existing == null && taskMap['allowedPackages'] is List
-                      ? _jsonStringList(taskMap['allowedPackages'])
-                      : '[]');
-          final permittedJson = taskMap.containsKey('permittedApps') &&
+                    (existing == null && taskMap['allowedPackages'] is List
+                        ? _jsonStringList(taskMap['allowedPackages'])
+                        : '[]');
+          final permittedJson =
+              taskMap.containsKey('permittedApps') &&
                   taskMap['permittedApps'] is List
               ? _jsonStringList(taskMap['permittedApps'])
               : existing?.permittedApps ?? '[]';
@@ -384,14 +385,14 @@ class SyncCoordinatorService {
           final status = taskMap.containsKey('status')
               ? taskMap['status'] as String?
               : existing?.status;
-          final createdAt = DateTime.tryParse(
-                taskMap['createdAt'] as String? ?? '',
-              )?.toUtc() ??
+          final createdAt =
+              DateTime.tryParse(taskMap['createdAt'] as String? ?? '')
+                  ?.toUtc() ??
               existing?.createdAt ??
               DateTime.now().toUtc();
-          final updatedAt = DateTime.tryParse(
-                taskMap['updatedAt'] as String? ?? '',
-              )?.toUtc() ??
+          final updatedAt =
+              DateTime.tryParse(taskMap['updatedAt'] as String? ?? '')
+                  ?.toUtc() ??
               existing?.updatedAt ??
               DateTime.now().toUtc();
 
@@ -409,7 +410,9 @@ class SyncCoordinatorService {
                         : existing?.description ?? '',
                   ),
                   taskType: Value(
-                    (taskMap['taskType'] as String? ?? existing?.taskType ?? 'time')
+                    (taskMap['taskType'] as String? ??
+                            existing?.taskType ??
+                            'time')
                         .toLowerCase(),
                   ),
                   templateId: Value(templateId),
@@ -479,9 +482,7 @@ class SyncCoordinatorService {
             .insertOnConflictUpdate(
               LocalScheduleTemplatesCompanion.insert(
                 id: id,
-                name: Value(
-                  tmpl['name'] as String? ?? existingTemplate?.name,
-                ),
+                name: Value(tmpl['name'] as String? ?? existingTemplate?.name),
                 taskId: Value(taskId),
                 dateKey: Value(
                   tmpl.containsKey('dateKey')
@@ -489,12 +490,18 @@ class SyncCoordinatorService {
                       : existingTemplate?.dateKey,
                 ),
                 startTime:
-                    tmpl['startTime'] as String? ?? existingTemplate?.startTime ?? '08:00',
+                    tmpl['startTime'] as String? ??
+                    existingTemplate?.startTime ??
+                    '08:00',
                 endTime:
-                    tmpl['endTime'] as String? ?? existingTemplate?.endTime ?? '17:00',
+                    tmpl['endTime'] as String? ??
+                    existingTemplate?.endTime ??
+                    '17:00',
                 recurrenceRules: recurrenceJson,
                 timezonePolicy:
-                    tmpl['timezone'] as String? ?? existingTemplate?.timezonePolicy ?? 'UTC',
+                    tmpl['timezone'] as String? ??
+                    existingTemplate?.timezonePolicy ??
+                    'UTC',
               ),
             );
       }
@@ -528,13 +535,13 @@ class SyncCoordinatorService {
         final existingOccurrence = await (database.select(
           database.localScheduleOccurrences,
         )..where((t) => t.id.equals(id))).getSingleOrNull();
-        final scheduledDate = DateTime.tryParse(
-              occ['scheduledDate'] as String? ?? '',
-            )?.toUtc() ??
+        final scheduledDate =
+            DateTime.tryParse(occ['scheduledDate'] as String? ?? '')?.toUtc() ??
             existingOccurrence?.scheduledDate;
         if (scheduledDate == null) continue;
         final actualStartTime = occ.containsKey('actualStartTime')
-            ? DateTime.tryParse(occ['actualStartTime'] as String? ?? '')?.toUtc()
+            ? DateTime.tryParse(occ['actualStartTime'] as String? ?? '')
+                  ?.toUtc()
             : existingOccurrence?.actualStartTime;
         final actualEndTime = occ.containsKey('actualEndTime')
             ? DateTime.tryParse(occ['actualEndTime'] as String? ?? '')?.toUtc()
