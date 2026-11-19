@@ -253,6 +253,9 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     ref.watch(enforcementControllerProvider);
     ref.watch(lockdownControllerProvider);
     final themeAsync = ref.watch(themeControllerProvider);
+    // Start session restoration eagerly while keeping its startup gate separate
+    // from the user-initiated login submission state.
+    ref.watch(authControllerProvider);
     final isAuthBootstrapping = ref.watch(authBootstrapProvider);
     final onboardingAsync = ref.watch(onboardingControllerProvider);
 

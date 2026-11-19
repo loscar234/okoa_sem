@@ -151,8 +151,9 @@ void main() {
       when(() => mockPreferencesRepository.getDailyPlanMissedAt(any()))
           .thenAnswer((_) async => null);
       when(() => mockTaskRepository.getAllTasks()).thenAnswer((_) async => []);
-      when(() => mockScheduleRepository.getOccurrencesForDateRange(any(), any()))
-          .thenAnswer((_) async => []);
+      when(
+        () => mockScheduleRepository.getOccurrencesForDateRange(any(), any()),
+      ).thenAnswer((_) async => []);
       when(() => mockScheduleRepository.getValidDailyPlan(any()))
           .thenAnswer((_) async => []);
       when(() => mockPlatformService.checkCapabilityAvailability(any()))
@@ -235,7 +236,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(LoginScreen), findsOneWidget);
-        expect(find.byKey(const Key('startup_anti_flash_canvas')), findsNothing);
+        expect(
+          find.byKey(const Key('startup_anti_flash_canvas')),
+          findsNothing,
+        );
 
         await tester.enterText(
           find.byKey(const Key('login_email_input')),
@@ -254,7 +258,10 @@ void main() {
         // 2. LoginScreen remains mounted
         // 3. Branded loading overlay is active
         // 4. HomeScreen is NOT navigated to yet
-        expect(find.byKey(const Key('startup_anti_flash_canvas')), findsNothing);
+        expect(
+          find.byKey(const Key('startup_anti_flash_canvas')),
+          findsNothing,
+        );
         expect(find.byType(LoginScreen), findsOneWidget);
         expect(find.byType(OkoaBrandLoadingOverlay), findsOneWidget);
         expect(find.byType(HomeScreen), findsNothing);
@@ -484,7 +491,10 @@ void main() {
 
         expect(find.byType(OkoaBrandLoadingOverlay), findsNothing);
         expect(find.byKey(const Key('login_email_input')), findsOneWidget);
-        expect(find.text('Invalid email or password.'), findsAtLeastNWidgets(1));
+        expect(
+          find.text('Invalid email or password.'),
+          findsAtLeastNWidgets(1),
+        );
       },
     );
 

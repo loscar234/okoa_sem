@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -130,7 +130,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             backgroundColor: AppColors.error.withValues(
                               alpha: 0.15,
                             ),
-                            borderSide: const BorderSide(color: AppColors.error),
+                            borderSide: const BorderSide(
+                              color: AppColors.error,
+                            ),
                             child: Row(
                               children: [
                                 const Icon(

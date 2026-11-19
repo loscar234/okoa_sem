@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,36 +36,39 @@ void main() {
   });
 
   group('RedactedLogInterceptor Security & Privacy Tests', () {
-    test('redacts password and tokens in Map and raw JSON String request bodies', () {
-      final options = RequestOptions(
-        path: '/auth/login',
-        method: 'POST',
-        data: jsonEncode({
-          'email': 'student@university.edu',
-          'password': 'SuperSecretPassword123!',
-          'token': 'secret-token-abc',
-        }),
-      );
-      final handler = MockRequestInterceptorHandler();
-      when(() => handler.next(any())).thenReturn(null);
+    test(
+      'redacts password and tokens in Map and raw JSON String request bodies',
+      () {
+        final options = RequestOptions(
+          path: '/auth/login',
+          method: 'POST',
+          data: jsonEncode({
+            'email': 'student@university.edu',
+            'password': 'SuperSecretPassword123!',
+            'token': 'secret-token-abc',
+          }),
+        );
+        final handler = MockRequestInterceptorHandler();
+        when(() => handler.next(any())).thenReturn(null);
 
-      interceptor.onRequest(options, handler);
+        interceptor.onRequest(options, handler);
 
-      expect(
-        loggedMessages.any((msg) => msg.contains('SuperSecretPassword123!')),
-        isFalse,
-      );
-      expect(
-        loggedMessages.any((msg) => msg.contains('secret-token-abc')),
-        isFalse,
-      );
-      expect(loggedMessages.any((msg) => msg.contains('[REDACTED]')), isTrue);
-      expect(
-        loggedMessages.any((msg) => msg.contains('student@university.edu')),
-        isTrue,
-      );
-      verify(() => handler.next(options)).called(1);
-    });
+        expect(
+          loggedMessages.any((msg) => msg.contains('SuperSecretPassword123!')),
+          isFalse,
+        );
+        expect(
+          loggedMessages.any((msg) => msg.contains('secret-token-abc')),
+          isFalse,
+        );
+        expect(loggedMessages.any((msg) => msg.contains('[REDACTED]')), isTrue);
+        expect(
+          loggedMessages.any((msg) => msg.contains('student@university.edu')),
+          isTrue,
+        );
+        verify(() => handler.next(options)).called(1);
+      },
+    );
 
     test('redacts Authorization, Cookie, and CSRF headers in request', () {
       final options = RequestOptions(
