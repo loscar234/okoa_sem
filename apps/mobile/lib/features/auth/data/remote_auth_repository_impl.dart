@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -18,8 +18,7 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
   final FlutterSecureStorage _secureStorage;
 
   // UPDATED IP ADDRESS HERE
-  static String get defaultBaseUrl =>
-      dotenv.env['API_BASE_URL'] ?? 'http://10.129.134.153:3000';
+  static String get defaultBaseUrl => dotenv.isInitialized ? (dotenv.env['API_BASE_URL'] ?? 'http://192.168.0.110:3000') : 'http://192.168.0.110:3000';
 
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
@@ -247,16 +246,36 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
 
     final user = UserEntity.fromMap(userMap);
 
-    await _secureStorage.write(key: accessTokenKey, value: accessToken);
-    if (refreshToken != null) {
-      await _secureStorage.write(key: refreshTokenKey, value: refreshToken);
-    }
-    await _secureStorage.write(
-      key: userProfileKey,
-      value: jsonEncode(user.toMap()),
-    );
+    try {
+      await _secureStorage.write(key: accessTokenKey, value: accessToken);
+      if (refreshToken != null) {
+        await _secureStorage.write(key: refreshTokenKey, value: refreshToken);
+      }
+      await _secureStorage.write(
+        key: userProfileKey,
+        value: jsonEncode(user.toMap()),
+      );
 
-    return Result.success(user);
+      return Result.success(user);
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'Failed writing session to secure storage during authentication',
+        e,
+        st,
+      );
+      // Rollback partial writes to prevent inconsistent authentication state
+      try {
+        await _secureStorage.delete(key: accessTokenKey);
+        await _secureStorage.delete(key: refreshTokenKey);
+        await _secureStorage.delete(key: userProfileKey);
+      } catch (_) {}
+      return Result.failure(
+        PlatformFailure(
+          'Failed to securely persist authentication session.',
+          e,
+        ),
+      );
+    }
   }
 
   Failure _handleDioError(DioException e) {

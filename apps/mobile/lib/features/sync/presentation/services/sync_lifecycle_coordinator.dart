@@ -139,7 +139,6 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
     try {
       await Workmanager().initialize(
         syncWorkmanagerCallbackDispatcher,
-        isInDebugMode: false,
       );
       await Workmanager().registerPeriodicTask(
         kUniquePeriodicSyncName,

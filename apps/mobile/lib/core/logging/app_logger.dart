@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+﻿import 'package:flutter/foundation.dart';
 
 /// Logging severity levels for OKOA SEM.
 enum LogLevel { debug, info, warning, error }
@@ -28,7 +28,7 @@ class AppLogger {
     r'ey[A-Za-z0-9-_=]{10,}\.[A-Za-z0-9-_=]{10,}\.?[A-Za-z0-9-_.+/=]*',
   );
   static final _sensitiveKeyValRegex = RegExp(
-    r'''(password|secret|token|api_key|access_token|refresh_token)\s*[:=]\s*["']?([^"'\s,;]+)["']?''',
+    r'''["']?(password|newPassword|new_password|secret|token|api_key|apiKey|access_token|accessToken|refresh_token|refreshToken)["']?\s*[:=]\s*["']?([^"'\s,;\}]+)["']?''',
     caseSensitive: false,
   );
   static final _namedCoordRegex = RegExp(

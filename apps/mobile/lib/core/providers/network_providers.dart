@@ -1,9 +1,10 @@
-import 'package:dio/dio.dart';
+﻿import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../platform/auth_interceptor.dart';
+import '../platform/redacted_log_interceptor.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -16,7 +17,7 @@ final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
 });
 
 /// Provider for the application's configured [Dio] client with [AuthInterceptor]
-/// and detailed [LogInterceptor] for deep network diagnostic traces.
+/// and detailed [RedactedLogInterceptor] for sanitized network diagnostic traces.
 final dioProvider = Provider<Dio>((ref) {
   final baseUrl = dotenv.isInitialized
       ? (dotenv.env['API_BASE_URL'] ?? AuthInterceptor.defaultBaseUrl)
@@ -47,14 +48,7 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
-  dio.interceptors.add(
-    LogInterceptor(
-      requestBody: true,
-      responseBody: true,
-      error: true,
-      requestHeader: true,
-    ),
-  );
+  dio.interceptors.add(const RedactedLogInterceptor());
 
   return dio;
 });

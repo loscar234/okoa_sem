@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,8 +13,29 @@ import '../../domain/entities/user_entity.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../onboarding/presentation/controllers/onboarding_controller.dart';
 
+/// Tracks whether the initial application startup authentication session check is in progress.
+///
+/// Starts as `true` on cold boot, and resolves to `false` once initial session restoration
+/// completes. This state is strictly separated from user-initiated login submissions so that
+/// submitting credentials does not trigger the application root anti-flash canvas.
+class AuthBootstrapNotifier extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void completeBootstrap() {
+    state = false;
+  }
+}
+
+/// Provider exposing whether initial application session bootstrap is currently active.
+final authBootstrapProvider = NotifierProvider<AuthBootstrapNotifier, bool>(
+  AuthBootstrapNotifier.new,
+);
+
 /// Riverpod AsyncNotifier managing the authenticated user state and session actions.
 class AuthController extends AsyncNotifier<UserEntity?> {
+  bool _isAuthenticating = false;
+
   @override
   Future<UserEntity?> build() async {
     final authRepository = ref.watch(authRepositoryProvider);
@@ -31,6 +52,8 @@ class AuthController extends AsyncNotifier<UserEntity?> {
         'Network or repository error during session check: $e. Falling back to local secure storage.',
       );
       resolvedUser = await _recoverFromSecureStorage();
+    } finally {
+      ref.read(authBootstrapProvider.notifier).completeBootstrap();
     }
     unawaited(LockdownController.syncNativeAuthState(resolvedUser != null));
     return resolvedUser;
@@ -64,12 +87,13 @@ class AuthController extends AsyncNotifier<UserEntity?> {
     required String email,
     required String password,
   }) async {
-    if (state.isLoading) {
+    if (_isAuthenticating) {
       return const Result.failure(
         ValidationFailure('Authentication request already in progress.'),
       );
     }
 
+    _isAuthenticating = true;
     state = const AsyncLoading();
 
     try {
@@ -101,6 +125,8 @@ class AuthController extends AsyncNotifier<UserEntity?> {
       );
       state = AsyncError(failure.message, st);
       return Result.failure(failure);
+    } finally {
+      _isAuthenticating = false;
     }
   }
 
@@ -110,12 +136,13 @@ class AuthController extends AsyncNotifier<UserEntity?> {
     required String password,
     required String displayName,
   }) async {
-    if (state.isLoading) {
+    if (_isAuthenticating) {
       return const Result.failure(
         ValidationFailure('Registration request already in progress.'),
       );
     }
 
+    _isAuthenticating = true;
     state = const AsyncLoading();
 
     try {
@@ -148,6 +175,8 @@ class AuthController extends AsyncNotifier<UserEntity?> {
       );
       state = AsyncError(failure.message, st);
       return Result.failure(failure);
+    } finally {
+      _isAuthenticating = false;
     }
   }
 
@@ -227,8 +256,6 @@ class AuthController extends AsyncNotifier<UserEntity?> {
 
   /// Requests a password reset code to be sent to the user's email.
   Future<void> forgotPassword(String email) async {
-    // We don't overwrite the main state to loading because this happens
-    // outside of an active user session, but we still handle the repository call.
     try {
       final authRepo =
           ref.read(authRepositoryProvider) as RemoteAuthRepositoryImpl;

@@ -550,12 +550,12 @@ void main() {
                 updatedAt: now,
               ).toCompanion(),
             );
-        final template = const ScheduleTemplateEntity(
+        const template = ScheduleTemplateEntity(
           id: 'template-batch-occurrence-1',
           taskId: 'task-batch-occurrence-1',
           startTime: '09:00',
           endTime: '10:00',
-          recurrenceRules: const [1, 2, 3],
+          recurrenceRules: [1, 2, 3],
           timezonePolicy: 'UTC',
         );
         await db.into(db.localScheduleTemplates).insert(template.toCompanion());
