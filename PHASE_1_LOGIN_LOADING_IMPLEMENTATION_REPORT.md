@@ -78,7 +78,7 @@ Verified locally with Flutter 3.50.0 / Dart 3.14.0:
 
 - `flutter pub get` — passed.
 - `dart format .` — passed; formatted the five previously non-CI-formatted files.
-- `dart format --output=none --set-exit-if-changed .` — covered by the formatting run and expected to pass after formatting.
+- `dart format --output=none --set-exit-if-changed .` — passed; 226 files checked and 0 changed.
 - `flutter analyze --no-fatal-infos` — passed with existing framework deprecation infos only.
 - Targeted Phase 1 tests — passed, including login loading, lifecycle, authentication controller/screens, session recovery, repository persistence, and redacted logging.
 - `flutter test` — passed: **567 tests passed**.
@@ -87,7 +87,7 @@ The full test run emitted existing Drift multiple-database warnings and expected
 
 ## 10. Android build result
 
-The local sandbox did not have an Android SDK, so `flutter build apk --debug` was not executed locally. Flutter Doctor confirmed Flutter 3.50.0 was installed but reported the Android SDK as unavailable. The repository’s Android debug build remains required to be verified by GitHub Actions or on an Android-capable development machine.
+The local sandbox did not have an Android SDK; `flutter build apk --debug` was attempted and failed immediately with `No Android SDK found`. Flutter Doctor confirmed Flutter 3.50.0 was installed but reported the Android SDK as unavailable. The Android debug build was subsequently verified successfully by GitHub Actions.
 
 ## 11. Git commit and branch
 
@@ -95,8 +95,8 @@ The local sandbox did not have an Android SDK, so `flutter build apk --debug` wa
 - Initial working tree: clean.
 - Feature branch: `feature/login-loading-animation`.
 - Existing implementation commit reviewed: `54e1ea6` (`feat(mobile): decouple login submission from bootstrap and guard persistence before navigation`).
-- Final commit hash: to be filled after the final commit.
-- Remote push result: to be filled after the final push.
+- Implementation commit hash: `197708456a81a9c80ba9f6e547747220a7b4a5c6`.
+- Remote push result: pushed successfully to `origin/feature/login-loading-animation`.
 
 ## 12. GitHub Actions result
 
@@ -107,7 +107,7 @@ The previous CI run for commit `54e1ea6` reported:
 - Web Quality: passed.
 - Security Checks: failed on pre-existing backend dependency advisories (`effect`, `uuid`, and related Prisma/ExcelJS dependency paths), unrelated to Phase 1 mobile changes.
 
-A fresh Mobile Quality workflow run for the final commit must confirm the Android debug APK build on GitHub-hosted Android tooling. Final workflow status: to be filled after dispatch and completion.
+Mobile Quality workflow `44635976877` passed for commit `197708456a81a9c80ba9f6e547747220a7b4a5c6`. The workflow passed formatting, analysis, Flutter tests, and `Build Android APK`. GitHub returned a non-blocking 403 while requesting annotations because the connected token lacks checks-read permission; the workflow itself completed successfully.
 
 ## 13. Remaining issues and limitations
 
