@@ -5261,6 +5261,54 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalSyncQueueTable localSyncQueue = $LocalSyncQueueTable(this);
   late final $LocalRestrictionEventsTable localRestrictionEvents =
       $LocalRestrictionEventsTable(this);
+  late final Index dailySchedulesDateKey = Index(
+    'daily_schedules_date_key',
+    'CREATE INDEX daily_schedules_date_key ON local_daily_schedules (date_key)',
+  );
+  late final Index tasksTemplateId = Index(
+    'tasks_template_id',
+    'CREATE INDEX tasks_template_id ON local_tasks (template_id)',
+  );
+  late final Index tasksDailyScheduleId = Index(
+    'tasks_daily_schedule_id',
+    'CREATE INDEX tasks_daily_schedule_id ON local_tasks (daily_schedule_id)',
+  );
+  late final Index scheduleTemplatesDateKey = Index(
+    'schedule_templates_date_key',
+    'CREATE INDEX schedule_templates_date_key ON local_schedule_templates (date_key)',
+  );
+  late final Index scheduleTemplatesTaskId = Index(
+    'schedule_templates_task_id',
+    'CREATE INDEX schedule_templates_task_id ON local_schedule_templates (task_id)',
+  );
+  late final Index scheduleOccurrencesScheduledDateStart = Index(
+    'schedule_occurrences_scheduled_date_start',
+    'CREATE INDEX schedule_occurrences_scheduled_date_start ON local_schedule_occurrences (scheduled_date, actual_start_time)',
+  );
+  late final Index scheduleOccurrencesTemplateDateStatus = Index(
+    'schedule_occurrences_template_date_status',
+    'CREATE INDEX schedule_occurrences_template_date_status ON local_schedule_occurrences (template_id, scheduled_date, status)',
+  );
+  late final Index completionRecordsOccurrenceRecorded = Index(
+    'completion_records_occurrence_recorded',
+    'CREATE INDEX completion_records_occurrence_recorded ON local_completion_records (occurrence_id, recorded_at)',
+  );
+  late final Index overrideRecordsDayCreated = Index(
+    'override_records_day_created',
+    'CREATE INDEX override_records_day_created ON local_override_records (local_day_key, created_at)',
+  );
+  late final Index overrideRecordsStatusExpiry = Index(
+    'override_records_status_expiry',
+    'CREATE INDEX override_records_status_expiry ON local_override_records (status, expires_at)',
+  );
+  late final Index syncQueueStatusCreated = Index(
+    'sync_queue_status_created',
+    'CREATE INDEX sync_queue_status_created ON local_sync_queue (status, created_at)',
+  );
+  late final Index syncQueueStatusEntityCreated = Index(
+    'sync_queue_status_entity_created',
+    'CREATE INDEX sync_queue_status_entity_created ON local_sync_queue (status, entity_id, created_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5276,6 +5324,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localOverrideRecords,
     localSyncQueue,
     localRestrictionEvents,
+    dailySchedulesDateKey,
+    tasksTemplateId,
+    tasksDailyScheduleId,
+    scheduleTemplatesDateKey,
+    scheduleTemplatesTaskId,
+    scheduleOccurrencesScheduledDateStart,
+    scheduleOccurrencesTemplateDateStatus,
+    completionRecordsOccurrenceRecorded,
+    overrideRecordsDayCreated,
+    overrideRecordsStatusExpiry,
+    syncQueueStatusCreated,
+    syncQueueStatusEntityCreated,
   ];
 }
 

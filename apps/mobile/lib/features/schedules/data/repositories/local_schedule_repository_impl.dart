@@ -204,17 +204,34 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   @override
   Future<int> getAllTimeScheduleCount() async {
     try {
-      final allDaily = await database
-          .select(database.localDailySchedules)
-          .get();
-      if (allDaily.isNotEmpty) {
-        return allDaily.length;
+      // Keep this fallback order identical to the legacy behavior, but let
+      // SQLite count rows without materializing every schedule in Dart.
+      final dailyCountExp = database.localDailySchedules.id.count();
+      final dailyCountRow = await (database.selectOnly(
+        database.localDailySchedules,
+      )..addColumns([dailyCountExp])).getSingle();
+      final dailyCount = dailyCountRow.read(dailyCountExp) ?? 0;
+      if (dailyCount > 0) {
+        return dailyCount;
       }
-      final allTemplates = await database
-          .select(database.localScheduleTemplates)
-          .get();
-      final withDateKey = allTemplates.where((t) => t.dateKey != null).length;
-      return withDateKey > 0 ? withDateKey : allTemplates.length;
+
+      final datedTemplateCountExp = database.localScheduleTemplates.id.count();
+      final datedTemplateCountRow =
+          await (database.selectOnly(database.localScheduleTemplates)
+                ..addColumns([datedTemplateCountExp])
+                ..where(database.localScheduleTemplates.dateKey.isNotNull()))
+              .getSingle();
+      final datedTemplateCount =
+          datedTemplateCountRow.read(datedTemplateCountExp) ?? 0;
+      if (datedTemplateCount > 0) {
+        return datedTemplateCount;
+      }
+
+      final templateCountExp = database.localScheduleTemplates.id.count();
+      final templateCountRow = await (database.selectOnly(
+        database.localScheduleTemplates,
+      )..addColumns([templateCountExp])).getSingle();
+      return templateCountRow.read(templateCountExp) ?? 0;
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to retrieve all-time schedule count', e);
