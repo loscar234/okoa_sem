@@ -291,53 +291,78 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(localRestrictionEvents);
       }
       if (from < 13) {
-        await customStatement(
+        final existingTables = (await customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        ).get()).map((row) => row.read<String>('name')).toSet();
+
+        Future<void> createIndexIfTableExists(
+          String table,
+          String statement,
+        ) async {
+          if (existingTables.contains(table)) {
+            await customStatement(statement);
+          }
+        }
+
+        await createIndexIfTableExists(
+          'local_daily_schedules',
           'CREATE INDEX IF NOT EXISTS daily_schedules_date_key '
-          'ON local_daily_schedules (date_key)',
+              'ON local_daily_schedules (date_key)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_tasks',
           'CREATE INDEX IF NOT EXISTS tasks_template_id '
-          'ON local_tasks (template_id)',
+              'ON local_tasks (template_id)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_tasks',
           'CREATE INDEX IF NOT EXISTS tasks_daily_schedule_id '
-          'ON local_tasks (daily_schedule_id)',
+              'ON local_tasks (daily_schedule_id)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_schedule_templates',
           'CREATE INDEX IF NOT EXISTS schedule_templates_date_key '
-          'ON local_schedule_templates (date_key)',
+              'ON local_schedule_templates (date_key)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_schedule_templates',
           'CREATE INDEX IF NOT EXISTS schedule_templates_task_id '
-          'ON local_schedule_templates (task_id)',
+              'ON local_schedule_templates (task_id)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_schedule_occurrences',
           'CREATE INDEX IF NOT EXISTS schedule_occurrences_scheduled_date_start '
-          'ON local_schedule_occurrences (scheduled_date, actual_start_time)',
+              'ON local_schedule_occurrences (scheduled_date, actual_start_time)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_schedule_occurrences',
           'CREATE INDEX IF NOT EXISTS schedule_occurrences_template_date_status '
-          'ON local_schedule_occurrences (template_id, scheduled_date, status)',
+              'ON local_schedule_occurrences (template_id, scheduled_date, status)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_completion_records',
           'CREATE INDEX IF NOT EXISTS completion_records_occurrence_recorded '
-          'ON local_completion_records (occurrence_id, recorded_at)',
+              'ON local_completion_records (occurrence_id, recorded_at)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_override_records',
           'CREATE INDEX IF NOT EXISTS override_records_day_created '
-          'ON local_override_records (local_day_key, created_at)',
+              'ON local_override_records (local_day_key, created_at)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_override_records',
           'CREATE INDEX IF NOT EXISTS override_records_status_expiry '
-          'ON local_override_records (status, expires_at)',
+              'ON local_override_records (status, expires_at)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_sync_queue',
           'CREATE INDEX IF NOT EXISTS sync_queue_status_created '
-          'ON local_sync_queue (status, created_at)',
+              'ON local_sync_queue (status, created_at)',
         );
-        await customStatement(
+        await createIndexIfTableExists(
+          'local_sync_queue',
           'CREATE INDEX IF NOT EXISTS sync_queue_status_entity_created '
-          'ON local_sync_queue (status, entity_id, created_at)',
+              'ON local_sync_queue (status, entity_id, created_at)',
         );
       }
     },

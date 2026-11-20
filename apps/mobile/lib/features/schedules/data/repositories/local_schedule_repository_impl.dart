@@ -231,7 +231,8 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
       final templateCountRow = await (database.selectOnly(
         database.localScheduleTemplates,
       )..addColumns([templateCountExp])).getSingle();
-      return templateCountRow.read(templateCountExp) ?? 0;
+      final templateCount = templateCountRow.read(templateCountExp) ?? 0;
+      return templateCount;
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to retrieve all-time schedule count', e);

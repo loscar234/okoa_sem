@@ -146,7 +146,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -232,7 +232,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -277,7 +277,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -324,7 +324,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -394,7 +394,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -470,7 +470,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -531,7 +531,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -614,7 +614,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
@@ -642,7 +642,7 @@ void main() {
       final userVersionRow = await db
           .customSelect('PRAGMA user_version;')
           .getSingle();
-      expect(userVersionRow.read<int>('user_version'), equals(12));
+      expect(userVersionRow.read<int>('user_version'), equals(13));
 
       await db.close();
     });
