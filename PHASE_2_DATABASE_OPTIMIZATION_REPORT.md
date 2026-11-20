@@ -117,7 +117,9 @@ The local `flutter build apk --debug` attempt was executed but could not start b
 
 ## Git and CI status
 
-The work is on `feature/login-loading-animation`, not `main`. The Phase 2 commit and GitHub Actions result will be appended to this report after the changes are committed and pushed.
+The work is on `feature/login-loading-animation`, not `main`. Commit `491245d8e1f46ff79f32aaf8cb100931d357ec7c` (`perf: optimize mobile database queries`) was pushed to `origin/feature/login-loading-animation`.
+
+GitHub Mobile Quality run `44642913506` executed against this commit. Formatting passed, but the workflow failed at Analyze Code because the repository/toolchain reported the same 94 existing `deprecated_member_use` infos for `package:flutter/material.dart`; the workflow treats that analyzer exit as failure, so its test and APK jobs were skipped. The CI log contained no Phase 2 compile error. The local focused database/schedule/sync suite passed independently.
 
 ## Remaining concerns and limitations
 
