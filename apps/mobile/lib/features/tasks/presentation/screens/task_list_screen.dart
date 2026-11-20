@@ -40,6 +40,20 @@ class TaskListScreen extends ConsumerWidget {
     final taskListAsync = ref.watch(taskListControllerProvider);
     final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
     final unassignedTasks = ref.watch(unassignedTasksProvider);
+    final mutationStatus = ref.watch(taskMutationStatusProvider);
+
+    ref.listen<TaskMutationStatus>(taskMutationStatusProvider, (_, next) {
+      if (next.hasError) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Task operation failed: ${next.errorMessage}'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+      }
+    });
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -99,125 +113,138 @@ class TaskListScreen extends ConsumerWidget {
         foregroundColor: colorScheme.onPrimary,
         child: const Icon(Icons.add),
       ),
-      body: taskListAsync.when(
-        loading: () => const AppLoadingState(message: 'Loading tasks...'),
-        error: (error, _) => AppErrorState(
-          errorMessage: error.toString(),
-          onRetry: () {
-            ref.invalidate(scheduleFoldersWithTasksProvider);
-            ref.invalidate(scheduleFoldersProvider);
-            ref.read(taskListControllerProvider.notifier).loadTasks();
-          },
-        ),
-        data: (_) {
-          return foldersAsync.when(
-            loading: () => const AppLoadingState(message: 'Loading folders...'),
-            error: (err, _) => AppErrorState(
-              errorMessage: err.toString(),
+      body: Stack(
+        children: [
+          taskListAsync.when(
+            loading: () => const AppLoadingState(message: 'Loading tasks...'),
+            error: (error, _) => AppErrorState(
+              errorMessage: error.toString(),
               onRetry: () {
                 ref.invalidate(scheduleFoldersWithTasksProvider);
                 ref.invalidate(scheduleFoldersProvider);
+                ref.read(taskListControllerProvider.notifier).loadTasks();
               },
             ),
-            data: (folders) {
-              final hasNoContent = folders.isEmpty && unassignedTasks.isEmpty;
+            data: (_) {
+              return foldersAsync.when(
+                loading: () =>
+                    const AppLoadingState(message: 'Loading folders...'),
+                error: (err, _) => AppErrorState(
+                  errorMessage: err.toString(),
+                  onRetry: () {
+                    ref.invalidate(scheduleFoldersWithTasksProvider);
+                    ref.invalidate(scheduleFoldersProvider);
+                  },
+                ),
+                data: (folders) {
+                  final hasNoContent =
+                      folders.isEmpty && unassignedTasks.isEmpty;
 
-              if (hasNoContent) {
-                return AppEmptyState(
-                  title: 'No Active Tasks',
-                  message: 'Create a study task or schedule to begin active focus sessions.',
-                  actionLabel: 'Create Task',
-                  onAction: () => context.push('/tasks/new'),
-                );
-              }
+                  if (hasNoContent) {
+                    return AppEmptyState(
+                      title: 'No Active Tasks',
+                      message: 'Create a study task or schedule to begin active focus sessions.',
+                      actionLabel: 'Create Task',
+                      onAction: () => context.push('/tasks/new'),
+                    );
+                  }
 
-              return ListView(
-                padding: AppSpacing.paddingLg,
-                children: [
-                  // Section description
-                  if (folders.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.folder_shared_outlined,
-                            size: 16,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              'SCHEDULE FOLDERS',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
+                  return ListView(
+                    padding: AppSpacing.paddingLg,
+                    children: [
+                      // Section description
+                      if (folders.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.folder_shared_outlined,
+                                size: 16,
                                 color: colorScheme.primary,
                               ),
-                            ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  'SCHEDULE FOLDERS',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.1,
+                                    color: colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
+                        ),
+
+                        // Render each ScheduleTemplate as a Folder
+                        for (final folder in folders) ...[
+                          _buildFolderCard(
+                            context: context,
+                            ref: ref,
+                            folder: folder,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
                         ],
-                      ),
-                    ),
+                      ],
 
-                    // Render each ScheduleTemplate as a Folder
-                    for (final folder in folders) ...[
-                      _buildFolderCard(
-                        context: context,
-                        ref: ref,
-                        folder: folder,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                  ],
-
-                  // Unassigned / Standalone Tasks
-                  if (unassignedTasks.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.insert_drive_file_outlined,
-                            size: 16,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              'STANDALONE TASKS',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
+                      // Unassigned / Standalone Tasks
+                      if (unassignedTasks.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.insert_drive_file_outlined,
+                                size: 16,
                                 color: colorScheme.onSurfaceVariant,
                               ),
-                            ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  'STANDALONE TASKS',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.1,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final task in unassignedTasks)
-                            _buildTaskFileItem(
-                              context: context,
-                              ref: ref,
-                              task: task,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
+                        ),
+                        AppCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final task in unassignedTasks)
+                                _buildTaskFileItem(
+                                  context: context,
+                                  ref: ref,
+                                  task: task,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               );
             },
-          );
-        },
+          ),
+          if (mutationStatus.isInProgress)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(),
+            ),
+        ],
       ),
     );
   }
@@ -648,7 +675,9 @@ class TaskListScreen extends ConsumerWidget {
               : (task.isRunning
                     ? 'Running tasks cannot be archived'
                     : 'Locked against removal'),
-          onPressed: task.canDelete
+          onPressed:
+              task.canDelete &&
+                  !ref.read(taskMutationStatusProvider).isInProgress
               ? () async {
                   final confirmed = await showConfirmationDialog(
                     context: context,

@@ -17,6 +17,52 @@ import '../../../sync/presentation/controllers/sync_state_controller.dart';
 import '../../data/services/task_notification_service.dart';
 import '../../domain/entities/task_entity.dart';
 
+/// Identifies the task operation currently being persisted.
+enum TaskMutationOperation {
+  creating,
+  updating,
+  archiving,
+  deleting,
+  completing,
+}
+
+/// UI-only progress state for task mutations.
+///
+/// This state is separate from [taskListControllerProvider] so an already
+/// loaded task list remains visible while a mutation is in flight.
+class TaskMutationStatus {
+  final TaskMutationOperation? operation;
+  final String? taskId;
+  final String? errorMessage;
+
+  const TaskMutationStatus({this.operation, this.taskId, this.errorMessage});
+
+  bool get isInProgress => operation != null;
+  bool get hasError => errorMessage != null;
+}
+
+class TaskMutationStatusController extends Notifier<TaskMutationStatus> {
+  @override
+  TaskMutationStatus build() => const TaskMutationStatus();
+
+  bool begin(TaskMutationOperation operation, {String? taskId}) {
+    if (state.isInProgress) return false;
+    state = TaskMutationStatus(operation: operation, taskId: taskId);
+    return true;
+  }
+
+  void complete() => state = const TaskMutationStatus();
+
+  void fail(Object error) {
+    state = TaskMutationStatus(errorMessage: error.toString());
+  }
+}
+
+final taskMutationStatusProvider =
+    NotifierProvider<TaskMutationStatusController, TaskMutationStatus>(
+      TaskMutationStatusController.new,
+    );
+
 /// Riverpod state controller managing the asynchronous lifecycle and state
 /// of the student's task list.
 class TaskListController extends AsyncNotifier<List<TaskEntity>> {
@@ -42,6 +88,51 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     if (nextTasks.hasValue) {
       state = nextTasks;
     }
+  }
+
+  bool _beginMutation(TaskMutationOperation operation, {String? taskId}) {
+    return ref
+        .read(taskMutationStatusProvider.notifier)
+        .begin(operation, taskId: taskId);
+  }
+
+  void _completeMutation() {
+    if (ref.mounted) {
+      ref.read(taskMutationStatusProvider.notifier).complete();
+    }
+  }
+
+  void _failMutation(Object error) {
+    if (ref.mounted) {
+      ref.read(taskMutationStatusProvider.notifier).fail(error);
+    }
+  }
+
+  void _replaceTaskInState(TaskEntity task) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncValue.data([
+      for (final existing in current)
+        if (existing.id == task.id) task else existing,
+    ]);
+  }
+
+  void _prependTaskInState(TaskEntity task) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncValue.data([
+      task,
+      for (final existing in current)
+        if (existing.id != task.id) existing,
+    ]);
+  }
+
+  void _removeTaskFromState(String taskId) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncValue.data(
+      current.where((task) => task.id != taskId).toList(),
+    );
   }
 
   /// Creates and saves a new task via [TaskRepository], then refreshes state.
@@ -72,6 +163,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     )) {
       throw const ValidationFailure(TaskEntity.missingRequirementMessage);
     }
+
+    if (!_beginMutation(TaskMutationOperation.creating)) return;
 
     final repository = ref.read(taskRepositoryProvider);
     final scheduleRepository = ref.read(scheduleRepositoryProvider);
@@ -127,8 +220,7 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       updatedAt: now,
     );
 
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final mutationResult = await AsyncValue.guard(() async {
       // 1. Insert task first so its primary key exists for foreign key constraints
       await repository.createTask(newTask);
 
@@ -187,9 +279,15 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         } catch (_) {}
       }
 
-      return _fetchTasks();
+      return newTask;
     });
 
+    if (mutationResult.hasError) {
+      _failMutation(mutationResult.error!);
+      throw mutationResult.error!;
+    }
+    _prependTaskInState(mutationResult.value!);
+    _completeMutation();
     await _syncPostTaskMutation();
   }
 
@@ -230,8 +328,10 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       updatedAt: DateTime.now().toUtc(),
     );
 
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    if (!_beginMutation(TaskMutationOperation.updating, taskId: taskToSave.id))
+      return;
+
+    final mutationResult = await AsyncValue.guard(() async {
       await repository.updateTask(taskToSave);
 
       // Reconcile schedule occurrence for target date if time is specified
@@ -329,9 +429,15 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         }
       } catch (_) {}
 
-      return _fetchTasks();
+      return taskToSave;
     });
 
+    if (mutationResult.hasError) {
+      _failMutation(mutationResult.error!);
+      throw mutationResult.error!;
+    }
+    _replaceTaskInState(mutationResult.value!);
+    _completeMutation();
     await _syncPostTaskMutation();
   }
 
@@ -391,8 +497,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       updatedAt: DateTime.now().toUtc(),
     );
 
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    if (!_beginMutation(TaskMutationOperation.archiving, taskId: id)) return;
+    final mutationResult = await AsyncValue.guard(() async {
       await repository.updateTask(archivedTask);
       await scheduleRepository.deletePendingFutureOccurrencesForTask(
         id,
@@ -401,9 +507,15 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       try {
         await notificationService.cancelTaskNotification(id, platformService);
       } catch (_) {}
-      return _fetchTasks();
+      return archivedTask;
     });
 
+    if (mutationResult.hasError) {
+      _failMutation(mutationResult.error!);
+      throw mutationResult.error!;
+    }
+    _removeTaskFromState(id);
+    _completeMutation();
     await _syncPostTaskMutation();
   }
 
@@ -428,15 +540,21 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       }
     }
 
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    if (!_beginMutation(TaskMutationOperation.deleting, taskId: id)) return;
+    final mutationResult = await AsyncValue.guard(() async {
       await repository.deleteTask(id);
       try {
         await notificationService.cancelTaskNotification(id, platformService);
       } catch (_) {}
-      return _fetchTasks();
+      return id;
     });
 
+    if (mutationResult.hasError) {
+      _failMutation(mutationResult.error!);
+      throw mutationResult.error!;
+    }
+    _removeTaskFromState(id);
+    _completeMutation();
     await _syncPostTaskMutation();
   }
 
@@ -456,8 +574,8 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       updatedAt: DateTime.now().toUtc(),
     );
 
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    if (!_beginMutation(TaskMutationOperation.completing, taskId: id)) return;
+    final mutationResult = await AsyncValue.guard(() async {
       await repository.updateTask(updated);
 
       // Synchronize associated occurrences so enforcement & agenda remain consistent
@@ -493,9 +611,15 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
         } catch (_) {}
       }
 
-      return _fetchTasks();
+      return updated;
     });
 
+    if (mutationResult.hasError) {
+      _failMutation(mutationResult.error!);
+      throw mutationResult.error!;
+    }
+    _replaceTaskInState(mutationResult.value!);
+    _completeMutation();
     await _syncPostTaskMutation();
   }
 }
