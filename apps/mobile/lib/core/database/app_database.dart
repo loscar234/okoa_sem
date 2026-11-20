@@ -17,6 +17,7 @@ class AppPreferences extends Table {
 }
 
 /// NEW: Parent schedule for a specific day enforcing daily planning.
+@TableIndex(name: 'daily_schedules_date_key', columns: {#dateKey})
 class LocalDailySchedules extends Table {
   TextColumn get id => text()();
   IntColumn get scheduleNum => integer()();
@@ -30,6 +31,8 @@ class LocalDailySchedules extends Table {
 }
 
 /// Persistent local task entities supporting offline-first scheduling and tracking.
+@TableIndex(name: 'tasks_template_id', columns: {#templateId})
+@TableIndex(name: 'tasks_daily_schedule_id', columns: {#dailyScheduleId})
 class LocalTasks extends Table {
   TextColumn get id => text()();
 
@@ -78,6 +81,8 @@ class LocalOverrides extends Table {
 }
 
 /// Recurring schedule templates defining recurrence rules and active time windows for tasks.
+@TableIndex(name: 'schedule_templates_date_key', columns: {#dateKey})
+@TableIndex(name: 'schedule_templates_task_id', columns: {#taskId})
 class LocalScheduleTemplates extends Table {
   TextColumn get id => text()();
   TextColumn get name => text().withDefault(const Constant(''))();
@@ -93,6 +98,14 @@ class LocalScheduleTemplates extends Table {
 }
 
 /// Concrete date-specific scheduled task occurrences generated from templates.
+@TableIndex(
+  name: 'schedule_occurrences_scheduled_date_start',
+  columns: {#scheduledDate, #actualStartTime},
+)
+@TableIndex(
+  name: 'schedule_occurrences_template_date_status',
+  columns: {#templateId, #scheduledDate, #status},
+)
 class LocalScheduleOccurrences extends Table {
   TextColumn get id => text()();
   TextColumn get templateId => text().references(LocalScheduleTemplates, #id)();
@@ -106,6 +119,10 @@ class LocalScheduleOccurrences extends Table {
 }
 
 /// Final resolution and verification records for scheduled occurrences.
+@TableIndex(
+  name: 'completion_records_occurrence_recorded',
+  columns: {#occurrenceId, #recordedAt},
+)
 class LocalCompletionRecords extends Table {
   TextColumn get id => text()();
   TextColumn get occurrenceId =>
@@ -120,6 +137,14 @@ class LocalCompletionRecords extends Table {
 }
 
 /// Tracks active, expired, and historical temporary enforcement overrides and emergency break-glass sessions.
+@TableIndex(
+  name: 'override_records_day_created',
+  columns: {#localDayKey, #createdAt},
+)
+@TableIndex(
+  name: 'override_records_status_expiry',
+  columns: {#status, #expiresAt},
+)
 class LocalOverrideRecords extends Table {
   TextColumn get id => text()();
   TextColumn get occurrenceId => text().nullable()();
@@ -138,6 +163,11 @@ class LocalOverrideRecords extends Table {
 }
 
 /// Tracks mutations queued for synchronization with the cloud backend.
+@TableIndex(name: 'sync_queue_status_created', columns: {#status, #createdAt})
+@TableIndex(
+  name: 'sync_queue_status_entity_created',
+  columns: {#status, #entityId, #createdAt},
+)
 class LocalSyncQueue extends Table {
   TextColumn get id => text()(); // UUID PK
   TextColumn get entityId => text()();
@@ -201,9 +231,9 @@ LazyDatabase _openConnection() {
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
-  // Bumping schema to version 12 for offline sync queue resilience and restriction events
+  // Bumping schema to version 13 for evidence-backed query indexes.
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -259,6 +289,56 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(localSyncQueue, localSyncQueue.status);
         }
         await m.createTable(localRestrictionEvents);
+      }
+      if (from < 13) {
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS daily_schedules_date_key '
+          'ON local_daily_schedules (date_key)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS tasks_template_id '
+          'ON local_tasks (template_id)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS tasks_daily_schedule_id '
+          'ON local_tasks (daily_schedule_id)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS schedule_templates_date_key '
+          'ON local_schedule_templates (date_key)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS schedule_templates_task_id '
+          'ON local_schedule_templates (task_id)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS schedule_occurrences_scheduled_date_start '
+          'ON local_schedule_occurrences (scheduled_date, actual_start_time)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS schedule_occurrences_template_date_status '
+          'ON local_schedule_occurrences (template_id, scheduled_date, status)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS completion_records_occurrence_recorded '
+          'ON local_completion_records (occurrence_id, recorded_at)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS override_records_day_created '
+          'ON local_override_records (local_day_key, created_at)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS override_records_status_expiry '
+          'ON local_override_records (status, expires_at)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS sync_queue_status_created '
+          'ON local_sync_queue (status, created_at)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS sync_queue_status_entity_created '
+          'ON local_sync_queue (status, entity_id, created_at)',
+        );
       }
     },
     beforeOpen: (OpeningDetails details) async {

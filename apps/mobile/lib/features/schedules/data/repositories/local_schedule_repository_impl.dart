@@ -52,6 +52,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         action: SyncAction.upsert,
         payload: {
           'name': template.name,
+          'dateKey': template.dateKey,
           'startTime': template.startTime,
           'endTime': template.endTime,
           'daysOfWeek': template.recurrenceRules,
@@ -108,6 +109,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         action: SyncAction.upsert,
         payload: {
           'name': template.name,
+          'dateKey': template.dateKey,
           'startTime': template.startTime,
           'endTime': template.endTime,
           'daysOfWeek': template.recurrenceRules,
@@ -138,6 +140,31 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
           mode: InsertMode.insertOrIgnore,
         );
       });
+
+      // Queue durable idempotent mutations after the local batch succeeds.
+      // This keeps generated occurrences available offline and lets retries
+      // converge on the same server rows by occurrence id.
+      for (final occurrence in occurrences) {
+        await syncCoordinator?.queueMutation(
+          entityId: occurrence.id,
+          entityType: SyncEntityType.scheduleOccurrence,
+          action: SyncAction.upsert,
+          payload: {
+            'templateId': occurrence.templateId,
+            'scheduledDate': occurrence.scheduledDate
+                .toUtc()
+                .toIso8601String()
+                .substring(0, 10),
+            'status': occurrence.status.toUpperCase(),
+            'actualStartTime': occurrence.actualStartTime
+                ?.toUtc()
+                .toIso8601String(),
+            'actualEndTime': occurrence.actualEndTime
+                ?.toUtc()
+                .toIso8601String(),
+          },
+        );
+      }
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to batch insert occurrences', e);
@@ -177,17 +204,34 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   @override
   Future<int> getAllTimeScheduleCount() async {
     try {
-      final allDaily = await database
-          .select(database.localDailySchedules)
-          .get();
-      if (allDaily.isNotEmpty) {
-        return allDaily.length;
+      // Keep this fallback order identical to the legacy behavior, but let
+      // SQLite count rows without materializing every schedule in Dart.
+      final dailyCountExp = database.localDailySchedules.id.count();
+      final dailyCountRow = await (database.selectOnly(
+        database.localDailySchedules,
+      )..addColumns([dailyCountExp])).getSingle();
+      final dailyCount = dailyCountRow.read(dailyCountExp) ?? 0;
+      if (dailyCount > 0) {
+        return dailyCount;
       }
-      final allTemplates = await database
-          .select(database.localScheduleTemplates)
-          .get();
-      final withDateKey = allTemplates.where((t) => t.dateKey != null).length;
-      return withDateKey > 0 ? withDateKey : allTemplates.length;
+
+      final datedTemplateCountExp = database.localScheduleTemplates.id.count();
+      final datedTemplateCountRow =
+          await (database.selectOnly(database.localScheduleTemplates)
+                ..addColumns([datedTemplateCountExp])
+                ..where(database.localScheduleTemplates.dateKey.isNotNull()))
+              .getSingle();
+      final datedTemplateCount =
+          datedTemplateCountRow.read(datedTemplateCountExp) ?? 0;
+      if (datedTemplateCount > 0) {
+        return datedTemplateCount;
+      }
+
+      final templateCountExp = database.localScheduleTemplates.id.count();
+      final templateCountRow = await (database.selectOnly(
+        database.localScheduleTemplates,
+      )..addColumns([templateCountExp])).getSingle();
+      return templateCountRow.read(templateCountExp) ?? 0;
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException('Failed to retrieve all-time schedule count', e);

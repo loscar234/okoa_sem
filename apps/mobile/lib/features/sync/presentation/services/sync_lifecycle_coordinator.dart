@@ -104,6 +104,8 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
     Connectivity? connectivity,
   }) : connectivity = connectivity ?? Connectivity();
 
+  bool get isInitialized => _isInitialized;
+
   void initialize() {
     if (_isInitialized) return;
     _isInitialized = true;
@@ -135,10 +137,7 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
     if (_workmanagerInitialized) return;
     _workmanagerInitialized = true;
     try {
-      await Workmanager().initialize(
-        syncWorkmanagerCallbackDispatcher,
-        isInDebugMode: false,
-      );
+      await Workmanager().initialize(syncWorkmanagerCallbackDispatcher);
       await Workmanager().registerPeriodicTask(
         kUniquePeriodicSyncName,
         kPeriodicSyncTaskName,
@@ -193,7 +192,9 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
   }
 
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    if (_isInitialized) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     _connectivitySub?.cancel();
     _isInitialized = false;
   }

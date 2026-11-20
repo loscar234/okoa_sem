@@ -105,7 +105,7 @@ export default function AdminTaskDetailPage() {
               href={`/admin/users/${task.userId}`}
               className="text-emerald-400 hover:underline"
             >
-              {task.user?.phoneNumber || task.userId}
+              {task.user?.email || task.user?.displayName || task.userId}
             </Link>
           </p>
         </div>

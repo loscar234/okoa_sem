@@ -253,12 +253,15 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     ref.watch(enforcementControllerProvider);
     ref.watch(lockdownControllerProvider);
     final themeAsync = ref.watch(themeControllerProvider);
-    final authAsync = ref.watch(authControllerProvider);
+    // Start session restoration eagerly while keeping its startup gate separate
+    // from the user-initiated login submission state.
+    ref.watch(authControllerProvider);
+    final isAuthBootstrapping = ref.watch(authBootstrapProvider);
     final onboardingAsync = ref.watch(onboardingControllerProvider);
 
-    // If theme, authentication, or onboarding status is determining, show dark anti-flash canvas
+    // If theme, initial session restoration bootstrap, or onboarding status is determining, show dark anti-flash canvas
     if (themeAsync.isLoading ||
-        authAsync.isLoading ||
+        isAuthBootstrapping ||
         onboardingAsync.isLoading) {
       return const MaterialApp(
         debugShowCheckedModeBanner: false,

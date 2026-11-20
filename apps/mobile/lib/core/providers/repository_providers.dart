@@ -11,6 +11,8 @@ import '../../features/enforcement/data/repositories/local_override_repository_i
 import '../../features/enforcement/domain/repositories/override_repository.dart';
 import '../../features/tasks/data/repositories/local_task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
+import '../../features/sync/data/datasources/sync_remote_data_source.dart';
+import '../../features/sync/data/services/sync_coordinator_service.dart';
 import '../database/app_database.dart';
 import '../database/preferences_repository.dart';
 
@@ -23,10 +25,31 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
   return database;
 });
 
+/// Provider for the remote synchronization datasource.
+final syncRemoteDataSourceProvider = Provider<SyncRemoteDataSource>((ref) {
+  final dio = ref.watch(dioProvider);
+  final secureStorage = ref.watch(secureStorageProvider);
+  return SyncRemoteDataSourceImpl(dio: dio, secureStorage: secureStorage);
+});
+
+/// Provider for the durable offline synchronization coordinator.
+final syncCoordinatorServiceProvider = Provider<SyncCoordinatorService>((ref) {
+  final database = ref.watch(appDatabaseProvider);
+  final preferencesRepository = ref.watch(preferencesRepositoryProvider);
+  final remoteDataSource = ref.watch(syncRemoteDataSourceProvider);
+
+  return SyncCoordinatorService(
+    database: database,
+    preferencesRepository: preferencesRepository,
+    remoteDataSource: remoteDataSource,
+  );
+});
+
 /// Provider for the abstract [TaskRepository] contract.
 final taskRepositoryProvider = Provider<TaskRepository>((ref) {
   final database = ref.watch(appDatabaseProvider);
-  return LocalTaskRepositoryImpl(database);
+  final syncCoordinator = ref.watch(syncCoordinatorServiceProvider);
+  return LocalTaskRepositoryImpl(database, syncCoordinator);
 });
 
 /// Provider for the abstract [ScheduleRepository] contract.

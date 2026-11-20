@@ -7,6 +7,7 @@ import {
 import { AccountStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AdminAuditService } from '../audit/admin-audit.service.js';
+import { toAdminTaskDto } from '../tasks/admin-tasks.service.js';
 import type { AdminPrincipal } from '../auth/decorators/current-admin.decorator.js';
 import {
   AdminPaginationQueryDto,
@@ -125,30 +126,30 @@ export class AdminUsersService {
     const items: AdminUserListItem[] = users.map((u) => {
       const latestBatch = latestBatchByUser.get(u.id);
       return {
-      id: u.id,
-      email: u.email,
-      displayName: u.displayName,
-      role: u.role,
-      status: u.status,
-      createdAt: u.createdAt,
-      lastLoginAt: u.lastLoginAt,
-      lastSyncAttemptAt: u.lastSyncAttemptAt,
-      lastSyncSuccessAt: u.lastSyncSuccessAt,
-      lastSyncStatus: u.lastSyncStatus,
-      lastReportedPendingCount: u.lastReportedPendingCount,
-      activeSyncBatchId: latestBatch?.batchId ?? null,
-      activeSyncStatus: latestBatch?.status ?? null,
-      activeSyncTotalItems: latestBatch?.totalItems ?? null,
-      activeSyncProcessedItems: latestBatch?.processedItems ?? null,
-      activeSyncSuccessfulItems: latestBatch?.successfulItems ?? null,
-      activeSyncFailedItems: latestBatch?.failedItems ?? null,
-      activeSyncStage: latestBatch?.currentStage ?? null,
-      activeSyncStartedAt: latestBatch?.startedAt ?? null,
-      activeSyncUpdatedAt: latestBatch?.updatedAt ?? null,
-      tasksCount: u._count.tasks,
-      completionsCount: u._count.completionRecords,
-      restrictionsCount: u._count.restrictionEvents,
-      paymentsCount: u._count.paymentTransactions,
+        id: u.id,
+        email: u.email,
+        displayName: u.displayName,
+        role: u.role,
+        status: u.status,
+        createdAt: u.createdAt,
+        lastLoginAt: u.lastLoginAt,
+        lastSyncAttemptAt: u.lastSyncAttemptAt,
+        lastSyncSuccessAt: u.lastSyncSuccessAt,
+        lastSyncStatus: u.lastSyncStatus,
+        lastReportedPendingCount: u.lastReportedPendingCount,
+        activeSyncBatchId: latestBatch?.batchId ?? null,
+        activeSyncStatus: latestBatch?.status ?? null,
+        activeSyncTotalItems: latestBatch?.totalItems ?? null,
+        activeSyncProcessedItems: latestBatch?.processedItems ?? null,
+        activeSyncSuccessfulItems: latestBatch?.successfulItems ?? null,
+        activeSyncFailedItems: latestBatch?.failedItems ?? null,
+        activeSyncStage: latestBatch?.currentStage ?? null,
+        activeSyncStartedAt: latestBatch?.startedAt ?? null,
+        activeSyncUpdatedAt: latestBatch?.updatedAt ?? null,
+        tasksCount: u._count.tasks,
+        completionsCount: u._count.completionRecords,
+        restrictionsCount: u._count.restrictionEvents,
+        paymentsCount: u._count.paymentTransactions,
       };
     });
 
@@ -203,6 +204,20 @@ export class AdminUsersService {
         where: { userId: id, deletedAt: null },
         take: 10,
         orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, email: true, displayName: true } },
+          template: {
+            include: {
+              occurrences: {
+                take: 1,
+                orderBy: { scheduledDate: 'desc' },
+              },
+            },
+          },
+          _count: {
+            select: { completionRecords: true, paymentTransactions: true },
+          },
+        },
       }),
       this.prisma.completionRecord.findMany({
         where: { userId: id },
@@ -237,13 +252,23 @@ export class AdminUsersService {
       }),
     ]);
 
+    const { _count, ...userDetails } = user;
+    const taskCount = _count.tasks;
     return {
       user: {
-        ...user,
-        tasks: recentTasks,
+        ...userDetails,
+        tasks: recentTasks.map(toAdminTaskDto),
+        tasksCount: taskCount,
+        scheduleTemplatesCount: _count.scheduleTemplates,
+        scheduleOccurrencesCount: _count.scheduleOccurrences,
+        completionsCount: _count.completionRecords,
+        overridesCount: _count.overrideRecords,
+        restrictionsCount: _count.restrictionEvents,
+        paymentsCount: _count.paymentTransactions,
+        syncBatchesCount: _count.syncBatchLogs,
         restrictionEvents: recentRestrictions,
         paymentTransactions: recentPayments,
-        recentTasks,
+        recentTasks: recentTasks.map(toAdminTaskDto),
         recentCompletions,
         recentRestrictions,
         recentPayments,

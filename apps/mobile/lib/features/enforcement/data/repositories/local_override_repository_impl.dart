@@ -130,16 +130,20 @@ class LocalOverrideRepositoryImpl implements OverrideRepository {
 
       // 3. Daily quota check (max 2 per calendar day for ordinary overrides)
       if (!isEmergency) {
-        final existingOrdinaryRecords =
-            await (database.select(database.localOverrideRecords)..where(
-                  (t) =>
-                      t.localDayKey.equals(localDayKey) &
-                      t.isEmergency.equals(false),
-                ))
-                .get();
+        final ordinaryCountExp = database.localOverrideRecords.id.count();
+        final ordinaryCountRow =
+            await (database.selectOnly(database.localOverrideRecords)
+                  ..addColumns([ordinaryCountExp])
+                  ..where(
+                    database.localOverrideRecords.localDayKey.equals(
+                          localDayKey,
+                        ) &
+                        database.localOverrideRecords.isEmergency.equals(false),
+                  ))
+                .getSingle();
+        final ordinaryCount = ordinaryCountRow.read(ordinaryCountExp) ?? 0;
 
-        if (existingOrdinaryRecords.length >=
-            OverridePolicyEngine.maxDailyOverrides) {
+        if (ordinaryCount >= OverridePolicyEngine.maxDailyOverrides) {
           throw const ValidationFailure(
             'Daily override allowance exhausted (max 2 per day).',
           );

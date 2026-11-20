@@ -13,6 +13,7 @@ import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../../schedules/domain/entities/schedule_occurrence_entity.dart';
 import '../../../schedules/presentation/controllers/agenda_controller.dart';
+import '../../../sync/presentation/controllers/sync_state_controller.dart';
 import '../../data/services/task_notification_service.dart';
 import '../../domain/entities/task_entity.dart';
 
@@ -337,6 +338,12 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
   /// Synchronizes enforcement, 7:00 AM lockdown, and agenda state after any task mutation.
   Future<void> _syncPostTaskMutation() async {
     if (!ref.mounted) return;
+    try {
+      final lifecycle = ref.read(syncLifecycleCoordinatorProvider);
+      if (lifecycle.isInitialized) {
+        unawaited(lifecycle.triggerSync(reason: 'task_mutation'));
+      }
+    } catch (_) {}
     try {
       unawaited(
         ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),

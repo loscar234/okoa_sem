@@ -7,6 +7,40 @@ import {
   PaginatedResult,
 } from '../common/admin-pagination.dto.js';
 
+export function toAdminTaskDto(task: any) {
+  const latestOccurrence = task.template?.occurrences?.[0] ?? null;
+  return {
+    id: task.id,
+    userId: task.userId,
+    user: task.user
+      ? {
+          id: task.user.id,
+          email: task.user.email,
+          displayName: task.user.displayName,
+        }
+      : null,
+    title: task.title,
+    description: task.description,
+    taskType: task.taskType,
+    templateId: task.templateId,
+    startTime: task.template?.startTime ?? null,
+    endTime: task.template?.endTime ?? null,
+    durationMinutes: task.targetDurationMinutes,
+    targetSteps: task.targetStepCount,
+    restrictedApps: task.allowedPackages ?? [],
+    actualStartTime: latestOccurrence?.actualStartTime ?? null,
+    actualEndTime: latestOccurrence?.actualEndTime ?? null,
+    status:
+      latestOccurrence?.status ?? (task.isArchived ? 'ARCHIVED' : 'PENDING'),
+    isArchived: task.isArchived,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    completionCount: task._count?.completionRecords ?? 0,
+    paymentCount: task._count?.paymentTransactions ?? 0,
+    occurrences: task.template?.occurrences ?? [],
+  };
+}
+
 @Injectable()
 export class AdminTasksService {
   constructor(private readonly prisma: PrismaService) {}
@@ -14,6 +48,7 @@ export class AdminTasksService {
   async listTasks(
     query: AdminPaginationQueryDto & {
       taskType?: TaskType;
+      status?: OccurrenceStatus;
       userId?: string;
       isArchived?: boolean;
     },
@@ -25,6 +60,9 @@ export class AdminTasksService {
     }
     if (query.userId) {
       where.userId = query.userId;
+    }
+    if (query.status) {
+      where.template = { occurrences: { some: { status: query.status } } };
     }
     if (query.isArchived !== undefined) {
       where.isArchived = query.isArchived;
@@ -42,13 +80,27 @@ export class AdminTasksService {
         orderBy: { createdAt: 'desc' },
         include: {
           user: { select: { id: true, email: true, displayName: true } },
-          template: { select: { id: true, name: true, startTime: true, endTime: true } },
-          _count: { select: { completionRecords: true, paymentTransactions: true } },
+          template: {
+            include: {
+              occurrences: {
+                take: 1,
+                orderBy: { scheduledDate: 'desc' },
+              },
+            },
+          },
+          _count: {
+            select: { completionRecords: true, paymentTransactions: true },
+          },
         },
       }),
     ]);
 
-    return buildPaginatedResult(tasks, total, query.page, query.limit);
+    return buildPaginatedResult(
+      tasks.map(toAdminTaskDto),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   async getTaskById(id: string) {
@@ -79,7 +131,7 @@ export class AdminTasksService {
       throw new NotFoundException('Task not found.');
     }
 
-    return task;
+    return toAdminTaskDto(task);
   }
 
   async listOccurrences(
@@ -110,7 +162,9 @@ export class AdminTasksService {
         orderBy: { scheduledDate: 'desc' },
         include: {
           user: { select: { id: true, email: true, displayName: true } },
-          template: { select: { id: true, name: true, startTime: true, endTime: true } },
+          template: {
+            select: { id: true, name: true, startTime: true, endTime: true },
+          },
           completionRecords: { take: 1, orderBy: { completedAt: 'desc' } },
           overrideRecords: { take: 1, orderBy: { createdAt: 'desc' } },
         },
