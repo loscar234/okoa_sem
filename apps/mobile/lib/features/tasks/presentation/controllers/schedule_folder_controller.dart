@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/providers/repository_providers.dart';
 import '../../../schedules/domain/entities/schedule_template_entity.dart';
 import '../../domain/entities/task_entity.dart';
+import 'task_assignment_projection.dart';
 import 'task_list_controller.dart';
 
 /// Dynamic lifecycle state for a Schedule folder container.
@@ -132,97 +133,44 @@ class ScheduleFolderEntity {
   bool get isUpcoming => lifecycleState == ScheduleLifecycleState.upcoming;
 }
 
+/// Shared template data used by the folder and assignment projections.
+///
+/// This provider remains active while a consumer is using the assignment
+/// projection, so task-list changes do not refetch unchanged templates. Callers
+/// can explicitly invalidate it when template data must be refreshed.
+final scheduleTemplatesProvider =
+    FutureProvider.autoDispose<List<ScheduleTemplateEntity>>((ref) async {
+      final scheduleRepo = ref.watch(scheduleRepositoryProvider);
+      return scheduleRepo.getAllTemplates();
+    });
+
+/// Shared assignment projection used by both folder and unassigned-task views.
+final taskAssignmentProjectionProvider =
+    FutureProvider.autoDispose<TaskAssignmentProjection>((ref) async {
+      final tasksAsync = ref.watch(taskListControllerProvider);
+      final tasks = tasksAsync.value ?? const [];
+      final allTemplates = await ref.watch(scheduleTemplatesProvider.future);
+      return TaskAssignmentProjection.build(
+        allTemplates: allTemplates,
+        allTasks: tasks,
+      );
+    });
+
 /// Riverpod provider returning all Schedule Folders with their child Tasks strictly joined.
 final scheduleFoldersWithTasksProvider =
     FutureProvider.autoDispose<List<ScheduleFolderEntity>>((ref) async {
-      final scheduleRepo = ref.watch(scheduleRepositoryProvider);
-      // Watch task list controller so any task mutations trigger recalculation
-      final tasksAsync = ref.watch(taskListControllerProvider);
-      final tasks = tasksAsync.value ?? const [];
-
-      final allTemplates = await scheduleRepo.getAllTemplates();
+      final projection = await ref.watch(
+        taskAssignmentProjectionProvider.future,
+      );
       final now = DateTime.now();
       final y = now.year.toString().padLeft(4, '0');
       final m = now.month.toString().padLeft(2, '0');
       final d = now.day.toString().padLeft(2, '0');
       final todayKey = '$y-$m-$d';
 
-      final activeTasks = tasks.where((t) => !t.isArchived).toList();
-
-      // Deduplicate templates by dateKey so each calendar date has exactly ONE folder
-      final Map<String, ScheduleTemplateEntity> templatesByDateKey = {};
-      final List<ScheduleTemplateEntity> standaloneTemplates = [];
-
-      for (final tmpl in allTemplates) {
-        if (tmpl.dateKey != null && tmpl.dateKey!.isNotEmpty) {
-          final existing = templatesByDateKey[tmpl.dateKey!];
-          if (existing == null) {
-            templatesByDateKey[tmpl.dateKey!] = tmpl;
-          } else {
-            // Prefer template with systematic schedule title or empty taskId
-            if ((existing.taskId.isNotEmpty && tmpl.taskId.isEmpty) ||
-                (tmpl.name.startsWith('Schedule #') &&
-                    !existing.name.startsWith('Schedule #'))) {
-              templatesByDateKey[tmpl.dateKey!] = tmpl;
-            }
-          }
-        } else {
-          standaloneTemplates.add(tmpl);
-        }
-      }
-
-      final unifiedTemplates = [
-        ...templatesByDateKey.values,
-        ...standaloneTemplates,
-      ];
-
-      // Map template IDs to the primary daily template
-      final templateIdToUnified = <String, ScheduleTemplateEntity>{};
-      for (final tmpl in allTemplates) {
-        if (tmpl.dateKey != null &&
-            templatesByDateKey.containsKey(tmpl.dateKey)) {
-          templateIdToUnified[tmpl.id] = templatesByDateKey[tmpl.dateKey]!;
-        } else {
-          templateIdToUnified[tmpl.id] = tmpl;
-        }
-      }
-
-      // Group child tasks by unified template id or dateKey
-      final tasksByTemplateId = <String, List<TaskEntity>>{};
-
-      for (final task in activeTasks) {
-        ScheduleTemplateEntity? matchedTemplate;
-
-        if (task.templateId != null &&
-            templateIdToUnified.containsKey(task.templateId)) {
-          matchedTemplate = templateIdToUnified[task.templateId];
-        } else if (task.dateKey != null &&
-            templatesByDateKey.containsKey(task.dateKey)) {
-          matchedTemplate = templatesByDateKey[task.dateKey];
-        } else {
-          // Check if any template links to task.id (legacy templates)
-          matchedTemplate = allTemplates
-              .where((t) => t.taskId == task.id)
-              .firstOrNull;
-          if (matchedTemplate != null &&
-              templateIdToUnified.containsKey(matchedTemplate.id)) {
-            matchedTemplate = templateIdToUnified[matchedTemplate.id];
-          }
-        }
-
-        if (matchedTemplate != null) {
-          // Ensure task inherits the folder's dateKey for dynamic state resolution
-          final enrichedTask = task.dateKey != null
-              ? task
-              : task.copyWith(dateKey: matchedTemplate.dateKey);
-          tasksByTemplateId
-              .putIfAbsent(matchedTemplate.id, () => [])
-              .add(enrichedTask);
-        }
-      }
-
-      final folders = unifiedTemplates.map((template) {
-        final folderTasks = tasksByTemplateId[template.id] ?? [];
+      final folders = projection.unifiedTemplates.map((template) {
+        final folderTasks =
+            projection.tasksByTemplateId[template.id] ?? const [];
         return ScheduleFolderEntity(
           template: template,
           tasks: folderTasks,
@@ -245,17 +193,11 @@ final scheduleFoldersWithTasksProvider =
 /// Riverpod provider returning active tasks not assigned to any schedule folder.
 final unassignedTasksProvider = Provider.autoDispose<List<TaskEntity>>((ref) {
   final tasksAsync = ref.watch(taskListControllerProvider);
-  final foldersAsync = ref.watch(scheduleFoldersWithTasksProvider);
+  final projectionAsync = ref.watch(taskAssignmentProjectionProvider);
 
   final tasks = tasksAsync.value ?? [];
-  final folders = foldersAsync.value ?? [];
-
-  final assignedTaskIds = <String>{};
-  for (final folder in folders) {
-    for (final task in folder.tasks) {
-      assignedTaskIds.add(task.id);
-    }
-  }
+  final assignedTaskIds =
+      projectionAsync.value?.assignedTaskIds ?? const <String>{};
 
   return tasks
       .where((t) => !t.isArchived && !assignedTaskIds.contains(t.id))

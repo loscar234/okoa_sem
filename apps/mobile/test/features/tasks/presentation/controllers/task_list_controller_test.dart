@@ -68,6 +68,30 @@ void main() {
 
   group('TaskListController Unit Tests', () {
     test(
+      'mutation status prevents duplicate submissions and clears progress',
+      () {
+        container = ProviderContainer();
+        final status = container.read(taskMutationStatusProvider.notifier);
+
+        expect(
+          status.begin(TaskMutationOperation.deleting, taskId: 'task-1'),
+          isTrue,
+        );
+        expect(
+          status.begin(TaskMutationOperation.deleting, taskId: 'task-1'),
+          isFalse,
+        );
+        expect(container.read(taskMutationStatusProvider).isInProgress, isTrue);
+
+        status.complete();
+        expect(
+          container.read(taskMutationStatusProvider).isInProgress,
+          isFalse,
+        );
+      },
+    );
+
+    test(
       'a) Controller starts in a loading state and transitions to data',
       () async {
         when(() => mockRepository.getAllTasks())
@@ -138,19 +162,13 @@ void main() {
       'c) addTask successfully saves a new task and updates the state',
       () async {
         final initialTasks = [sampleTask];
-        final createdTask = TaskEntity(
-          id: 'new-task-uuid',
-          title: 'New Exam Prep',
-          description: 'Review Past Papers',
-          taskType: TaskType.application,
-          isArchived: false,
-          createdAt: testDate,
-          updatedAt: testDate,
-        );
-
+        late TaskEntity persistedTask;
         when(() => mockRepository.getAllTasks())
             .thenAnswer((_) async => initialTasks);
-        when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+        when(() => mockRepository.createTask(any())).thenAnswer((invocation) {
+          persistedTask = invocation.positionalArguments.first as TaskEntity;
+          return Future<void>.value();
+        });
 
         container = ProviderContainer(
           overrides: [
@@ -163,10 +181,6 @@ void main() {
 
         // Await initial build
         await container.read(taskListControllerProvider.future);
-
-        // Prepare repository response for post-add refresh
-        when(() => mockRepository.getAllTasks())
-            .thenAnswer((_) async => [createdTask, sampleTask]);
 
         // Add task via controller
         await container
@@ -197,7 +211,7 @@ void main() {
         // Verify state is updated with the new task list
         final finalState = container.read(taskListControllerProvider);
         expect(finalState, isA<AsyncData<List<TaskEntity>>>());
-        expect(finalState.value, equals([createdTask, sampleTask]));
+        expect(finalState.value, equals([persistedTask, sampleTask]));
       },
     );
 
