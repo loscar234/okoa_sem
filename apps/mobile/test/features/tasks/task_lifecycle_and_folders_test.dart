@@ -320,6 +320,366 @@ void main() {
       expect(unassigned.length, equals(1));
       expect(unassigned.first.id, equals('unassigned-1'));
     });
+
+    test('assignment precedence preserves templateId, dateKey, and legacy task links', () async {
+      const primary = ScheduleTemplateEntity(
+        id: 'primary-template',
+        name: 'Schedule #1',
+        dateKey: '2026-11-05',
+        startTime: '07:00',
+        endTime: '22:00',
+        recurrenceRules: [],
+        timezonePolicy: 'UTC',
+      );
+      const duplicate = ScheduleTemplateEntity(
+        id: 'duplicate-template',
+        name: 'Other title',
+        dateKey: '2026-11-05',
+        startTime: '07:00',
+        endTime: '22:00',
+        recurrenceRules: [],
+        timezonePolicy: 'UTC',
+      );
+      const legacy = ScheduleTemplateEntity(
+        id: 'legacy-template',
+        name: 'Legacy schedule',
+        taskId: 'legacy-task',
+        startTime: '07:00',
+        endTime: '22:00',
+        recurrenceRules: [],
+        timezonePolicy: 'UTC',
+      );
+
+      TaskEntity task(String id, {String? templateId, String? dateKey}) {
+        return TaskEntity(
+          id: id,
+          templateId: templateId,
+          dateKey: dateKey,
+          title: id,
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+      }
+
+      final templateIdTask = task(
+        'template-id-task',
+        templateId: 'primary-template',
+        dateKey: '2026-12-01',
+      );
+      final dateKeyTask = task('date-key-task', dateKey: '2026-11-05');
+      final legacyTask = task('legacy-task');
+      final missingMetadataTask = task('missing-metadata-task');
+      final archivedTask = task(
+        'archived-task',
+        templateId: 'primary-template',
+      ).copyWith(isArchived: true);
+
+      when(() => mockScheduleRepository.getAllTemplates())
+          .thenAnswer((_) async => [primary, duplicate, legacy]);
+      when(() => mockTaskRepository.getAllTasks()).thenAnswer(
+        (_) async => [
+          templateIdTask,
+          dateKeyTask,
+          legacyTask,
+          missingMetadataTask,
+          archivedTask,
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(taskListControllerProvider.future);
+      final folders = await container.read(
+        scheduleFoldersWithTasksProvider.future,
+      );
+
+      expect(folders.map((folder) => folder.id), contains('primary-template'));
+      expect(folders.map((folder) => folder.id), contains('legacy-template'));
+      expect(
+        folders.map((folder) => folder.id),
+        isNot(contains('duplicate-template')),
+      );
+
+      final primaryFolder = folders.firstWhere(
+        (folder) => folder.id == 'primary-template',
+      );
+      expect(
+        primaryFolder.tasks.map((task) => task.id),
+        containsAll(['template-id-task', 'date-key-task']),
+      );
+      expect(
+        primaryFolder.tasks.map((task) => task.id),
+        isNot(contains('archived-task')),
+      );
+
+      final legacyFolder = folders.firstWhere(
+        (folder) => folder.id == 'legacy-template',
+      );
+      expect(
+        legacyFolder.tasks.map((task) => task.id),
+        contains('legacy-task'),
+      );
+
+      final unassigned = container.read(unassignedTasksProvider);
+      expect(
+        unassigned.map((task) => task.id),
+        contains('missing-metadata-task'),
+      );
+      expect(
+        unassigned.map((task) => task.id),
+        isNot(contains('template-id-task')),
+      );
+      expect(
+        unassigned.map((task) => task.id),
+        isNot(contains('date-key-task')),
+      );
+      expect(unassigned.map((task) => task.id), isNot(contains('legacy-task')));
+      expect(
+        unassigned.map((task) => task.id),
+        isNot(contains('archived-task')),
+      );
+    });
+
+    test(
+      'folder and unassigned consumers share one assignment projection',
+      () async {
+        const folderTemplate = ScheduleTemplateEntity(
+          id: 'shared-folder',
+          name: 'Shared folder',
+          dateKey: '2026-11-05',
+          startTime: '07:00',
+          endTime: '22:00',
+          recurrenceRules: [],
+          timezonePolicy: 'UTC',
+        );
+        final assignedTask = TaskEntity(
+          id: 'shared-assigned',
+          templateId: 'shared-folder',
+          title: 'Assigned task',
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+        final unassignedTask = TaskEntity(
+          id: 'shared-unassigned',
+          title: 'Unassigned task',
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+
+        when(() => mockScheduleRepository.getAllTemplates())
+            .thenAnswer((_) async => [folderTemplate]);
+        when(() => mockTaskRepository.getAllTasks())
+            .thenAnswer((_) async => [assignedTask, unassignedTask]);
+
+        final container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(taskListControllerProvider.future);
+        container.listen(
+          scheduleFoldersWithTasksProvider,
+          (_, _) {},
+          fireImmediately: true,
+        );
+        container.listen(
+          unassignedTasksProvider,
+          (_, _) {},
+          fireImmediately: true,
+        );
+
+        final folders = await container.read(
+          scheduleFoldersWithTasksProvider.future,
+        );
+        final unassigned = container.read(unassignedTasksProvider);
+
+        expect(folders.single.tasks.map((task) => task.id), [
+          'shared-assigned',
+        ]);
+        expect(unassigned.map((task) => task.id), ['shared-unassigned']);
+        verify(() => mockScheduleRepository.getAllTemplates()).called(1);
+      },
+    );
+
+    test(
+      'task-list changes invalidate both folder and unassigned projections',
+      () async {
+        const folderTemplate = ScheduleTemplateEntity(
+          id: 'invalidation-folder',
+          name: 'Invalidation folder',
+          dateKey: '2026-11-05',
+          startTime: '07:00',
+          endTime: '22:00',
+          recurrenceRules: [],
+          timezonePolicy: 'UTC',
+        );
+        final initialAssigned = TaskEntity(
+          id: 'initial-assigned',
+          templateId: 'invalidation-folder',
+          title: 'Initial assigned',
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+        final initialUnassigned = TaskEntity(
+          id: 'initial-unassigned',
+          title: 'Initial unassigned',
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+        final updatedAssigned = TaskEntity(
+          id: 'updated-assigned',
+          templateId: 'invalidation-folder',
+          title: 'Updated assigned',
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+        final updatedUnassigned = TaskEntity(
+          id: 'updated-unassigned',
+          title: 'Updated unassigned',
+          description: '',
+          taskType: TaskType.time,
+          createdAt: DateTime.utc(2026, 11, 5),
+          updatedAt: DateTime.utc(2026, 11, 5),
+        );
+
+        when(() => mockScheduleRepository.getAllTemplates())
+            .thenAnswer((_) async => [folderTemplate]);
+        when(() => mockTaskRepository.getAllTasks())
+            .thenAnswer((_) async => [initialAssigned, initialUnassigned]);
+
+        final container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(taskListControllerProvider.future);
+        container.listen(
+          scheduleFoldersWithTasksProvider,
+          (_, _) {},
+          fireImmediately: true,
+        );
+        container.listen(
+          unassignedTasksProvider,
+          (_, _) {},
+          fireImmediately: true,
+        );
+
+        final initialFolders = await container.read(
+          scheduleFoldersWithTasksProvider.future,
+        );
+        expect(initialFolders.single.tasks.map((task) => task.id), [
+          'initial-assigned',
+        ]);
+        expect(container.read(unassignedTasksProvider).map((task) => task.id), [
+          'initial-unassigned',
+        ]);
+
+        when(() => mockTaskRepository.getAllTasks())
+            .thenAnswer((_) async => [updatedAssigned, updatedUnassigned]);
+        await container.read(taskListControllerProvider.notifier).loadTasks();
+
+        final updatedFolders = await container.read(
+          scheduleFoldersWithTasksProvider.future,
+        );
+        expect(updatedFolders.single.tasks.map((task) => task.id), [
+          'updated-assigned',
+        ]);
+        expect(container.read(unassignedTasksProvider).map((task) => task.id), [
+          'updated-unassigned',
+        ]);
+        verify(() => mockScheduleRepository.getAllTemplates()).called(1);
+      },
+    );
+
+    test(
+      'explicit template-provider invalidation refetches templates',
+      () async {
+        const initialTemplate = ScheduleTemplateEntity(
+          id: 'initial-template',
+          name: 'Initial template',
+          dateKey: '2026-11-05',
+          startTime: '07:00',
+          endTime: '22:00',
+          recurrenceRules: [],
+          timezonePolicy: 'UTC',
+        );
+        const refreshedTemplate = ScheduleTemplateEntity(
+          id: 'refreshed-template',
+          name: 'Refreshed template',
+          dateKey: '2026-11-06',
+          startTime: '07:00',
+          endTime: '22:00',
+          recurrenceRules: [],
+          timezonePolicy: 'UTC',
+        );
+        var templates = <ScheduleTemplateEntity>[initialTemplate];
+
+        when(() => mockScheduleRepository.getAllTemplates())
+            .thenAnswer((_) async => templates);
+        when(() => mockTaskRepository.getAllTasks())
+            .thenAnswer((_) async => []);
+
+        final container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(taskListControllerProvider.future);
+        container.listen(
+          scheduleFoldersWithTasksProvider,
+          (_, _) {},
+          fireImmediately: true,
+        );
+
+        final initialFolders = await container.read(
+          scheduleFoldersWithTasksProvider.future,
+        );
+        expect(initialFolders.single.id, 'initial-template');
+        verify(() => mockScheduleRepository.getAllTemplates()).called(1);
+
+        templates = [refreshedTemplate];
+        container.invalidate(scheduleTemplatesProvider);
+
+        final refreshedFolders = await container.read(
+          scheduleFoldersWithTasksProvider.future,
+        );
+        expect(refreshedFolders.single.id, 'refreshed-template');
+        verify(() => mockScheduleRepository.getAllTemplates()).called(1);
+      },
+    );
   });
 
   group('4. Dynamic Timestamp-based State Resolution for Tasks and Schedules', () {
