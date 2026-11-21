@@ -14,6 +14,7 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/section_heading.dart';
 import '../../../enforcement/presentation/widgets/app_selector_widget.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
+import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../movement/domain/entities/movement_task_configuration.dart';
 import '../../../movement/domain/services/movement_distance_calculator.dart';
 import '../../domain/entities/task_entity.dart';
@@ -323,7 +324,23 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         if (wasLocked || isLockedNow) {
           context.go('/home');
         } else {
-          context.pop(); // Normal back navigation
+          // Evaluate the saved task; if it is already active with restrictions, open
+          // the existing restriction wall instead of the ordinary home screen.
+          try {
+            await ref
+                .read(enforcementControllerProvider.notifier)
+                .refreshEnforcement();
+          } catch (_) {}
+          if (!mounted) return;
+          final policy = ref.read(enforcementControllerProvider).value;
+          if (policy != null && policy.hasRestrictions) {
+            final pkg = policy.restrictedApps.isNotEmpty
+                ? policy.restrictedApps.first
+                : 'Application';
+            context.go('/restricted?package=$pkg');
+          } else {
+            context.pop(); // Normal back navigation
+          }
         }
       }
     } on ValidationFailure catch (e) {

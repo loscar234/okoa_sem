@@ -168,14 +168,14 @@ void main() {
     });
 
     test(
-      'd) ignores time-only tasks and movement tasks without restricted apps',
+      'd) ignores time-only and movement tasks without restricted apps, but strictly enforces time tasks with restricted apps',
       () {
         final occ = createOccurrence(id: 'occ-1', templateId: 'tpl-1');
-        final timeTask = createTask(
-          id: 'task-time',
+        final timeTaskNoApps = createTask(
+          id: 'task-time-plain',
           title: 'Time Only Task',
           taskType: TaskType.time,
-          restrictedApps: ['com.android.chrome'],
+          restrictedApps: const [],
         );
         final movementTaskNoApps = createTask(
           id: 'task-movement-plain',
@@ -184,14 +184,30 @@ void main() {
           restrictedApps: const [],
         );
 
-        final result = EnforcementPolicyEngine.evaluate(
+        final idleResult = EnforcementPolicyEngine.evaluate(
           activeOccurrences: [occ],
-          relatedTasks: [timeTask, movementTaskNoApps],
+          relatedTasks: [timeTaskNoApps, movementTaskNoApps],
         );
 
-        expect(result.status, equals(EnforcementStatus.idle));
-        expect(result.restrictedApps, isEmpty);
-        expect(result.permittedApps, isEmpty);
+        expect(idleResult.status, equals(EnforcementStatus.idle));
+        expect(idleResult.restrictedApps, isEmpty);
+        expect(idleResult.permittedApps, isEmpty);
+
+        final timeTaskWithApps = createTask(
+          id: 'task-time-apps',
+          title: 'Timed Focus With App Block',
+          taskType: TaskType.time,
+          restrictedApps: const ['com.android.chrome'],
+        );
+
+        final activeResult = EnforcementPolicyEngine.evaluate(
+          activeOccurrences: [occ],
+          relatedTasks: [timeTaskWithApps],
+          isMovementUnlockActive: true,
+        );
+
+        expect(activeResult.status, equals(EnforcementStatus.active));
+        expect(activeResult.restrictedApps, equals({'com.android.chrome'}));
       },
     );
 

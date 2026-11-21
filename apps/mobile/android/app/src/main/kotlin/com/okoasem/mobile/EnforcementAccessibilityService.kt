@@ -100,6 +100,62 @@ class EnforcementAccessibilityService : AccessibilityService() {
                 prefs.edit().clear().apply()
             } catch (e: Exception) {}
         }
+
+        /**
+         * Queries live interactive Accessibility windows to identify the currently visible
+         * application package even when the screen was turned off and back on without emitting
+         * a new `ACTIVITY_RESUMED` event.
+         */
+        fun currentForegroundApplicationPackage(): String? {
+            val svc = instance ?: return null
+            val defaultImePkg = try {
+                Settings.Secure.getString(
+                    svc.contentResolver,
+                    Settings.Secure.DEFAULT_INPUT_METHOD,
+                )?.substringBefore('/')?.trim()
+            } catch (_: Throwable) {
+                null
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                try {
+                    val appWindows = svc.windows
+                        ?.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                        ?.sortedWith(
+                            compareByDescending<AccessibilityWindowInfo> { it.isActive }
+                                .thenByDescending { it.isFocused },
+                        )
+                        .orEmpty()
+                    for (win in appWindows) {
+                        val pkg = try {
+                            win.root?.packageName?.toString()?.trim()
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        if (!pkg.isNullOrEmpty() &&
+                            pkg != "com.android.systemui" &&
+                            (defaultImePkg.isNullOrEmpty() || pkg != defaultImePkg)
+                        ) {
+                            return pkg
+                        }
+                    }
+                } catch (_: Throwable) {}
+            }
+
+            return try {
+                val rootPkg = svc.rootInActiveWindow?.packageName?.toString()?.trim()
+                if (!rootPkg.isNullOrEmpty() &&
+                    rootPkg != "com.android.systemui" &&
+                    (defaultImePkg.isNullOrEmpty() || rootPkg != defaultImePkg)
+                ) {
+                    rootPkg
+                } else {
+                    null
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
     }
 
 override fun onServiceConnected() {
@@ -165,7 +221,8 @@ private fun isInputMethodOrPassiveSystemEvent(
 override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
     if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-        event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+        event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+        event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
 
         val now = System.currentTimeMillis()
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -183,7 +240,9 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
             return
         }
 
-        val packageName = event.packageName?.toString() ?: return
+        val packageName = event.packageName?.toString()
+            ?: currentForegroundApplicationPackage()
+            ?: return
         if (SYSTEM_WHITELIST.contains(packageName)) return
 
         var shouldBlock = false
@@ -242,15 +301,26 @@ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
                     putExtra("blocked_package", packageName)
                 }
             }
-            if (totalLockdown) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                performGlobalAction(GLOBAL_ACTION_BACK)
-            }
-            try {
-                startActivity(lockIntent)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to start restriction activity directly: ${e.message}")
-                performGlobalAction(GLOBAL_ACTION_HOME)
+            val launched = RestrictionLaunchHelper.launchRestrictionWall(
+                context = applicationContext,
+                lockIntent = lockIntent,
+                performBackFirst = totalLockdown,
+                performHomeFirst = !totalLockdown,
+                requestCode = if (totalLockdown) 70010 else 9003,
+                postFullScreenNotification = false,
+                notificationTitle = if (totalLockdown) {
+                    "7:00 AM Plan Required"
+                } else {
+                    "Application Restricted"
+                },
+                notificationBody = if (totalLockdown) {
+                    "Create at least one valid task for today to unlock your applications."
+                } else {
+                    "Return to Okoa Sem to view your active focus session."
+                },
+            )
+            if (!launched) {
+                Log.w(TAG, "Restriction activity launch deferred; retaining restriction state for retry.")
             }
             if (!totalLockdown) {
                 Handler(Looper.getMainLooper()).post {

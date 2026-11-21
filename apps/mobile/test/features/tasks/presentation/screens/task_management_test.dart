@@ -172,7 +172,8 @@ void main() {
         // Ensure save button is visible in scroll view and tap
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         // Verify ValidationFailure message appears in SnackBar
         expect(find.text('Task title cannot be empty.'), findsOneWidget);
@@ -219,7 +220,8 @@ void main() {
         // Tap save (ensure visible in SingleChildScrollView)
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         // Verify repository received the task with title, matching taskType, and restrictedApps
         verify(

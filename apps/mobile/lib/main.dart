@@ -14,6 +14,7 @@ import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
 import 'core/providers/platform_providers.dart';
 import 'features/auth/presentation/controllers/auth_controller.dart';
+import 'features/enforcement/data/enforcement_platform_service.dart';
 import 'features/enforcement/presentation/controllers/enforcement_controller.dart';
 import 'features/enforcement/presentation/controllers/enforcement_health_controller.dart';
 import 'features/enforcement/presentation/controllers/lockdown_controller.dart';
@@ -145,62 +146,124 @@ class OkoaSemApp extends ConsumerStatefulWidget {
 
 class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     with WidgetsBindingObserver {
-  StreamSubscription<String>? _appBlockedSubscription;
+  StreamSubscription<RestrictionTriggerPayload>? _restrictionTriggerSub;
+  bool _isHandlingRestrictionTrigger = false;
+  bool _isStartupReady = false;
+  bool _hasDrainedColdStartTrigger = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    // Listen to native app blocked / task start events in real time
+    // Initialize platform services and subscribe to restriction triggers.
+    // Any event arriving while startup bootstrap is still running remains retained
+    // in EnforcementPlatformService / native SharedPreferences until drained.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Ensure persistent autonomous enforcement foreground service is running
+      if (!mounted) return;
+      final platformService = ref.read(enforcementPlatformServiceProvider);
       try {
-        ref.read(enforcementPlatformServiceProvider).startForegroundService();
+        platformService.startForegroundService();
       } catch (_) {}
 
-      // Initialize offline-to-online sync lifecycle coordinator
       try {
         ref.read(syncLifecycleCoordinatorProvider).initialize();
       } catch (e) {
         AppLogger.instance.warning('Could not initialize sync coordinator: $e');
       }
 
-      _appBlockedSubscription = ref
-          .read(enforcementPlatformServiceProvider)
-          .appBlockedStream
-          .listen((blockedPkg) async {
-            if (!mounted) return;
-            await ref.read(lockdownControllerProvider.notifier).reevaluate();
-            if (!mounted) return;
-            if (ref.read(lockdownControllerProvider).value == true) {
-              return;
-            }
-            final pkg = blockedPkg.isNotEmpty ? blockedPkg : 'Application';
-            final allowed = await ref
-                .read(enforcementControllerProvider.notifier)
-                .revalidateRestrictionTrigger(blockedPackage: pkg);
-            if (!mounted || !allowed) return;
-
-            final router = ref.read(appRouterProvider);
-            final currentUri = router.routerDelegate.currentConfiguration.uri;
-            if (currentUri.path == '/restricted' &&
-                currentUri.queryParameters['package'] == pkg) {
-              return;
-            }
-            AppLogger.instance.info(
-              'Enforcement interruption received: navigating to /restricted?package=$pkg',
-            );
-            router.go('/restricted?package=$pkg');
-          });
+      _restrictionTriggerSub = platformService.restrictionTriggerStream.listen((
+        payload,
+      ) {
+        if (!mounted || !_isStartupReady) return;
+        unawaited(_handleRestrictionTrigger(payload));
+      });
     });
   }
 
   @override
   void dispose() {
-    _appBlockedSubscription?.cancel();
+    _restrictionTriggerSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _drainPendingRestrictionTrigger() async {
+    if (!mounted || !_isStartupReady) return;
+    final platformService = ref.read(enforcementPlatformServiceProvider);
+    final pending = await platformService.getPendingRestrictionTrigger();
+    if (pending != null && mounted) {
+      await _handleRestrictionTrigger(pending);
+    }
+  }
+
+  Future<void> _handleRestrictionTrigger(
+    RestrictionTriggerPayload payload,
+  ) async {
+    if (!mounted || !_isStartupReady || _isHandlingRestrictionTrigger) return;
+    _isHandlingRestrictionTrigger = true;
+    final platformService = ref.read(enforcementPlatformServiceProvider);
+    final pkg = payload.packageName.isNotEmpty
+        ? payload.packageName
+        : 'Application';
+
+    try {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (payload.isExpiredAt(nowMs)) {
+        AppLogger.instance.info(
+          'Discarding expired restriction trigger for $pkg (eventId=${payload.eventId})',
+        );
+        await platformService.acknowledgeRestrictionTrigger(
+          eventId: payload.eventId,
+          packageName: pkg,
+        );
+        return;
+      }
+
+      await ref.read(lockdownControllerProvider.notifier).reevaluate();
+      if (!mounted) return;
+      if (ref.read(lockdownControllerProvider).value == true) {
+        await platformService.acknowledgeRestrictionTrigger(
+          eventId: payload.eventId,
+          packageName: pkg,
+        );
+        return;
+      }
+
+      final allowed = await ref
+          .read(enforcementControllerProvider.notifier)
+          .revalidateRestrictionTrigger(blockedPackage: pkg);
+      if (!mounted) return;
+
+      if (!allowed) {
+        AppLogger.instance.info(
+          'Restriction trigger rejected by active policy check for $pkg; acknowledging stale trigger.',
+        );
+        await platformService.acknowledgeRestrictionTrigger(
+          eventId: payload.eventId,
+          packageName: pkg,
+        );
+        return;
+      }
+
+      final router = ref.read(appRouterProvider);
+      final currentUri = router.routerDelegate.currentConfiguration.uri;
+      if (currentUri.path != '/restricted' ||
+          currentUri.queryParameters['package'] != pkg) {
+        AppLogger.instance.info(
+          'Enforcement interruption received: navigating to /restricted?package=$pkg (eventId=${payload.eventId})',
+        );
+        router.go('/restricted?package=$pkg');
+      }
+
+      // Acknowledge only after Flutter has accepted and routed the restriction
+      await platformService.acknowledgeRestrictionTrigger(
+        eventId: payload.eventId,
+        packageName: pkg,
+      );
+    } finally {
+      _isHandlingRestrictionTrigger = false;
+    }
   }
 
   @override
@@ -218,33 +281,8 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
       ref.read(enforcementHealthControllerProvider.notifier).checkHealth();
       ref.read(movementTrackingControllerProvider.notifier).reconcileOnResume();
 
-      // Check for any blocked package caught by native accessibility service
-      ref.read(enforcementPlatformServiceProvider).getLatestBlockedPackage().then((
-        blockedPkg,
-      ) async {
-        if (blockedPkg != null && blockedPkg.isNotEmpty && mounted) {
-          await ref.read(lockdownControllerProvider.notifier).reevaluate();
-          if (!mounted) return;
-          if (ref.read(lockdownControllerProvider).value == true) {
-            return;
-          }
-          final allowed = await ref
-              .read(enforcementControllerProvider.notifier)
-              .revalidateRestrictionTrigger(blockedPackage: blockedPkg);
-          if (!mounted || !allowed) return;
-
-          final router = ref.read(appRouterProvider);
-          final currentUri = router.routerDelegate.currentConfiguration.uri;
-          if (currentUri.path == '/restricted' &&
-              currentUri.queryParameters['package'] == blockedPkg) {
-            return;
-          }
-          AppLogger.instance.info(
-            'Resumed with blocked package: navigating to /restricted?package=$blockedPkg',
-          );
-          router.go('/restricted?package=$blockedPkg');
-        }
-      });
+      // Drain any warm-start or background-captured restriction intent
+      unawaited(_drainPendingRestrictionTrigger());
     }
   }
 
@@ -263,6 +301,7 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     if (themeAsync.isLoading ||
         isAuthBootstrapping ||
         onboardingAsync.isLoading) {
+      _isStartupReady = false;
       return const MaterialApp(
         debugShowCheckedModeBanner: false,
         home: Scaffold(
@@ -271,6 +310,16 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
           body: SizedBox.expand(),
         ),
       );
+    }
+
+    _isStartupReady = true;
+    if (!_hasDrainedColdStartTrigger) {
+      _hasDrainedColdStartTrigger = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_drainPendingRestrictionTrigger());
+        }
+      });
     }
 
     final accentColor = themeAsync.value ?? AppColors.accent;

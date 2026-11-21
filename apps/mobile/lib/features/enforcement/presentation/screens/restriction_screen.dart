@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -148,22 +149,36 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
         )
         .toList();
 
-    if (widget.activeTaskTitle != null && widget.activeTaskTitle!.isNotEmpty) {
-      final match = eligibleActiveTasks
-          .where(
-            (t) =>
-                t.title.toLowerCase() == widget.activeTaskTitle!.toLowerCase(),
-          )
-          .firstOrNull;
-      if (match != null) return match;
-    }
-
+    // Prefer a task whose restricted apps contain the intercepted package.
     final appMatch = eligibleActiveTasks
         .where((t) => t.restrictedApps.contains(widget.blockedPackage))
         .firstOrNull;
     if (appMatch != null) return appMatch;
 
-    return eligibleActiveTasks.firstOrNull;
+    // Support legacy template-task associations by matching templateId when available.
+    if (activeOccurrence != null) {
+      final templateMatch = eligibleActiveTasks
+          .where((t) => t.templateId == activeOccurrence.templateId)
+          .firstOrNull;
+      if (templateMatch != null) return templateMatch;
+    }
+
+    // Avoid selecting an unrelated task by title; only use explicit title when unambiguous.
+    if (widget.activeTaskTitle != null && widget.activeTaskTitle!.isNotEmpty) {
+      final titleMatches = eligibleActiveTasks
+          .where(
+            (t) =>
+                t.title.toLowerCase() == widget.activeTaskTitle!.toLowerCase(),
+          )
+          .toList();
+      if (titleMatches.length == 1) return titleMatches.first;
+    }
+
+    // Do not silently pick the first arbitrary task when multiple are eligible.
+    if (eligibleActiveTasks.length == 1) {
+      return eligibleActiveTasks.first;
+    }
+    return null;
   }
 
   ({String startTime, String endTime, int? remainingMinutes})
@@ -574,7 +589,19 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
 
   Future<void> _executePartialOverride() async {
     final task = _resolveTask();
-    if (task == null) return;
+    if (task == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unable to resolve the active task for this override. Please retry.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
 
     final now = TimeOfDay.now();
     final initialH = (now.hour + 1) % 24;
@@ -715,7 +742,19 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
 
   Future<void> _executeFullOverride() async {
     final task = _resolveTask();
-    if (task == null) return;
+    if (task == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unable to resolve the active task for this override. Please retry.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
 
     final activeTx = _activePaymentTransaction;
     if (activeTx != null) {
@@ -1078,7 +1117,9 @@ class _RestrictionScreenState extends ConsumerState<RestrictionScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
-          context.go('/home');
+          // Never route back to the normal home screen while enforcement is active.
+          // Minimize/background the app instead of exposing a bypass route.
+          SystemNavigator.pop();
         }
       },
       child: Scaffold(
