@@ -328,8 +328,9 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       updatedAt: DateTime.now().toUtc(),
     );
 
-    if (!_beginMutation(TaskMutationOperation.updating, taskId: taskToSave.id))
+    if (!_beginMutation(TaskMutationOperation.updating, taskId: taskToSave.id)) {
       return;
+    }
 
     final mutationResult = await AsyncValue.guard(() async {
       await repository.updateTask(taskToSave);
@@ -451,9 +452,9 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       }
     } catch (_) {}
     try {
-      unawaited(
-        ref.read(enforcementControllerProvider.notifier).refreshEnforcement(),
-      );
+      await ref
+          .read(enforcementControllerProvider.notifier)
+          .refreshEnforcement();
     } catch (_) {}
     try {
       if (ref.exists(authControllerProvider) &&

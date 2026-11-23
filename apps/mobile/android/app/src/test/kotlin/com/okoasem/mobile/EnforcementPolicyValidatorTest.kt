@@ -87,4 +87,40 @@ class EnforcementPolicyValidatorTest {
         assertFalse(allCompleted.hasAnyRestrictions)
         assertTrue(allCompleted.activeMovementOccurrences.isEmpty())
     }
+
+    @Test
+    fun `time tasks with restricted apps are enforced as strict restrictions while time tasks without apps remain idle`() {
+        val timeWithApps = EvaluatedScheduleEntry(
+            occurrenceId = "occ-time-apps",
+            taskId = "task-time-apps",
+            title = "Timed Study Block",
+            taskType = "time",
+            restrictedApps = setOf("com.instagram.android"),
+            endEpochMs = 2_000_000L,
+        )
+        val timeWithoutApps = EvaluatedScheduleEntry(
+            occurrenceId = "occ-time-plain",
+            taskId = "task-time-plain",
+            title = "Plain Timed Session",
+            taskType = "time",
+            restrictedApps = emptySet(),
+            endEpochMs = 2_000_000L,
+        )
+
+        val plainPolicy = EnforcementPolicyValidator.evaluatePolicyEntries(
+            entries = listOf(timeWithoutApps),
+            completedMovementOccurrenceIds = emptySet(),
+            isMovementUnlockActive = false,
+        )
+        assertFalse(plainPolicy.hasAnyRestrictions)
+
+        val strictTimedPolicy = EnforcementPolicyValidator.evaluatePolicyEntries(
+            entries = listOf(timeWithApps),
+            completedMovementOccurrenceIds = emptySet(),
+            isMovementUnlockActive = true,
+        )
+        assertTrue(strictTimedPolicy.hasAnyRestrictions)
+        assertEquals(setOf("com.instagram.android"), strictTimedPolicy.strictRestrictedApps)
+        assertEquals(setOf("com.instagram.android"), strictTimedPolicy.effectiveRestrictedApps)
+    }
 }

@@ -157,17 +157,16 @@ class DailyLockdownReceiver : BroadcastReceiver() {
             putExtra("is_total_lockdown", true)
         }
 
-        try {
-            context.startActivity(lockIntent)
-        } catch (e: Exception) {
-            Log.w(TAG, "Direct lockdown activity launch deferred by OS: ${e.message}")
-        }
-
-        try {
-            showLockdownAlertNotification(context, notifManager, lockIntent)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed posting lockdown notification: ${e.message}")
-        }
+        RestrictionLaunchHelper.launchRestrictionWall(
+            context = context.applicationContext,
+            lockIntent = lockIntent,
+            performBackFirst = true,
+            requestCode = NOTIF_ID_LOCKDOWN,
+            postFullScreenNotification = true,
+            notificationTitle = "7:00 AM Plan Deadline Passed",
+            notificationBody = "Create at least one valid task for today to unlock your applications.",
+            notificationId = NOTIF_ID_LOCKDOWN,
+        )
     }
 
     private fun showLockdownAlertNotification(

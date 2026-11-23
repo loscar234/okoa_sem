@@ -41,6 +41,7 @@ class RouterNotifier extends ChangeNotifier {
     _ref.listen(onboardingControllerProvider, (_, _) => notifyListeners());
     _ref.listen(authControllerProvider, (_, _) => notifyListeners());
     _ref.listen(lockdownControllerProvider, (_, _) => notifyListeners());
+    _ref.listen(enforcementControllerProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -265,6 +266,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return '/locked';
         }
         return null;
+      }
+
+      // Active application restriction must resolve to the existing restriction wall.
+      final enforcementAsync = ref.read(enforcementControllerProvider);
+      final enforcementResult = enforcementAsync.value;
+      final hasActiveRestriction = enforcementResult?.hasRestrictions ?? false;
+      if (hasActiveRestriction &&
+          location != '/restricted' &&
+          !location.startsWith('/payments')) {
+        final pkg =
+            (enforcementResult != null &&
+                enforcementResult.restrictedApps.isNotEmpty)
+            ? enforcementResult.restrictedApps.first
+            : 'Application';
+        return '/restricted?package=$pkg';
       }
 
       // e) If onboarding is true, auth has a user, and NO lock is active

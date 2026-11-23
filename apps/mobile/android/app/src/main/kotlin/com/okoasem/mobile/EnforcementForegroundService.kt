@@ -1,4 +1,4 @@
-package com.okoasem.mobile
+﻿package com.okoasem.mobile
 
 import android.Manifest
 import android.app.KeyguardManager
@@ -9,8 +9,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -107,6 +109,27 @@ class EnforcementForegroundService : Service(), SensorEventListener {
 
     private var leaseManager: MovementLeaseManager? = null
     private var lastNotificationSignature: String = ""
+    private var isScreenReceiverRegistered: Boolean = false
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == Intent.ACTION_SCREEN_ON ||
+                action == Intent.ACTION_USER_PRESENT ||
+                action == Intent.ACTION_SCREEN_OFF
+            ) {
+                lastBlockTime = 0L
+                lastBlockedPackage = null
+                backgroundHandler?.post {
+                    try {
+                        checkAndEnforce()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Screen state enforcement check failed: ${e.message}")
+                    }
+                }
+            }
+        }
+    }
 
     private val monitorRunnable = object : Runnable {
         override fun run() {
@@ -125,7 +148,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
         createNotificationChannel()
         startForeground(
             NOTIFICATION_ID,
-            buildNotification("OKOA SEM Focus Guard", "Standing by • Monitoring scheduled tasks"),
+            buildNotification("OKOA SEM Focus Guard", "Standing by - Monitoring scheduled tasks"),
         )
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -149,7 +172,35 @@ class EnforcementForegroundService : Service(), SensorEventListener {
             backgroundHandler = Handler(looper)
             backgroundHandler?.post(monitorRunnable)
         }
+        registerScreenStateReceiver()
         Log.d(TAG, "EnforcementForegroundService created and monitoring loop started.")
+    }
+
+    private fun registerScreenStateReceiver() {
+        if (isScreenReceiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(screenStateReceiver, filter)
+            }
+            isScreenReceiverRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed registering screen state receiver: ${e.message}")
+        }
+    }
+
+    private fun unregisterScreenStateReceiver() {
+        if (!isScreenReceiverRegistered) return
+        try {
+            unregisterReceiver(screenStateReceiver)
+        } catch (_: Exception) {}
+        isScreenReceiverRegistered = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -203,6 +254,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         isRunning = false
+        unregisterScreenStateReceiver()
         unregisterSensors()
         backgroundHandler?.removeCallbacks(monitorRunnable)
         handlerThread?.quitSafely()
@@ -344,12 +396,12 @@ class EnforcementForegroundService : Service(), SensorEventListener {
     ) {
         val (title, text) = when {
             isTotalLockdown -> Pair(
-                "7:00 AM Plan Required • Device Restricted",
+                "7:00 AM Plan Required - Device Restricted",
                 "Create at least one valid task for today to unlock applications.",
             )
             isOverridden -> Pair(
                 "OKOA SEM Focus Guard",
-                "Override Active • Restrictions temporarily paused",
+                "Restrictions temporarily paused",
             )
             policy.activeMovementOccurrences.isNotEmpty() && movementSnapshot != null -> {
                 val steps = movementSnapshot.accumulatedSteps
@@ -360,20 +412,20 @@ class EnforcementForegroundService : Service(), SensorEventListener {
                         "Apps remain restricted until step permissions/sensor recover",
                     )
                     policy.strictRestrictedApps.isNotEmpty() && movementSnapshot.isMoving -> Pair(
-                        "Moving • Strict Apps Locked",
-                        "$steps / $target steps • Movement apps unlocked, strict rules active",
+                        "Moving - Strict Apps Locked",
+                        "Movement apps unlocked, strict rules active",
                     )
                     movementSnapshot.isMoving -> Pair(
-                        "Moving • Restricted Apps Unlocked",
-                        "$steps / $target steps • Keep walking to stay unlocked",
+                        "Moving - Restricted Apps Unlocked",
+                        "Keep walking to stay unlocked",
                     )
                     movementSnapshot.activityStatus == MovementActivityStatus.VERIFYING -> Pair(
-                        "Verifying Movement • ${movementSnapshot.recentStepsInWindow}/12 steps",
-                        "$steps / $target steps • Walk continuously to unlock apps",
+                        "Verifying Movement",
+                        "Walk continuously to unlock apps",
                     )
                     policy.hasAnyRestrictions -> Pair(
-                        "Movement Paused • Apps Restricted",
-                        "$steps / $target steps • Start walking to unlock apps",
+                        "Movement Paused - Apps Restricted",
+                        "Start walking to unlock apps",
                     )
                     else -> Pair(
                         "Movement Tracking Active",
@@ -385,7 +437,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
                 val label = policy.primaryTaskTitle.ifEmpty { "Focus Session" }
                 Pair("Focus Active: $label", "Restricted applications are locked.")
             }
-            else -> Pair("OKOA SEM Focus Guard", "Standing by • Monitoring scheduled tasks")
+            else -> Pair("OKOA SEM Focus Guard", "Monitoring scheduled tasks")
         }
 
         val signature = "$title|$text"
@@ -457,20 +509,16 @@ class EnforcementForegroundService : Service(), SensorEventListener {
                 putExtra("is_total_lockdown", true)
             }
 
-            EnforcementAccessibilityService.instance?.let { service ->
-                try {
-                    service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
-                } catch (_: Exception) {}
-                try {
-                    service.startActivity(lockIntent)
-                } catch (_: Exception) {}
-            }
-
-            try {
-                startActivity(lockIntent)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to launch unplanned-day lockdown activity: ${e.message}")
-            }
+            RestrictionLaunchHelper.launchRestrictionWall(
+                context = applicationContext,
+                lockIntent = lockIntent,
+                performHomeFirst = false,
+                requestCode = 70010,
+                postFullScreenNotification = false,
+                notificationTitle = "7:00 AM Plan Deadline Passed",
+                notificationBody = "Create at least one valid task for today to unlock your applications.",
+                notificationId = 70010,
+            )
             return
         }
 
@@ -591,20 +639,16 @@ class EnforcementForegroundService : Service(), SensorEventListener {
                 putExtra("is_moving", snapshot.isMoving)
             }
 
-            EnforcementAccessibilityService.instance?.let { service ->
-                try {
-                    service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
-                } catch (_: Exception) {}
-                try {
-                    service.startActivity(lockIntent)
-                } catch (_: Exception) {}
-            }
-
-            try {
-                startActivity(lockIntent)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to launch restriction activity: ${e.message}")
-            }
+            RestrictionLaunchHelper.launchRestrictionWall(
+                context = applicationContext,
+                lockIntent = lockIntent,
+                performHomeFirst = false,
+                requestCode = 9002,
+                postFullScreenNotification = false,
+                notificationTitle = "Focus Active: ${activeTaskTitle.ifEmpty { "Scheduled Focus Session" }}",
+                notificationBody = "Application is restricted during your active focus session.",
+                notificationId = 9002,
+            )
 
             Handler(Looper.getMainLooper()).post {
                 EnforcementAccessibilityService.blockedAppCallback?.invoke(currentForeground)
@@ -613,9 +657,15 @@ class EnforcementForegroundService : Service(), SensorEventListener {
     }
 
     private fun getForegroundPackage(context: Context): String? {
+        // 1. Prefer live Accessibility interactive window state (works immediately on screen-on/unlock
+        //    even if the foreground app was opened before the screen turned off).
+        EnforcementAccessibilityService.currentForegroundApplicationPackage()?.let { livePkg ->
+            return livePkg
+        }
+
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 4000L, now)
+        val events = usm.queryEvents(now - 60_000L, now)
         val event = UsageEvents.Event()
         var topPackage: String? = null
 
@@ -630,10 +680,10 @@ class EnforcementForegroundService : Service(), SensorEventListener {
 
         if (topPackage != null) return topPackage
 
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 30000L, now)
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 60_000L, now)
         if (!stats.isNullOrEmpty()) {
             val mostRecent = stats.maxByOrNull { it.lastTimeUsed }
-            if (mostRecent != null && (now - mostRecent.lastTimeUsed) < 5000L) {
+            if (mostRecent != null && (now - mostRecent.lastTimeUsed) < 60_000L) {
                 return mostRecent.packageName
             }
         }

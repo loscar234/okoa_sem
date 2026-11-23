@@ -171,7 +171,7 @@ object EnforcementPolicyValidator {
 
         for (entry in entries) {
             when (entry.taskType.trim().lowercase()) {
-                "application" -> {
+                "application", "time" -> {
                     if (entry.restrictedApps.isNotEmpty()) {
                         if (strictFirstId.isEmpty()) {
                             strictFirstId = entry.taskId
@@ -499,7 +499,7 @@ object EnforcementPolicyValidator {
                         val minDuration = obj.optInt("minimumQualifyingDurationMinutes", 0)
                         val allowEarly = obj.optBoolean("allowEarlyCompletion", true)
 
-                        if ((taskType == "application" && apps.isNotEmpty()) || taskType == "movement") {
+                        if (((taskType == "application" || taskType == "time") && apps.isNotEmpty()) || taskType == "movement") {
                             entries.add(
                                 EvaluatedScheduleEntry(
                                     occurrenceId = occId,
@@ -631,13 +631,13 @@ object EnforcementPolicyValidator {
                                 val enforceTime = !tc.isNull(8) && tc.getInt(8) != 0
 
                                 if (!archived && isStatusEligible(tStatus)) {
-                                    if (tType == "application" && apps.isNotEmpty()) {
+                                    if ((tType == "application" || tType == "time") && apps.isNotEmpty()) {
                                         entries.add(
                                             EvaluatedScheduleEntry(
                                                 occurrenceId = occId,
                                                 taskId = tId,
                                                 title = tTitle,
-                                                taskType = "application",
+                                                taskType = tType,
                                                 restrictedApps = apps,
                                                 endEpochMs = endMs,
                                                 scheduledStartWallMs = startMs,
@@ -672,7 +672,7 @@ object EnforcementPolicyValidator {
                             FROM local_tasks t
                             LEFT JOIN local_schedule_templates tmpl ON t.template_id = tmpl.id
                             LEFT JOIN local_daily_schedules ds ON t.daily_schedule_id = ds.id
-                            WHERE t.template_id = ? AND t.task_type IN ('application', 'movement') AND t.is_archived = 0
+                            WHERE t.template_id = ? AND t.task_type IN ('application', 'time', 'movement') AND t.is_archived = 0
                         """.trimIndent()
                         db.rawQuery(childQuery, arrayOf(tmplId)).use { cc ->
                             while (cc.moveToNext()) {
@@ -691,7 +691,7 @@ object EnforcementPolicyValidator {
                                 val enforceTime = !cc.isNull(12) && cc.getInt(12) != 0
 
                                 if (tArchived || !isStatusEligible(tStatus)) continue
-                                if (tType == "application" && apps.isEmpty()) continue
+                                if ((tType == "application" || tType == "time") && apps.isEmpty()) continue
                                 if (isTaskOrOccurrenceTerminated(db, tId, null)) continue
                                 val win = parseTaskWindowMs(dKey, createdRaw, tStart, tDur) ?: continue
                                 if (now >= win.first && now < win.second && win.first < endMs && win.second > startMs) {
@@ -736,7 +736,7 @@ object EnforcementPolicyValidator {
                 FROM local_tasks t
                 LEFT JOIN local_schedule_templates tmpl ON t.template_id = tmpl.id
                 LEFT JOIN local_daily_schedules ds ON t.daily_schedule_id = ds.id
-                WHERE t.is_archived = 0 AND t.task_type IN ('application', 'movement') AND t.start_time IS NOT NULL
+                WHERE t.is_archived = 0 AND t.task_type IN ('application', 'time', 'movement') AND t.start_time IS NOT NULL
             """.trimIndent()
 
             db.rawQuery(taskQuery, null).use { c ->
@@ -755,7 +755,7 @@ object EnforcementPolicyValidator {
                     val enforceTime = !c.isNull(11) && c.getInt(11) != 0
 
                     if (!isStatusEligible(tStatus)) continue
-                    if (tType == "application" && apps.isEmpty()) continue
+                    if ((tType == "application" || tType == "time") && apps.isEmpty()) continue
                     if (isTaskOrOccurrenceTerminated(db, tId, null)) continue
 
                     val win = parseTaskWindowMs(dateKey, createdRaw, tStart, tDur) ?: continue

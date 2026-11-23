@@ -13,7 +13,7 @@ async function bootstrap() {
   app.use(urlencoded({ limit: '1mb', extended: true }));
 
   const allowedOrigins = (
-    process.env.CORS_ORIGINS ?? 'http://localhost:3000,http://10.129.134.153:3000'
+    process.env.CORS_ORIGINS ?? 'http://localhost:3000,http://192.168.1.108:3000'
   )
     .split(',')
     .map((origin) => origin.trim())

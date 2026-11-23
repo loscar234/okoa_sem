@@ -163,7 +163,8 @@ void main() {
         // Save task
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         // Verify repository received task with startTime, durationMinutes, and restrictedApps
         verify(
@@ -264,7 +265,8 @@ void main() {
         // Save task
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         // Verify repository received task with movement and time parameters
         verify(
@@ -338,7 +340,8 @@ void main() {
         // Save task
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         // Verify repository received task with application type, restrictedApps, startTime and durationMinutes
         verify(

@@ -463,7 +463,9 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       for (final t in allTasks) {
         if (!EnforcementPolicyEngine.isTaskStatusEligible(t)) continue;
         final isAppTask =
-            t.taskType == TaskType.application && t.restrictedApps.isNotEmpty;
+            (t.taskType == TaskType.application ||
+                t.taskType == TaskType.time) &&
+            t.hasAppRestrictions;
         final isMovementTask = t.taskType == TaskType.movement;
         if (!isAppTask && !isMovementTask) {
           continue;
@@ -514,8 +516,9 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
             if (template.taskId.isNotEmpty) {
               final task = await taskRepository.getTaskById(template.taskId);
               final eligibleApp =
-                  task.taskType == TaskType.application &&
-                  task.restrictedApps.isNotEmpty;
+                  (task.taskType == TaskType.application ||
+                      task.taskType == TaskType.time) &&
+                  task.hasAppRestrictions;
               final eligibleMove = task.taskType == TaskType.movement;
               if (EnforcementPolicyEngine.isTaskStatusEligible(task) &&
                   (eligibleApp || eligibleMove)) {

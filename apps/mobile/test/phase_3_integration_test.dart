@@ -259,7 +259,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 5. Verify that the task is rendered in the ListView
-        expect(find.text('End-to-End Verified Task'), findsOneWidget);
+        expect(find.byWidgetPredicate((w) => w is Text && w.data == 'End-to-End Verified Task'), findsOneWidget);
         expect(
           find.text('Fully persistent task through Riverpod and Drift (time)'),
           findsOneWidget,

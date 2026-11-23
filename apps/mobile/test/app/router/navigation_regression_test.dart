@@ -95,6 +95,10 @@ void main() {
 
     when(() => mockEnforcementService.appBlockedStream)
         .thenAnswer((_) => const Stream<String>.empty());
+    when(() => mockEnforcementService.restrictionTriggerStream)
+        .thenAnswer((_) => const Stream<RestrictionTriggerPayload>.empty());
+    when(() => mockEnforcementService.getPendingRestrictionTrigger())
+        .thenAnswer((_) async => null);
     when(() => mockEnforcementService.isAccessibilityServiceEnabled())
         .thenAnswer((_) async => true);
     when(() => mockEnforcementService.isAccessibilityServiceActive())

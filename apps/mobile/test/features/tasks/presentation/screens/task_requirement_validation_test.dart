@@ -221,7 +221,8 @@ void main() {
         // 1a. Default Time tab with no apps and no steps
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         expect(
           find.byKey(const Key('task_requirement_validation_banner')),
@@ -243,7 +244,8 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.text('Add a task requirement'), findsOneWidget);
         verifyNever(() => mockRepository.createTask(any()));
@@ -261,7 +263,8 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.text('Add a task requirement'), findsOneWidget);
         verifyNever(() => mockRepository.createTask(any()));
@@ -285,7 +288,8 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         verify(
           () => mockRepository.createTask(
@@ -324,7 +328,8 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         verify(
           () => mockRepository.createTask(
@@ -366,7 +371,8 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         verify(
           () => mockRepository.createTask(
@@ -437,7 +443,8 @@ void main() {
         // Attempt save
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.text('Add a task requirement'), findsOneWidget);
         expect(
@@ -459,7 +466,8 @@ void main() {
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         verify(
           () => mockRepository.updateTask(
@@ -509,7 +517,8 @@ void main() {
         );
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
         await tester.tap(find.byKey(const Key('save_task_button')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         final bannerFinder = find.byKey(
           const Key('task_requirement_validation_banner'),
