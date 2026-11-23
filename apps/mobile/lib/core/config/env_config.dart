@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -62,7 +62,7 @@ class EnvConfig {
   String get apiBaseUrl =>
       dotenv.env['API_BASE_URL'] ??
       _envVars['API_BASE_URL'] ??
-      'http://192.168.0.110:3000';
+      'http://192.168.1.108:3000';
 
   String get darajaBaseUrl =>
       dotenv.env['DARAJA_BASE_URL'] ??

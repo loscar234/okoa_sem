@@ -41,7 +41,7 @@ void syncWorkmanagerCallbackDispatcher() {
       );
       final dio = Dio(
         BaseOptions(
-          baseUrl: dotenv.env['API_BASE_URL'] ?? 'http://10.129.134.153:3000',
+          baseUrl: dotenv.env['API_BASE_URL'] ?? 'http://192.168.1.108:3000',
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 15),
           headers: const {

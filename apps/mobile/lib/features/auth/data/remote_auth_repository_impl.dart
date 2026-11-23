@@ -19,8 +19,8 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
 
   // UPDATED IP ADDRESS HERE
   static String get defaultBaseUrl => dotenv.isInitialized
-      ? (dotenv.env['API_BASE_URL'] ?? 'http://192.168.0.110:3000')
-      : 'http://192.168.0.110:3000';
+      ? (dotenv.env['API_BASE_URL'] ?? 'http://192.168.1.108:3000')
+      : 'http://192.168.1.108:3000';
 
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';
