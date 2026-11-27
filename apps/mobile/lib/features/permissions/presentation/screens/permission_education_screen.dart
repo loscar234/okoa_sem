@@ -52,6 +52,10 @@ class _PermissionEducationScreenState
         StatusType.warning,
       ),
       CapabilityStatus.permissionDenied => ('Denied', StatusType.error),
+      CapabilityStatus.malfunctioning => (
+        'MALFUNCTIONING — Toggle Off & On',
+        StatusType.error,
+      ),
       CapabilityStatus.unsupported => ('Unsupported', StatusType.unavailable),
       CapabilityStatus.failed => ('Error', StatusType.error),
       CapabilityStatus.unknown || null => ('Unknown', StatusType.unknown),
@@ -155,7 +159,8 @@ class _PermissionEducationScreenState
     final (label, statusType) = _mapCapabilityStatus(status);
     final needsAction =
         status == CapabilityStatus.permissionRequired ||
-        status == CapabilityStatus.permissionDenied;
+        status == CapabilityStatus.permissionDenied ||
+        status == CapabilityStatus.malfunctioning;
 
     return AppCard(
       key: const Key('accessibility_card'),
@@ -181,6 +186,17 @@ class _PermissionEducationScreenState
               color: AppColors.textSecondary,
             ),
           ),
+          if (status == CapabilityStatus.malfunctioning) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const Text(
+              'Android still shows OKOA SEM as enabled, but its background service binder disconnected. Toggle Use OKOA SEM off and on in Android Accessibility Settings to rebind it.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
           if (needsAction) ...[
             const SizedBox(height: AppSpacing.md),
             SizedBox(
@@ -198,6 +214,24 @@ class _PermissionEducationScreenState
                 },
               ),
             ),
+            if (status == CapabilityStatus.malfunctioning) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                width: double.infinity,
+                child: AppButton.secondary(
+                  key: const Key('fix_background_restrictions_button'),
+                  label: 'Fix Background Restrictions',
+                  icon: const Icon(Icons.battery_saver_outlined, size: 18),
+                  onPressed: () {
+                    ref
+                        .read(permissionControllerProvider.notifier)
+                        .openSettingsFor(
+                          PermissionController.backgroundRestrictionsKey,
+                        );
+                  },
+                ),
+              ),
+            ],
           ],
         ],
       ),

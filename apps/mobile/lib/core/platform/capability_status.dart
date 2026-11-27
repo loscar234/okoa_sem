@@ -12,6 +12,10 @@ enum CapabilityStatus {
   /// The capability requires permissions that the user has explicitly denied or revoked.
   permissionDenied,
 
+  /// Android still reports the accessibility toggle as enabled, but the service
+  /// binder is no longer alive and requires a manual toggle cycle.
+  malfunctioning,
+
   /// The device hardware, Android API level, or manufacturer ROM does not support this capability.
   unsupported,
 
@@ -32,6 +36,8 @@ enum CapabilityStatus {
         return CapabilityStatus.permissionRequired;
       case 'PERMISSION_DENIED':
         return CapabilityStatus.permissionDenied;
+      case 'MALFUNCTIONING':
+        return CapabilityStatus.malfunctioning;
       case 'UNSUPPORTED':
         return CapabilityStatus.unsupported;
       case 'FAILED':

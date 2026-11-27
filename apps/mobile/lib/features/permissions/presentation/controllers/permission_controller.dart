@@ -13,6 +13,7 @@ class PermissionController
   static const String systemAlertWindowKey = 'SYSTEM_ALERT_WINDOW';
   static const String ignoreBatteryOptimizationsKey =
       'IGNORE_BATTERY_OPTIMIZATIONS';
+  static const String backgroundRestrictionsKey = 'BACKGROUND_RESTRICTIONS';
 
   @override
   Future<Map<String, CapabilityStatus>> build() async {

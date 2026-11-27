@@ -301,6 +301,33 @@ object EnforcementPolicyValidator {
         return File(context.filesDir.parentFile, "app_flutter/okoa_sem.sqlite")
     }
 
+    /**
+     * Opens the Flutter/Drift database for bounded, read-only native inspection.
+     * The short busy timeout prevents an accessibility callback from immediately
+     * failing while Drift is committing or checkpointing WAL pages.
+     */
+    private fun openReadOnlyDatabase(dbFile: File): SQLiteDatabase? {
+        var db: SQLiteDatabase? = null
+        return try {
+            db = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY,
+            )
+            try { db.execSQL("PRAGMA busy_timeout=1500") } catch (t: Throwable) {
+                Log.w(TAG, "SQLite busy timeout unavailable", t)
+            }
+            try { db.execSQL("PRAGMA query_only=ON") } catch (t: Throwable) {
+                Log.w(TAG, "SQLite query-only pragma unavailable", t)
+            }
+            db
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to open native SQLite database read-only", t)
+            try { db?.close() } catch (_: Throwable) {}
+            null
+        }
+    }
+
     fun parseJsonApps(appsRaw: String?): Set<String> {
         if (appsRaw.isNullOrBlank()) return emptySet()
         val result = mutableSetOf<String>()
@@ -459,15 +486,7 @@ object EnforcementPolicyValidator {
             ?: isPersistedMovementUnlockActive(context, prefs, nowElapsedMs)
 
         val dbFile = getDatabaseFile(context)
-        val db = if (dbFile.exists()) {
-            try {
-                SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
-            } catch (_: Exception) {
-                null
-            }
-        } else {
-            null
-        }
+        val db = if (dbFile.exists()) openReadOnlyDatabase(dbFile) else null
 
         try {
             val entries = mutableListOf<EvaluatedScheduleEntry>()
@@ -804,7 +823,7 @@ object EnforcementPolicyValidator {
         if (!dbFile.exists()) return true
 
         try {
-            SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            openReadOnlyDatabase(dbFile)?.use { db ->
                 val query = """
                     SELECT t.is_archived, t.status, t.start_time, t.duration_minutes, t.created_at,
                            t.template_id, COALESCE(tmpl.date_key, ds.date_key)
@@ -1101,7 +1120,8 @@ object EnforcementPolicyValidator {
 
         var db: SQLiteDatabase? = null
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+            db = openReadOnlyDatabase(dbFile)
+            if (db == null) return null
 
             val tasks = mutableListOf<PlanTaskRecord>()
             val taskQuery = """
