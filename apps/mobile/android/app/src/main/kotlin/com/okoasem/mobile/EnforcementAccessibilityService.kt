@@ -20,6 +20,7 @@ class EnforcementAccessibilityService : AccessibilityService() {
         private const val PREFS_NAME = "okoa_enforcement_prefs"
         private const val KEY_RESTRICTED_PACKAGES = "restricted_packages"
         private const val KEY_ENFORCEMENT_ACTIVE = "is_enforcement_active"
+        private const val KEY_SERVICE_BOUND = "service_bound"
 
         val SYSTEM_WHITELIST = setOf("com.okoasem.mobile", "com.android.settings")
 
@@ -28,10 +29,29 @@ class EnforcementAccessibilityService : AccessibilityService() {
         @Volatile var isTotalLockdownActive: Boolean = false
         @Volatile var restrictedPackages: Set<String> = emptySet()
         @Volatile var instance: EnforcementAccessibilityService? = null
+        @Volatile var isBinderConnected: Boolean = false
 
         var blockedAppCallback: ((String) -> Unit)? = null
         private var lastBlockTime: Long = 0L
         private var lastBlockedPackage: String? = null
+
+        private fun persistBinderState(context: Context, bound: Boolean) {
+            try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putBoolean(KEY_SERVICE_BOUND, bound).apply()
+            } catch (t: Throwable) {
+                Log.wtf(TAG, "Failed to persist binder state", t)
+            }
+        }
+
+        fun isBinderPersistedAsBound(context: Context): Boolean {
+            return try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(KEY_SERVICE_BOUND, false)
+            } catch (t: Throwable) {
+                false
+            }
+        }
 
         fun updateRestrictedPackages(packages: Collection<String>, context: Context? = null) {
             val newSnapshot = packages.toSet()
@@ -48,8 +68,8 @@ class EnforcementAccessibilityService : AccessibilityService() {
                         editor.remove(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS)
                     }
                     editor.apply()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to persist restricted packages cache: ${e.message}")
+                } catch (t: Throwable) {
+                    Log.wtf(TAG, "CRITICAL: updateRestrictedPackages failed to persist", t)
                 }
             }
         }
@@ -85,8 +105,8 @@ class EnforcementAccessibilityService : AccessibilityService() {
                 isEnforcementActive = prefs.getBoolean(KEY_ENFORCEMENT_ACTIVE, cached.isNotEmpty())
                 Log.d(TAG, "Restricted packages loaded from cache: count=${cached.size}, active=$isEnforcementActive")
                 cached
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to load cached restricted packages: ${e.message}")
+            } catch (t: Throwable) {
+                Log.wtf(TAG, "CRITICAL: loadRestrictedPackages crashed", t)
                 emptySet()
             }
         }
@@ -100,83 +120,45 @@ class EnforcementAccessibilityService : AccessibilityService() {
                 prefs.edit().clear().apply()
             } catch (e: Exception) {}
         }
-
-        /**
-         * Queries live interactive Accessibility windows to identify the currently visible
-         * application package even when the screen was turned off and back on without emitting
-         * a new `ACTIVITY_RESUMED` event.
-         */
-        fun currentForegroundApplicationPackage(): String? {
-            val svc = instance ?: return null
-            val defaultImePkg = try {
-                Settings.Secure.getString(
-                    svc.contentResolver,
-                    Settings.Secure.DEFAULT_INPUT_METHOD,
-                )?.substringBefore('/')?.trim()
-            } catch (_: Throwable) {
-                null
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                try {
-                    val appWindows = svc.windows
-                        ?.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-                        ?.sortedWith(
-                            compareByDescending<AccessibilityWindowInfo> { it.isActive }
-                                .thenByDescending { it.isFocused },
-                        )
-                        .orEmpty()
-                    for (win in appWindows) {
-                        val pkg = try {
-                            win.root?.packageName?.toString()?.trim()
-                        } catch (_: Throwable) {
-                            null
-                        }
-                        if (!pkg.isNullOrEmpty() &&
-                            pkg != "com.android.systemui" &&
-                            (defaultImePkg.isNullOrEmpty() || pkg != defaultImePkg)
-                        ) {
-                            return pkg
-                        }
-                    }
-                } catch (_: Throwable) {}
-            }
-
-            return try {
-                val rootPkg = svc.rootInActiveWindow?.packageName?.toString()?.trim()
-                if (!rootPkg.isNullOrEmpty() &&
-                    rootPkg != "com.android.systemui" &&
-                    (defaultImePkg.isNullOrEmpty() || rootPkg != defaultImePkg)
-                ) {
-                    rootPkg
-                } else {
-                    null
-                }
-            } catch (_: Throwable) {
-                null
-            }
-        }
     }
 
 override fun onServiceConnected() {
-    super.onServiceConnected()
-    isServiceRunning = true
-    instance = this
-    val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
-        context = applicationContext,
-        prefs = prefs,
-        nowWallMs = System.currentTimeMillis(),
-        forceRefresh = true,
-    )
-    if (restrictedPackages.isEmpty()) {
-        loadRestrictedPackages(applicationContext)
+    try {
+        super.onServiceConnected()
+        isServiceRunning = true
+        isBinderConnected = true
+        instance = this
+        persistBinderState(applicationContext, true)
+        val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+            context = applicationContext,
+            prefs = prefs,
+            nowWallMs = System.currentTimeMillis(),
+            forceRefresh = true,
+        )
+        if (restrictedPackages.isEmpty()) {
+            loadRestrictedPackages(applicationContext)
+        }
+        Log.i(TAG, "Accessibility service connected successfully")
+    } catch (t: Throwable) {
+        Log.wtf(TAG, "CRITICAL: onServiceConnected crashed", t)
+        isServiceRunning = false
+        isBinderConnected = false
+        instance = null
+        persistBinderState(applicationContext, false)
     }
 }
 
 override fun onUnbind(intent: Intent?): Boolean {
-    isServiceRunning = false
-    instance = null
+    try {
+        isServiceRunning = false
+        isBinderConnected = false
+        instance = null
+        persistBinderState(applicationContext, false)
+        Log.i(TAG, "Accessibility service unbound")
+    } catch (t: Throwable) {
+        Log.wtf(TAG, "CRITICAL: onUnbind crashed", t)
+    }
     return super.onUnbind(intent)
 }
 
@@ -219,122 +201,127 @@ private fun isInputMethodOrPassiveSystemEvent(
 }
 
 override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-    if (event == null) return
-    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-        event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-        event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+    try {
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
 
-        val now = System.currentTimeMillis()
-        val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val lockdownDecision = EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
-            context = applicationContext,
-            prefs = prefs,
-            nowWallMs = now,
-        )
-        val totalLockdown = lockdownDecision.isTotalLockdownActive
+            val now = System.currentTimeMillis()
+            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val lockdownDecision = EnforcementPolicyValidator.evaluateAndSyncUnplannedLockdown(
+                context = applicationContext,
+                prefs = prefs,
+                nowWallMs = now,
+            )
+            val totalLockdown = lockdownDecision.isTotalLockdownActive
 
-        if (!totalLockdown &&
-            !isEnforcementActive &&
-            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) {
-            return
-        }
-
-        val packageName = event.packageName?.toString()
-            ?: currentForegroundApplicationPackage()
-            ?: return
-        if (SYSTEM_WHITELIST.contains(packageName)) return
-
-        var shouldBlock = false
-        if (totalLockdown) {
-            if (isScreenLockedOrOff() || isInputMethodOrPassiveSystemEvent(event, packageName)) {
+            if (!totalLockdown &&
+                !isEnforcementActive &&
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            ) {
                 return
             }
-            shouldBlock = true
-        } else {
-            if (!EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
-                val policy = EnforcementPolicyValidator.resolveActivePolicy(
-                    context = applicationContext,
-                    prefs = prefs,
-                    nowWallMs = now,
-                )
-                if (policy.hasAnyRestrictions) {
-                    isEnforcementActive = true
-                    restrictedPackages = policy.effectiveRestrictedApps
-                    shouldBlock = policy.effectiveRestrictedApps.contains(packageName)
-                } else if (policy.activeMovementOccurrences.isNotEmpty()) {
-                    // Movement task active and unlocked (and no strict restrictions active)
-                    isEnforcementActive = false
-                    restrictedPackages = emptySet()
-                    shouldBlock = false
-                } else {
-                    val windowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
-                    val hasAuthoritativeStore =
-                        prefs.contains(EnforcementPolicyValidator.KEY_SCHEDULED_TASKS) ||
-                        EnforcementPolicyValidator.getDatabaseFile(applicationContext).exists() ||
-                        (windowEndMs > 0L && now >= windowEndMs)
-                    if (hasAuthoritativeStore) {
-                        if (isEnforcementActive || restrictedPackages.isNotEmpty()) {
-                            EnforcementPolicyValidator.clearStaleEnforcement(applicationContext, prefs)
-                        }
+
+            val packageName = event.packageName?.toString() ?: return
+            if (SYSTEM_WHITELIST.contains(packageName)) return
+
+            var shouldBlock = false
+            if (totalLockdown) {
+                if (isScreenLockedOrOff() || isInputMethodOrPassiveSystemEvent(event, packageName)) {
+                    return
+                }
+                shouldBlock = true
+            } else {
+                if (!EnforcementPolicyValidator.isOverrideActive(prefs, now)) {
+                    val policy = EnforcementPolicyValidator.resolveActivePolicy(
+                        context = applicationContext,
+                        prefs = prefs,
+                        nowWallMs = now,
+                    )
+                    if (policy.hasAnyRestrictions) {
+                        isEnforcementActive = true
+                        restrictedPackages = policy.effectiveRestrictedApps
+                        shouldBlock = policy.effectiveRestrictedApps.contains(packageName)
+                    } else if (policy.activeMovementOccurrences.isNotEmpty()) {
+                        // Movement task active and unlocked (and no strict restrictions active)
+                        isEnforcementActive = false
+                        restrictedPackages = emptySet()
                         shouldBlock = false
-                    } else if (isEnforcementActive && restrictedPackages.contains(packageName)) {
-                        shouldBlock = true
+                    } else {
+                        val windowEndMs = prefs.getLong(EnforcementPolicyValidator.KEY_ACTIVE_WINDOW_END_MS, 0L)
+                        val hasAuthoritativeStore =
+                            prefs.contains(EnforcementPolicyValidator.KEY_SCHEDULED_TASKS) ||
+                            EnforcementPolicyValidator.getDatabaseFile(applicationContext).exists() ||
+                            (windowEndMs > 0L && now >= windowEndMs)
+                        if (hasAuthoritativeStore) {
+                            if (isEnforcementActive || restrictedPackages.isNotEmpty()) {
+                                EnforcementPolicyValidator.clearStaleEnforcement(applicationContext, prefs)
+                            }
+                            shouldBlock = false
+                        } else if (isEnforcementActive && restrictedPackages.contains(packageName)) {
+                            shouldBlock = true
+                        }
+                    }
+                }
+            }
+
+            if (shouldBlock) {
+                if (now - lastBlockTime < 1000L && lastBlockedPackage == packageName) {
+                    return
+                }
+                lastBlockTime = now
+                lastBlockedPackage = packageName
+
+                val lockIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                    action = "com.okoasem.mobile.RESTRICTION_LOCK"
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    if (totalLockdown) {
+                        putExtra("is_total_lockdown", true)
+                    } else {
+                        putExtra("blocked_package", packageName)
+                    }
+                }
+                if (totalLockdown) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }
+                try {
+                    startActivity(lockIntent)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to start restriction activity directly: ${e.message}")
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+                if (!totalLockdown) {
+                    Handler(Looper.getMainLooper()).post {
+                        blockedAppCallback?.invoke(packageName)
                     }
                 }
             }
         }
-
-        if (shouldBlock) {
-            if (now - lastBlockTime < 1000L && lastBlockedPackage == packageName) {
-                return
-            }
-            lastBlockTime = now
-            lastBlockedPackage = packageName
-
-            val lockIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                action = "com.okoasem.mobile.RESTRICTION_LOCK"
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                if (totalLockdown) {
-                    putExtra("is_total_lockdown", true)
-                } else {
-                    putExtra("blocked_package", packageName)
-                }
-            }
-            val launched = RestrictionLaunchHelper.launchRestrictionWall(
-                context = applicationContext,
-                lockIntent = lockIntent,
-                performBackFirst = totalLockdown,
-                performHomeFirst = !totalLockdown,
-                requestCode = if (totalLockdown) 70010 else 9003,
-                postFullScreenNotification = false,
-                notificationTitle = if (totalLockdown) {
-                    "7:00 AM Plan Required"
-                } else {
-                    "Application Restricted"
-                },
-                notificationBody = if (totalLockdown) {
-                    "Create at least one valid task for today to unlock your applications."
-                } else {
-                    "Return to Okoa Sem to view your active focus session."
-                },
-            )
-            if (!launched) {
-                Log.w(TAG, "Restriction activity launch deferred; retaining restriction state for retry.")
-            }
-            if (!totalLockdown) {
-                Handler(Looper.getMainLooper()).post {
-                    blockedAppCallback?.invoke(packageName)
-                }
-            }
-        }
+    } catch (t: Throwable) {
+        Log.wtf(TAG, "CRITICAL: onAccessibilityEvent crashed - binder may die", t)
+        // Attempt to preserve state but don't rethrow - let Android handle binder death
     }
 }
 
-override fun onInterrupt() {}
+override fun onInterrupt() {
+    try {
+        Log.w(TAG, "Accessibility service interrupted by system")
+    } catch (t: Throwable) {
+        Log.wtf(TAG, "CRITICAL: onInterrupt crashed", t)
+    }
+}
+
 override fun onDestroy() {
-    super.onDestroy()
-    isServiceRunning = false
-    instance = null
+    try {
+        super.onDestroy()
+        isServiceRunning = false
+        isBinderConnected = false
+        instance = null
+        persistBinderState(applicationContext, false)
+        Log.i(TAG, "Accessibility service destroyed")
+    } catch (t: Throwable) {
+        Log.wtf(TAG, "CRITICAL: onDestroy crashed", t)
+    }
 }
 }

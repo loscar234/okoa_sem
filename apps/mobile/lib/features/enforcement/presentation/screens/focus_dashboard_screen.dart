@@ -809,7 +809,9 @@ class _ActiveTimeOrAppCard extends StatelessWidget {
         ? '$remainingMinutes mins remaining'
         : 'Finishing up';
 
-    final isAppRestriction = task.taskType == TaskType.application;
+    final isAppRestriction =
+        EnforcementPolicyEngine.isStrictAppRestrictionTaskType(task.taskType) &&
+        task.hasAppRestrictions;
     final typeBadge = isAppRestriction ? 'APP RESTRICTION' : 'FOCUS SESSION';
 
     return AppCard(

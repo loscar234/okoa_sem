@@ -143,6 +143,11 @@ object EnforcementPolicyValidator {
         return !TERMINAL_STATUSES.contains(status.trim().uppercase())
     }
 
+    private fun isStrictAppRestrictionTaskType(taskType: String): Boolean {
+        return taskType.trim().lowercase() == "application" ||
+            taskType.trim().lowercase() == "time"
+    }
+
     fun isOverrideActive(prefs: SharedPreferences, now: Long): Boolean {
         return prefs.getLong(KEY_OVERRIDE_EXPIRES_AT, 0L) > now
     }
@@ -499,7 +504,7 @@ object EnforcementPolicyValidator {
                         val minDuration = obj.optInt("minimumQualifyingDurationMinutes", 0)
                         val allowEarly = obj.optBoolean("allowEarlyCompletion", true)
 
-                        if (((taskType == "application" || taskType == "time") && apps.isNotEmpty()) || taskType == "movement") {
+                        if ((isStrictAppRestrictionTaskType(taskType) && apps.isNotEmpty()) || taskType == "movement") {
                             entries.add(
                                 EvaluatedScheduleEntry(
                                     occurrenceId = occId,
@@ -631,7 +636,7 @@ object EnforcementPolicyValidator {
                                 val enforceTime = !tc.isNull(8) && tc.getInt(8) != 0
 
                                 if (!archived && isStatusEligible(tStatus)) {
-                                    if ((tType == "application" || tType == "time") && apps.isNotEmpty()) {
+                                    if (isStrictAppRestrictionTaskType(tType) && apps.isNotEmpty()) {
                                         entries.add(
                                             EvaluatedScheduleEntry(
                                                 occurrenceId = occId,
@@ -691,7 +696,7 @@ object EnforcementPolicyValidator {
                                 val enforceTime = !cc.isNull(12) && cc.getInt(12) != 0
 
                                 if (tArchived || !isStatusEligible(tStatus)) continue
-                                if ((tType == "application" || tType == "time") && apps.isEmpty()) continue
+                                if (isStrictAppRestrictionTaskType(tType) && apps.isEmpty()) continue
                                 if (isTaskOrOccurrenceTerminated(db, tId, null)) continue
                                 val win = parseTaskWindowMs(dKey, createdRaw, tStart, tDur) ?: continue
                                 if (now >= win.first && now < win.second && win.first < endMs && win.second > startMs) {
@@ -755,7 +760,7 @@ object EnforcementPolicyValidator {
                     val enforceTime = !c.isNull(11) && c.getInt(11) != 0
 
                     if (!isStatusEligible(tStatus)) continue
-                    if ((tType == "application" || tType == "time") && apps.isEmpty()) continue
+                    if (isStrictAppRestrictionTaskType(tType) && apps.isEmpty()) continue
                     if (isTaskOrOccurrenceTerminated(db, tId, null)) continue
 
                     val win = parseTaskWindowMs(dateKey, createdRaw, tStart, tDur) ?: continue

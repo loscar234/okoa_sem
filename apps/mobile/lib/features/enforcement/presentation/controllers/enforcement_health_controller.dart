@@ -30,7 +30,8 @@ class EnforcementHealthController extends AsyncNotifier<EnforcementHealth> {
       final EnforcementHealth result;
       if (capabilityStatus == CapabilityStatus.permissionDenied ||
           capabilityStatus == CapabilityStatus.unsupported ||
-          capabilityStatus == CapabilityStatus.failed) {
+          capabilityStatus == CapabilityStatus.failed ||
+          capabilityStatus == CapabilityStatus.malfunctioning) {
         result = EnforcementHealth.permissionUnavailable;
       } else if (capabilityStatus == CapabilityStatus.permissionRequired) {
         result = EnforcementHealth.disabled;

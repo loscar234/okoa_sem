@@ -111,6 +111,22 @@ void main() {
       },
     );
 
+    test(
+      'e2) "MALFUNCTIONING" correctly maps to CapabilityStatus.malfunctioning',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              return 'MALFUNCTIONING';
+            });
+
+        final status = await service.checkCapabilityAvailability(
+          'ACCESSIBILITY_SERVICE',
+        );
+
+        expect(status, equals(CapabilityStatus.malfunctioning));
+      },
+    );
+
     test('e) Unrecognized responses map to CapabilityStatus.unknown', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall call) async {

@@ -314,7 +314,9 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
         relatedTasks
             .where(
               (t) =>
-                  t.taskType == TaskType.application &&
+                  EnforcementPolicyEngine.isStrictAppRestrictionTaskType(
+                    t.taskType,
+                  ) &&
                   EnforcementPolicyEngine.isTaskStatusEligible(t),
             )
             .firstOrNull;
@@ -463,8 +465,9 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
       for (final t in allTasks) {
         if (!EnforcementPolicyEngine.isTaskStatusEligible(t)) continue;
         final isAppTask =
-            (t.taskType == TaskType.application ||
-                t.taskType == TaskType.time) &&
+            EnforcementPolicyEngine.isStrictAppRestrictionTaskType(
+              t.taskType,
+            ) &&
             t.hasAppRestrictions;
         final isMovementTask = t.taskType == TaskType.movement;
         if (!isAppTask && !isMovementTask) {
@@ -516,8 +519,9 @@ class EnforcementController extends AsyncNotifier<EnforcementPolicyResult>
             if (template.taskId.isNotEmpty) {
               final task = await taskRepository.getTaskById(template.taskId);
               final eligibleApp =
-                  (task.taskType == TaskType.application ||
-                      task.taskType == TaskType.time) &&
+                  EnforcementPolicyEngine.isStrictAppRestrictionTaskType(
+                    task.taskType,
+                  ) &&
                   task.hasAppRestrictions;
               final eligibleMove = task.taskType == TaskType.movement;
               if (EnforcementPolicyEngine.isTaskStatusEligible(task) &&

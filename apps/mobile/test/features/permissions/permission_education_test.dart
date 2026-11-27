@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/platform/capability_status.dart';
@@ -320,5 +320,123 @@ void main() {
         ),
       ).called(greaterThanOrEqualTo(2));
     });
+
+    testWidgets(
+      'displays "MALFUNCTIONING â€” Toggle Off & On" badge and both action buttons when accessibility is malfunctioning',
+      (tester) async {
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.accessibilityServiceKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.malfunctioning);
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.usageStatsKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.supported);
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.systemAlertWindowKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.supported);
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.ignoreBatteryOptimizationsKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.supported);
+
+        await tester.pumpWidget(buildScreen());
+        await tester.pumpAndSettle();
+
+        // Verify malfunctioning badge renders
+        expect(find.text('MALFUNCTIONING - TOGGLE OFF & ON'), findsOneWidget);
+        // Verify explanation text contains key info
+        expect(
+          find.textContaining('toggle the setting OFF and ON'),
+          findsOneWidget,
+        );
+
+        // Verify both action buttons are visible
+        expect(
+          find.byKey(const Key('open_accessibility_settings_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('fix_background_restrictions_button')),
+          findsOneWidget,
+        );
+
+        // Verify buttons have correct labels
+        final accButton = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('open_accessibility_settings_button')),
+            matching: find.byType(Text),
+          ).first,
+        );
+        expect(accButton.data, contains('Toggle Off & On'));
+
+        final fixButton = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('fix_background_restrictions_button')),
+            matching: find.byType(Text),
+          ).first,
+        );
+        expect(fixButton.data, contains('Background Restrictions'));
+      },
+    );
+
+    testWidgets(
+      'tapping "Open Accessibility Settings" invokes requestCapabilityEnvironment with ACCESSIBILITY_SERVICE when malfunctioning',
+      (tester) async {
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.accessibilityServiceKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.malfunctioning);
+
+        await tester.pumpWidget(buildScreen());
+        await tester.pumpAndSettle();
+
+        final button = find.byKey(
+          const Key('open_accessibility_settings_button'),
+        );
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+
+        verify(
+          () => mockService.requestCapabilityEnvironment(
+            PermissionController.accessibilityServiceKey,
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'tapping "Fix Background Restrictions" invokes requestCapabilityEnvironment with FIX_BACKGROUND_RESTRICTIONS when malfunctioning',
+      (tester) async {
+        when(
+          () => mockService.checkCapabilityAvailability(
+            PermissionController.accessibilityServiceKey,
+          ),
+        ).thenAnswer((_) async => CapabilityStatus.malfunctioning);
+
+        await tester.pumpWidget(buildScreen());
+        await tester.pumpAndSettle();
+
+        final button = find.byKey(
+          const Key('fix_background_restrictions_button'),
+        );
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+
+        verify(
+          () => mockService.requestCapabilityEnvironment(
+            'FIX_BACKGROUND_RESTRICTIONS',
+          ),
+        ).called(1);
+      },
+    );
   });
 }

@@ -543,7 +543,8 @@ class _Phase3IntegrationScreenState
       CapabilityStatus.permissionRequired => StatusType.warning,
       CapabilityStatus.permissionDenied ||
       CapabilityStatus.unsupported ||
-      CapabilityStatus.failed => StatusType.error,
+      CapabilityStatus.failed ||
+      CapabilityStatus.malfunctioning => StatusType.error,
       CapabilityStatus.unknown => StatusType.unknown,
     };
   }

@@ -168,14 +168,13 @@ void main() {
     });
 
     test(
-      'd) ignores time-only and movement tasks without restricted apps, but strictly enforces time tasks with restricted apps',
+      'ignores time and movement tasks when they have no app restrictions',
       () {
         final occ = createOccurrence(id: 'occ-1', templateId: 'tpl-1');
-        final timeTaskNoApps = createTask(
-          id: 'task-time-plain',
+        final timeTask = createTask(
+          id: 'task-time',
           title: 'Time Only Task',
           taskType: TaskType.time,
-          restrictedApps: const [],
         );
         final movementTaskNoApps = createTask(
           id: 'task-movement-plain',
@@ -184,32 +183,34 @@ void main() {
           restrictedApps: const [],
         );
 
-        final idleResult = EnforcementPolicyEngine.evaluate(
+        final result = EnforcementPolicyEngine.evaluate(
           activeOccurrences: [occ],
-          relatedTasks: [timeTaskNoApps, movementTaskNoApps],
+          relatedTasks: [timeTask, movementTaskNoApps],
         );
 
-        expect(idleResult.status, equals(EnforcementStatus.idle));
-        expect(idleResult.restrictedApps, isEmpty);
-        expect(idleResult.permittedApps, isEmpty);
-
-        final timeTaskWithApps = createTask(
-          id: 'task-time-apps',
-          title: 'Timed Focus With App Block',
-          taskType: TaskType.time,
-          restrictedApps: const ['com.android.chrome'],
-        );
-
-        final activeResult = EnforcementPolicyEngine.evaluate(
-          activeOccurrences: [occ],
-          relatedTasks: [timeTaskWithApps],
-          isMovementUnlockActive: true,
-        );
-
-        expect(activeResult.status, equals(EnforcementStatus.active));
-        expect(activeResult.restrictedApps, equals({'com.android.chrome'}));
+        expect(result.status, equals(EnforcementStatus.idle));
+        expect(result.restrictedApps, isEmpty);
+        expect(result.permittedApps, isEmpty);
       },
     );
+
+    test('enforces selected apps for time tasks', () {
+      final occ = createOccurrence(id: 'occ-time', templateId: 'tpl-time');
+      final timeTask = createTask(
+        id: 'task-time-apps',
+        title: 'Timed Focus',
+        taskType: TaskType.time,
+        restrictedApps: ['com.android.chrome'],
+      );
+
+      final result = EnforcementPolicyEngine.evaluate(
+        activeOccurrences: [occ],
+        relatedTasks: [timeTask],
+      );
+
+      expect(result.status, equals(EnforcementStatus.active));
+      expect(result.restrictedApps, equals({'com.android.chrome'}));
+    });
 
     test('evaluates movement tasks with restricted apps and applies movement unlock lease precedence', () {
       final occStrict = createOccurrence(

@@ -50,6 +50,27 @@ class EnforcementPolicyValidatorTest {
     }
 
     @Test
+    fun `time task selected app restrictions are strict`() {
+        val timeEntry = EvaluatedScheduleEntry(
+            occurrenceId = "occ-time",
+            taskId = "task-time",
+            title = "Timed Focus",
+            taskType = "time",
+            restrictedApps = setOf("com.android.chrome"),
+            endEpochMs = 2_000_000L,
+        )
+
+        val policy = EnforcementPolicyValidator.evaluatePolicyEntries(
+            entries = listOf(timeEntry),
+            completedMovementOccurrenceIds = emptySet(),
+            isMovementUnlockActive = false,
+        )
+
+        assertEquals(setOf("com.android.chrome"), policy.effectiveRestrictedApps)
+        assertTrue(policy.hasAnyRestrictions)
+    }
+
+    @Test
     fun `completing one movement occurrence removes only its restrictions while keeping other occurrences active`() {
         val move1 = EvaluatedScheduleEntry(
             occurrenceId = "occ-move-1",

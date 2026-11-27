@@ -10,6 +10,10 @@ import '../entities/override_session_entity.dart';
 class EnforcementPolicyEngine {
   const EnforcementPolicyEngine._();
 
+  /// Time tasks can carry selected app restrictions in the task form.
+  static bool isStrictAppRestrictionTaskType(TaskType type) =>
+      type == TaskType.application || type == TaskType.time;
+
   static const Set<String> _terminalOccurrenceStatuses = {
     'completed',
     'cancelled',
@@ -367,11 +371,10 @@ class EnforcementPolicyEngine {
   /// Mathematical Overlap & Movement Precedence Rules:
   /// 1. If [activeOccurrences] is empty (or contains only completed/cancelled/overridden/expired/out-of-window sessions),
   ///    returns [EnforcementStatus.idle] with empty sets.
-  /// 2. Strict [TaskType.application] tasks and [TaskType.time] tasks with restricted apps
-  ///    that are not archived and have eligible status contribute to $R_{\text{strict}}$.
+  /// 2. [TaskType.application] and [TaskType.time] tasks with selected app restrictions contribute to $R_{\text{strict}}$.
   /// 3. Incomplete [TaskType.movement] tasks with restricted apps contribute to $R_{\text{move}}$ (occurrences listed
   ///    in [completedMovementOccurrenceIds] or tasks in [completedMovementTaskIds] are excluded).
-  /// 4. [TaskType.time] tasks without restricted apps do not restrict applications.
+  /// 4. [TaskType.time] tasks without selected app restrictions do not restrict applications.
   /// 5. Combined Effective Restricted Apps:
   ///    $$R_{\text{effective}} = R_{\text{strict}} \cup \left(\text{isMovementUnlockActive} ? \emptyset : R_{\text{move}}\right)$$
   /// 6. Combined Permitted Apps ($P$) is the union of permitted apps minus any app in $R_{\text{effective}}$:
@@ -400,8 +403,8 @@ class EnforcementPolicyEngine {
     final strictTasks = relatedTasks
         .where(
           (t) =>
-              (t.taskType == TaskType.application ||
-                  (t.taskType == TaskType.time && t.hasAppRestrictions)) &&
+              isStrictAppRestrictionTaskType(t.taskType) &&
+              t.hasAppRestrictions &&
               isTaskStatusEligible(t),
         )
         .toList();
