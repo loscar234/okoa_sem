@@ -23,7 +23,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
@@ -45,10 +44,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
         private const val TAG = "OkoaForegroundService"
         const val CHANNEL_ID = "okoa_enforcement_service_channel"
         const val CHANNEL_NAME = "Okoa Sem Focus Guard"
-        private const val ACCESSIBILITY_ALERT_CHANNEL_ID = "okoa_accessibility_recovery"
-        private const val ACCESSIBILITY_ALERT_CHANNEL_NAME = "Accessibility Recovery Alerts"
         const val NOTIFICATION_ID = 9001
-        private const val ACCESSIBILITY_ALERT_NOTIFICATION_ID = 9002
 
         const val ACTION_START = "com.okoasem.mobile.ACTION_START_ENFORCEMENT"
         const val ACTION_STOP = "com.okoasem.mobile.ACTION_STOP_ENFORCEMENT"
@@ -111,7 +107,6 @@ class EnforcementForegroundService : Service(), SensorEventListener {
 
     private var leaseManager: MovementLeaseManager? = null
     private var lastNotificationSignature: String = ""
-    private var lastAccessibilityStatus: String? = null
 
     private val monitorRunnable = object : Runnable {
         override fun run() {
@@ -316,58 +311,7 @@ class EnforcementForegroundService : Service(), SensorEventListener {
             }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             manager?.createNotificationChannel(channel)
-            val alertChannel = NotificationChannel(
-                ACCESSIBILITY_ALERT_CHANNEL_ID,
-                ACCESSIBILITY_ALERT_CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "Alerts when Android keeps OKOA SEM enabled but its accessibility binder disconnects"
-                enableVibration(true)
-            }
-            manager?.createNotificationChannel(alertChannel)
         }
-    }
-
-    private fun refreshAccessibilityWatchdog() {
-        val status = try {
-            EnforcementAccessibilityService.getAccessibilityStatus(applicationContext)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Accessibility watchdog status check failed", t)
-            "malfunctioning"
-        }
-        if (status == lastAccessibilityStatus) return
-        lastAccessibilityStatus = status
-        EnforcementAccessibilityService.publishAccessibilityStatus(applicationContext)
-        if (status == "malfunctioning") {
-            Log.w(TAG, "Accessibility toggle is on but the service binder is not healthy")
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            manager?.notify(
-                ACCESSIBILITY_ALERT_NOTIFICATION_ID,
-                buildAccessibilityRecoveryNotification(),
-            )
-        }
-    }
-
-    private fun buildAccessibilityRecoveryNotification(): Notification {
-        val openSettingsIntent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            ACCESSIBILITY_ALERT_NOTIFICATION_ID,
-            openSettingsIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, ACCESSIBILITY_ALERT_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("OKOA SEM needs a service rebind")
-            .setContentText("Accessibility is ON but malfunctioning. Toggle Use OKOA SEM off, then on.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Android kept the OKOA SEM accessibility toggle enabled, but the service binder disconnected. Open Accessibility Settings, toggle Use OKOA SEM off and on, then exempt OKOA SEM from battery and auto-start restrictions."))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ERROR)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
     }
 
     private fun buildNotification(title: String, text: String): Notification {
@@ -452,7 +396,6 @@ class EnforcementForegroundService : Service(), SensorEventListener {
     }
 
     private fun checkAndEnforce() {
-        refreshAccessibilityWatchdog()
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         enforceWithCurrentState(nowWall, nowElapsed, null)

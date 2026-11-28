@@ -1,5 +1,6 @@
 package com.okoasem.mobile
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.PendingIntent
@@ -12,6 +13,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -136,13 +138,6 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     }
 
     val enforcementChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ENFORCEMENT_CHANNEL)
-    EnforcementAccessibilityService.accessibilityStatusCallback = { status ->
-        enforcementChannel.invokeMethod("onAccessibilityStatusChanged", status)
-    }
-    enforcementChannel.invokeMethod(
-        "onAccessibilityStatusChanged",
-        EnforcementAccessibilityService.getAccessibilityStatus(applicationContext),
-    )
     EnforcementAccessibilityService.blockedAppCallback = { blockedPackage ->
         enforcementChannel.invokeMethod("onAppBlocked", mapOf("packageName" to blockedPackage))
     }
@@ -157,9 +152,6 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         when (call.method) {
             "isAccessibilityServiceActive" -> result.success(EnforcementAccessibilityService.isServiceRunning)
             "isAccessibilityServiceEnabled" -> result.success(isAccessibilityServiceEnabled())
-            "getAccessibilityServiceStatus" -> result.success(
-                EnforcementAccessibilityService.getAccessibilityStatus(applicationContext),
-            )
             "isEnforcementActive" -> result.success(EnforcementAccessibilityService.isEnforcementActive)
             "setEnforcementActive" -> {
                 val active = call.argument<Boolean>("active") ?: false
@@ -262,9 +254,7 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
             "checkCapabilityAvailability" -> {
                 val capabilityName = call.argument<String>("capabilityName")
                 when (capabilityName) {
-                    "ACCESSIBILITY_SERVICE" -> result.success(
-                        EnforcementAccessibilityService.getAccessibilityStatus(applicationContext).uppercase(),
-                    )
+                    "ACCESSIBILITY_SERVICE" -> result.success(if (isAccessibilityServiceEnabled()) "SUPPORTED" else "PERMISSION_REQUIRED")
                     "USAGE_STATS", "PACKAGE_USAGE_STATS" -> result.success(if (isUsageAccessGranted()) "SUPPORTED" else "PERMISSION_REQUIRED")
                     "SYSTEM_ALERT_WINDOW", "DRAW_OVERLAYS" -> result.success(if (canDrawOverlays()) "SUPPORTED" else "PERMISSION_REQUIRED")
                     "IGNORE_BATTERY_OPTIMIZATIONS", "BATTERY_OPTIMIZATIONS" -> result.success(if (isIgnoringBatteryOptimizations()) "SUPPORTED" else "PERMISSION_REQUIRED")
@@ -296,11 +286,16 @@ override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                         result.success(null)
                     }
                     "IGNORE_BATTERY_OPTIMIZATIONS", "BATTERY_OPTIMIZATIONS" -> {
-                        openBackgroundRestrictionSettings()
-                        result.success(null)
-                    }
-                    "BACKGROUND_RESTRICTIONS" -> {
-                        openBackgroundRestrictionSettings()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                })
+                            } catch (e: Exception) {
+                                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+                            }
+                        }
                         result.success(null)
                     }
                     else -> result.error("INVALID_CAPABILITY", "Unknown capability: $capabilityName", null)
@@ -401,39 +396,10 @@ private fun cancelTaskStartAlarm(context: Context, taskId: String) {
 }
 
 private fun isAccessibilityServiceEnabled(): Boolean {
-    return EnforcementAccessibilityService.getAccessibilityStatus(applicationContext) != "disabled"
-}
-
-private fun openBackgroundRestrictionSettings() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        try {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:$packageName")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            })
-        } catch (requestError: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                })
-            } catch (batteryError: Exception) {
-                android.util.Log.w("OkoaMainActivity", "Battery settings unavailable", batteryError)
-            }
-        }
-    }
-
-    try {
-        val xosIntent = Intent().apply {
-            component = android.content.ComponentName(
-                "com.transsion.phonemaster",
-                "com.transsion.phonemaster.autostart.AutoStartManagementActivity",
-            )
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        startActivity(xosIntent)
-    } catch (oemError: Exception) {
-        android.util.Log.i("OkoaMainActivity", "Transsion auto-start screen unavailable", oemError)
-    }
+    if (EnforcementAccessibilityService.isServiceRunning) return true
+    val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+    val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+    return enabledServices.any { it.resolveInfo?.serviceInfo?.packageName == packageName }
 }
 
 private fun isUsageAccessGranted(): Boolean {

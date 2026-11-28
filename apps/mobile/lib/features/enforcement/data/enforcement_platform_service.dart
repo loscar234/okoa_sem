@@ -17,12 +17,6 @@ abstract class EnforcementPlatformService {
   /// Checks whether accessibility service permission is enabled in Android System Settings.
   Future<bool> isAccessibilityServiceEnabled();
 
-  /// Returns `enabled`, `malfunctioning`, or `disabled` from native checks.
-  Future<String> getAccessibilityServiceStatus();
-
-  /// Emits native accessibility status transitions as the binder connects or disconnects.
-  Stream<String> get accessibilityStatusStream;
-
   /// Launches the native Android Accessibility Settings screen.
   Future<void> requestAccessibilitySettings();
 
@@ -81,8 +75,6 @@ class MethodChannelEnforcementPlatformService
   final MethodChannel _channel;
   final StreamController<String> _appBlockedController =
       StreamController<String>.broadcast();
-  final StreamController<String> _accessibilityStatusController =
-      StreamController<String>.broadcast();
 
   MethodChannelEnforcementPlatformService([MethodChannel? channel])
     : _channel = channel ?? const MethodChannel(defaultChannelName) {
@@ -101,21 +93,12 @@ class MethodChannelEnforcementPlatformService
       pkg ??= 'Application';
       if (pkg.isEmpty) pkg = 'Application';
       _appBlockedController.add(pkg);
-    } else if (call.method == 'onAccessibilityStatusChanged') {
-      final status = call.arguments?.toString();
-      if (status != null && status.isNotEmpty) {
-        _accessibilityStatusController.add(status);
-      }
     }
     return null;
   }
 
   @override
   Stream<String> get appBlockedStream => _appBlockedController.stream;
-
-  @override
-  Stream<String> get accessibilityStatusStream =>
-      _accessibilityStatusController.stream;
 
   @override
   Future<void> updateRestrictedPackages(List<String> packageNames) async {
@@ -154,20 +137,6 @@ class MethodChannelEnforcementPlatformService
       return false;
     } catch (_) {
       return false;
-    }
-  }
-
-  @override
-  Future<String> getAccessibilityServiceStatus() async {
-    try {
-      final result = await _channel.invokeMethod<String>(
-        'getAccessibilityServiceStatus',
-      );
-      return result ?? 'malfunctioning';
-    } on PlatformException {
-      return 'malfunctioning';
-    } catch (_) {
-      return 'malfunctioning';
     }
   }
 
