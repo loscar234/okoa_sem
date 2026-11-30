@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/validators/task_duration_validator.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
@@ -47,6 +48,11 @@ class ScheduleFormController extends AsyncNotifier<void> {
       throw const ValidationFailure(
         'End time must be after start time on the same calendar day.',
       );
+    }
+
+    // Validate minimum duration (30 minutes)
+    if (endMinutes - startMinutes < TaskDurationValidator.minDurationMinutes) {
+      throw const ValidationFailure(TaskDurationValidator.errorMessage);
     }
 
     final startFormatted =
@@ -150,6 +156,11 @@ class ScheduleFormController extends AsyncNotifier<void> {
       throw const ValidationFailure(
         'End time must be after start time on the same calendar day.',
       );
+    }
+
+    // Validate minimum duration (30 minutes)
+    if (endMinutes - startMinutes < TaskDurationValidator.minDurationMinutes) {
+      throw const ValidationFailure(TaskDurationValidator.errorMessage);
     }
 
     final startFormatted =

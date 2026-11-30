@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../../../core/config/env_config.dart';
 import '../../../core/logging/app_logger.dart';
@@ -13,7 +11,8 @@ sealed class MpesaPollResult {
   const MpesaPollResult();
 
   const factory MpesaPollResult.success({
-    required String checkoutRequestId,
+    required String transactionId,
+    String? checkoutRequestId,
     String? receiptNumber,
     String? description,
   }) = MpesaPollSuccess;
@@ -31,12 +30,14 @@ sealed class MpesaPollResult {
 }
 
 class MpesaPollSuccess extends MpesaPollResult {
-  final String checkoutRequestId;
+  final String transactionId;
+  final String? checkoutRequestId;
   final String? receiptNumber;
   final String? description;
 
   const MpesaPollSuccess({
-    required this.checkoutRequestId,
+    required this.transactionId,
+    this.checkoutRequestId,
     this.receiptNumber,
     this.description,
   });
@@ -67,15 +68,18 @@ class MpesaPollPending extends MpesaPollResult {
   const MpesaPollPending(this.message);
 }
 
+/// M-Pesa payment service - delegates all Daraja operations to the backend.
+/// The mobile app never communicates directly with Safaricom Daraja.
+/// All payment operations are performed through the backend API.
 class MpesaService {
-  final EnvConfig _config;
   final Dio _dio;
 
-  MpesaService(this._config, [Dio? dio])
+  MpesaService(EnvConfig config, [Dio? dio])
     : _dio =
           dio ??
           Dio(
             BaseOptions(
+              baseUrl: config.apiBaseUrl,
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 15),
             ),
@@ -117,56 +121,21 @@ class MpesaService {
     return RegExp(r'^254[17]\d{8}$').hasMatch(normalized);
   }
 
-  String _formatTimestamp(DateTime date) {
-    final y = date.year.toString().padLeft(4, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    final h = date.hour.toString().padLeft(2, '0');
-    final min = date.minute.toString().padLeft(2, '0');
-    final s = date.second.toString().padLeft(2, '0');
-    return '$y$m$d$h$min$s';
-  }
-
-  /// Requests an OAuth access token from Safaricom Daraja using credentials from .env.
-  Future<String> _getAccessToken() async {
-    final consumerKey = _config.consumerKey;
-    final consumerSecret = _config.consumerSecret;
-    if (consumerKey.isEmpty || consumerSecret.isEmpty) {
-      throw Exception(
-        'M-Pesa credentials not configured in environment (.env).',
-      );
-    }
-
-    final basicAuth = base64Encode(utf8.encode('$consumerKey:$consumerSecret'));
-    final url =
-        '${_config.darajaBaseUrl}/oauth/v1/generate?grant_type=client_credentials';
-
-    try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        url,
-        options: Options(
-          headers: {'Authorization': 'Basic $basicAuth'},
-          responseType: ResponseType.json,
-        ),
-      );
-
-      final token = response.data?['access_token']?.toString();
-      if (token == null || token.isEmpty) {
-        throw Exception('Daraja OAuth response missing access_token.');
-      }
-      return token;
-    } catch (e, st) {
-      AppLogger.instance.error('Daraja OAuth authentication failed: $e', e, st);
-      throw Exception('Failed to authenticate with Safaricom Daraja: $e');
-    }
-  }
-
-  /// Initiates an M-Pesa Express (STK Push) prompt for KES 20 to the user's phone.
-  Future<({String checkoutRequestId, String merchantRequestId, String message})>
+  /// Initiates an M-Pesa Express (STK Push) prompt via the backend API.
+  /// The backend handles all Daraja communication and credential management.
+  Future<
+    ({
+      String transactionId,
+      String? checkoutRequestId,
+      String? merchantRequestId,
+      String message,
+    })
+  >
   initiateStkPush({
+    required String occurrenceId,
     required String phoneNumber,
-    required String taskId,
-    double? amount,
+    required String idempotencyKey,
+    String? taskId,
   }) async {
     final isOnline = await hasInternetConnection();
     if (!isOnline) {
@@ -182,81 +151,40 @@ class MpesaService {
       );
     }
 
-    final token = await _getAccessToken();
-    final now = DateTime.now();
-    final timestamp = _formatTimestamp(now);
-    final shortcode = _config.shortcode;
-    final passkey = _config.passkey;
-    var callbackUrl =
-        (dotenv.env['MPESA_CALLBACK_URL'] ?? _config.mpesaCallbackUrl).trim();
-    final callbackUri = Uri.tryParse(callbackUrl);
-    if (callbackUrl.isEmpty ||
-        callbackUri == null ||
-        callbackUri.scheme != 'https' ||
-        callbackUri.host.isEmpty) {
-      throw StateError(
-        'MPESA_CALLBACK_URL is missing or is not a valid HTTPS URL in .env.',
-      );
-    }
-    if (!callbackUrl.endsWith('/payments/daraja/callback')) {
-      final clean = callbackUrl.replaceAll(RegExp(r'/+$'), '');
-      callbackUrl = '$clean/payments/daraja/callback';
-    }
-    final payAmount = (amount ?? _config.paidOverrideAmount).toInt();
-
-    final password = base64Encode(utf8.encode('$shortcode$passkey$timestamp'));
-
-    final cleanTaskId = taskId.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
-    final accountRef = cleanTaskId.length > 10
-        ? cleanTaskId.substring(0, 10)
-        : cleanTaskId;
-
-    final payload = {
-      'BusinessShortCode': shortcode,
-      'Password': password,
-      'Timestamp': timestamp,
-      'TransactionType': 'CustomerPayBillOnline',
-      'Amount': payAmount,
-      'PartyA': normalizedPhone,
-      'PartyB': shortcode,
-      'PhoneNumber': normalizedPhone,
-      'CallBackURL': callbackUrl,
-      'AccountReference': 'OKOA-$accountRef',
-      'TransactionDesc': 'OKOA SEM Task Override',
-    };
-
-    final url = '${_config.darajaBaseUrl}/mpesa/stkpush/v1/processrequest';
-
     try {
+      final payload = {
+        'phoneNumber': normalizePhoneNumber(phoneNumber),
+        'occurrenceId': occurrenceId,
+        'idempotencyKey': idempotencyKey,
+        'taskId': ?taskId,
+      };
+
       final response = await _dio.post<Map<String, dynamic>>(
-        url,
+        '/payments/initiate',
         data: payload,
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-        ),
+        options: Options(headers: {'Content-Type': 'application/json'}),
       );
 
       final data = response.data ?? {};
-      final checkoutId = data['CheckoutRequestID']?.toString();
-      final merchantId = data['MerchantRequestID']?.toString();
+      final transactionId = data['id']?.toString();
+      final checkoutId = data['checkoutRequestId']?.toString();
+      final merchantId = data['merchantRequestId']?.toString();
       final responseDesc =
-          data['ResponseDescription']?.toString() ??
-          'STK push sent successfully.';
+          data['resultDescription']?.toString() ??
+          'Payment request sent to the backend.';
 
-      if (checkoutId == null || checkoutId.isEmpty) {
+      if (transactionId == null || transactionId.isEmpty) {
         throw Exception(
-          data['CustomerMessage']?.toString() ??
-              data['errorMessage']?.toString() ??
-              'Failed to initiate STK push.',
+          data['error']?.toString() ??
+              data['message']?.toString() ??
+              'Payment backend returned no transaction ID.',
         );
       }
 
       return (
-        checkoutRequestId: checkoutId,
-        merchantRequestId: merchantId ?? '',
+        transactionId: transactionId,
+        checkoutRequestId: checkoutId?.isEmpty == true ? null : checkoutId,
+        merchantRequestId: merchantId?.isEmpty == true ? null : merchantId,
         message: responseDesc,
       );
     } catch (e, st) {
@@ -265,9 +193,9 @@ class MpesaService {
         final errData = e.response?.data;
         if (errData is Map) {
           final desc =
-              errData['errorMessage'] ??
-              errData['ResponseDescription'] ??
-              errData['message'];
+              errData['error']?.toString() ??
+              errData['message']?.toString() ??
+              errData['errorMessage']?.toString();
           if (desc != null) throw Exception(desc.toString());
         }
       }
@@ -275,87 +203,69 @@ class MpesaService {
     }
   }
 
-  /// Queries the transaction status for an active STK push checkout.
-  Future<MpesaPollResult> queryStkStatus(String checkoutRequestId) async {
-    final token = await _getAccessToken();
-    final now = DateTime.now();
-    final timestamp = _formatTimestamp(now);
-    final shortcode = _config.shortcode;
-    final passkey = _config.passkey;
-
-    final password = base64Encode(utf8.encode('$shortcode$passkey$timestamp'));
-
-    final url = '${_config.darajaBaseUrl}/mpesa/stkpushquery/v1/query';
-
+  /// Refreshes the payment transaction through the backend.
+  Future<MpesaPollResult> queryStkStatus(String transactionId) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
-        url,
-        data: {
-          'BusinessShortCode': shortcode,
-          'Password': password,
-          'Timestamp': timestamp,
-          'CheckoutRequestID': checkoutRequestId,
-        },
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-        ),
+        '/payments/${Uri.encodeComponent(transactionId)}/refresh',
       );
 
       final data = response.data ?? {};
-      final rawResultCode = data['ResultCode'];
-      final resultCode = rawResultCode != null
-          ? int.tryParse(rawResultCode.toString())
-          : null;
-      final desc = data['ResultDesc']?.toString() ?? '';
+      final status = data['status']?.toString() ?? '';
+      final description = data['resultDescription']?.toString() ?? '';
+      final resultCode = int.tryParse(data['resultCode']?.toString() ?? '');
 
-      if (resultCode == 0) {
-        return MpesaPollResult.success(
-          checkoutRequestId: checkoutRequestId,
-          description: desc,
-        );
-      }
-
-      // Map specific M-Pesa error codes
-      if (resultCode == 1032) {
-        return const MpesaPollResult.cancelled(
-          'Transaction cancelled: You cancelled the M-Pesa prompt.',
-        );
-      }
-      if (resultCode == 1) {
-        return const MpesaPollResult.insufficientFunds(
-          'Insufficient funds: Your M-Pesa account balance is too low for KES 20.',
-        );
-      }
-      if (resultCode == 2001) {
-        return const MpesaPollResult.failed(
-          'Incorrect M-Pesa PIN or invalid initiator information.',
-        );
-      }
-      if (resultCode == 1037) {
-        return const MpesaPollResult.failed(
-          'M-Pesa prompt timed out. Could not reach user phone.',
-        );
-      }
-
-      return MpesaPollResult.failed(
-        desc.isNotEmpty ? desc : 'Payment failed with code $resultCode.',
-      );
-    } catch (e) {
-      if (e is DioException) {
-        final data = e.response?.data;
-        if (data is Map) {
-          final errCode = data['errorCode']?.toString();
-          final errMsg = data['errorMessage']?.toString() ?? '';
-          if (errCode == '500.001.1001' ||
-              errMsg.toLowerCase().contains('transaction is being processed')) {
-            return const MpesaPollResult.pending('Waiting for M-Pesa PIN...');
+      switch (status) {
+        case 'PAID_AVAILABLE':
+        case 'CONSUMED':
+          return MpesaPollResult.success(
+            transactionId: transactionId,
+            checkoutRequestId: data['checkoutRequestId']?.toString(),
+            receiptNumber: data['mpesaReceiptNumber']?.toString(),
+            description: description,
+          );
+        case 'FAILED':
+          if (resultCode == 1032) {
+            return const MpesaPollResult.cancelled(
+              'Transaction cancelled: You cancelled the M-Pesa prompt.',
+            );
           }
-        }
+          if (resultCode == 1) {
+            return const MpesaPollResult.insufficientFunds(
+              'Insufficient funds: Your M-Pesa account balance is too low for KES 20.',
+            );
+          }
+          if (resultCode == 1037) {
+            return const MpesaPollResult.timeout(
+              'M-Pesa prompt timed out. Could not reach user phone.',
+            );
+          }
+          return MpesaPollResult.failed(
+            description.isEmpty ? 'Payment failed.' : description,
+          );
+        case 'DISPATCHING':
+        case 'PENDING_USER_INPUT':
+        case 'PENDING_GATEWAY_VERIFICATION':
+        case 'PENDING_PAYMENT_EVIDENCE':
+          return MpesaPollResult.pending(
+            description.isEmpty ? 'Waiting for M-Pesa PIN...' : description,
+          );
+        case 'DISPATCH_UNCERTAIN':
+          return MpesaPollResult.pending(
+            description.isEmpty
+                ? 'Payment status is uncertain. Check the transaction before retrying.'
+                : description,
+          );
+        default:
+          return MpesaPollResult.failed(
+            description.isEmpty
+                ? 'Payment status could not be verified.'
+                : description,
+          );
       }
-      return const MpesaPollResult.pending('Waiting for M-Pesa PIN...');
+    } catch (e, st) {
+      AppLogger.instance.error('STK status query error: $e', e, st);
+      rethrow;
     }
   }
 }

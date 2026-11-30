@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../../core/validators/task_duration_validator.dart';
 import '../../../sync/data/services/sync_coordinator_service.dart';
 import '../../../sync/domain/entities/sync_mutation.dart';
 import '../../domain/entities/task_entity.dart';
@@ -20,6 +21,12 @@ class LocalTaskRepositoryImpl implements TaskRepository {
     try {
       if (task.title.trim().isEmpty) {
         throw const DatabaseException('Task title cannot be empty.');
+      }
+      // Validate duration for time-based tasks
+      if (task.taskType != TaskType.movement || task.enforceWithTime) {
+        if (!TaskDurationValidator.isValidDurationMinutes(task.durationMinutes)) {
+          throw const DatabaseException(TaskDurationValidator.errorMessage);
+        }
       }
       await database.into(database.localTasks).insert(task.toCompanion());
       await syncCoordinator?.queueMutation(
@@ -111,6 +118,13 @@ class LocalTaskRepositoryImpl implements TaskRepository {
     try {
       if (task.title.trim().isEmpty) {
         throw const DatabaseException('Task title cannot be empty.');
+      }
+
+      // Validate duration for time-based tasks
+      if (task.taskType != TaskType.movement || task.enforceWithTime) {
+        if (!TaskDurationValidator.isValidDurationMinutes(task.durationMinutes)) {
+          throw const DatabaseException(TaskDurationValidator.errorMessage);
+        }
       }
 
       final rowsAffected = await (database.update(

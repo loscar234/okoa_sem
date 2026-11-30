@@ -185,6 +185,7 @@ void main() {
         description: '',
         taskType: TaskType.application,
         restrictedApps: const ['com.android.chrome'],
+        durationMinutes: 30,
         isArchived: true,
         status: 'PENDING',
         createdAt: DateTime(2026, 11, 12, 7, 1).toUtc(),
@@ -200,6 +201,7 @@ void main() {
         description: '',
         taskType: TaskType.application,
         restrictedApps: const ['com.android.chrome'],
+        durationMinutes: 30,
         status: 'CANCELLED',
         createdAt: DateTime(2026, 11, 12, 7, 2).toUtc(),
         updatedAt: DateTime(2026, 11, 12, 7, 2).toUtc(),
@@ -218,6 +220,7 @@ void main() {
         description: '',
         taskType: TaskType.application,
         restrictedApps: const ['com.android.chrome'],
+        durationMinutes: 30,
         createdAt: DateTime(2026, 11, 12, 7, 3).toUtc(),
         updatedAt: DateTime(2026, 11, 12, 7, 3).toUtc(),
       );
@@ -283,6 +286,7 @@ void main() {
             TaskType.application,
             date: DateTime(2026, 11, 12),
             restrictedApps: const ['com.google.android.youtube'],
+            durationMinutes: 30,
           );
       expect(container.read(lockdownControllerProvider).value, isFalse);
 
@@ -369,6 +373,7 @@ void main() {
               description: 'Read paper',
               taskType: TaskType.application,
               restrictedApps: const ['com.android.chrome'],
+              durationMinutes: 30,
               createdAt: DateTime(2026, 11, 11, 10, 0).toUtc(),
               updatedAt: DateTime(2026, 11, 11, 10, 0).toUtc(),
             ),

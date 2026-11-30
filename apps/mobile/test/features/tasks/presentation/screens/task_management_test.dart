@@ -39,6 +39,7 @@ void main() {
     description: 'Virtual memory and pagetables',
     taskType: TaskType.application,
     restrictedApps: const ['com.whatsapp'],
+    durationMinutes: 30,
     isArchived: false,
     createdAt: sampleDate,
     updatedAt: sampleDate,
@@ -72,6 +73,7 @@ void main() {
         title: 'fallback',
         description: 'fallback',
         taskType: TaskType.time,
+        durationMinutes: 30,
         isArchived: false,
         createdAt: DateTime.utc(2026, 1, 1),
         updatedAt: DateTime.utc(2026, 1, 1),
@@ -202,6 +204,13 @@ void main() {
         await tester.tap(find.text('App'));
         await tester.pumpAndSettle();
 
+        // Enter duration
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '30',
+        );
+        await tester.pumpAndSettle();
+
         await tester.ensureVisible(
           find.byKey(const Key('select_restricted_apps_button')),
         );
@@ -240,7 +249,8 @@ void main() {
                   .having((t) => t.restrictedApps, 'restrictedApps', [
                     'com.whatsapp',
                   ])
-                  .having((t) => t.isArchived, 'isArchived', isFalse),
+                  .having((t) => t.isArchived, 'isArchived', isFalse)
+                  .having((t) => t.durationMinutes, 'durationMinutes', 30),
             ),
           ),
         ).called(1);
