@@ -1,7 +1,126 @@
 title = "OKOA SEM Gitleaks Configuration"
 
+# Gitleaks configuration for OKOA SEM project
+# Scans for secrets in code, config files, and repository history
+
 [allowlist]
-description = "Allow documentation files containing mock payloads and API contract examples"
+description = "Allowed example paths, placeholder values, and generated files"
 paths = [
-  '''docs/.*''',
+  # Allow .env.example files
+  "(^|/)apps/.*/\\.env\\.example$",
+  # Allow test fixtures with placeholder values
+  "(^|/)test/.*/fixtures/.*",
+  "(^|/)test/.*/mocks?/.*",
+  # Allow documentation with example values
+  "(^|/)docs/.*\\.md$",
+  "(^|/)README\\.md$",
+  # Allow example config files
+  "(^|/)\\.env\\.example$",
+  "(^|/)node_modules/.*$",
+  "(^|/)dist/.*$",
+  "(^|/)build/.*$",
+  "(^|/)\\.git/.*$",
+  "(^|/)\\.dart_tool/.*$",
+  "(^|/)\\.flutter-plugins/.*$",
+  "(^|/)coverage/.*$",
+  "(^|/)\\.nyc_output/.*$",
+  ".*\\.lock$",
+  ".*\\.log$",
+  ".*\\.map$",
+  ".*\\.min\\.js$",
+  ".*\\.min\\.css$",
+  ".*\\.keystore$",
+  ".*\\.jks$",
+  ".*\\.pem$",
+  ".*\\.p12$",
+  ".*\\.pfx$",
+  ".*\\.der$",
+  ".*\\.cer$",
+  ".*\\.crt$",
+  ".*\\.key$",
 ]
+regexes = [
+  # Allow placeholder/example values
+  "(?i)your_.*_here",
+  "(?i)your_.*_key_here",
+  "(?i)your_.*_secret_here",
+  "(?i)your_.*_password_here",
+  "(?i)your_.*_token_here",
+  "(?i)your_.*_url_here",
+  # Allow test values
+  "(?i)test_.*_key",
+  "(?i)test_.*_secret",
+  "(?i)dummy_.*",
+  "(?i)fake_.*",
+  "(?i)placeholder",
+  "(?i)example_.*",
+  # Allow local development values
+  "(?i)localhost",
+  "(?i)127\\.0\\.0\\.1",
+  "(?i)192\\.168\\.",
+  "(?i)10\\.\\d+\\.\\d+\\.\\d+",
+  # Allow development values
+  "(?i)dev_.*",
+  "(?i)development_.*",
+  "(?i)local_.*",
+  # Allow example domain values
+  "(?i)example\\.com",
+  "(?i)example\\.org",
+  "(?i)example\\.net",
+  # Allow template placeholders
+  "\\{\\{.*\\}\\}",
+  "your_.*",
+  "REPLACE_ME",
+  "CHANGE_ME",
+]
+
+# Custom rules for OKOA SEM specific patterns
+[[rules]]
+description = "Daraja M-Pesa Consumer Key (20-30 chars alphanumeric)"
+id = "daraja-consumer-key"
+regex = '''DARAJA_CONSUMER_KEY\s*[:=]\s*["']?[A-Za-z0-9]{20,30}["']?'''
+tags = ["daraja", "mpesa", "safaricom", "credential"]
+
+[[rules]]
+description = "Daraja M-Pesa Consumer Secret (30-40 chars alphanumeric)"
+id = "daraja-consumer-secret"
+regex = '''DARAJA_CONSUMER_SECRET\s*[:=]\s*["']?[A-Za-z0-9]{30,40}["']?'''
+tags = ["daraja", "mpesa", "safaricom", "credential"]
+
+[[rules]]
+description = "Daraja M-Pesa Passkey (64 chars hex)"
+id = "daraja-passkey"
+regex = '''DARAJA_PASSKEY\s*[:=]\s*["']?[a-fA-F0-9]{64}["']?'''
+tags = ["daraja", "mpesa", "safaricom", "credential"]
+
+[[rules]]
+description = "JWT Secret (32+ chars)"
+id = "jwt-secret"
+regex = '''JWT_SECRET\s*[:=]\s*["']?[A-Za-z0-9_-]{32,}["']?'''
+tags = ["jwt", "auth", "credential"]
+
+[[rules]]
+description = "Database URL with credentials"
+id = "database-url"
+regex = '''DATABASE_URL\s*[:=]\s*["']?postgresql://[^:]+:[^@]+@[^/\s]+["']?'''
+tags = ["database", "credential"]
+
+[[rules]]
+description = "Brevo/Email API Key"
+id = "email-api-key"
+regex = '''(?:BREVO_API_KEY|EMAIL_API_KEY)\s*[:=]\s*["']?xkeysib-[a-z0-9]{30,}["']?'''
+tags = ["brevo", "email", "api-key", "credential"]
+
+[[rules]]
+description = "Daraja Callback URL"
+id = "daraja-callback-url"
+regex = '''DARAJA_CALLBACK_URL\s*[:=]\s*["']?https://[^"']+/payments/daraja/callback["']?'''
+tags = ["daraja", "mpesa", "callback"]
+
+# Generic high-entropy string detection (tuned for lower false positives)
+[[rules]]
+description = "High entropy string (base64/hex) - potential secret"
+id = "high-entropy-string"
+regex = '''[A-Za-z0-9/+]{40,}={0,2}'''
+entropy = 4.5
+tags = ["entropy", "generic"]

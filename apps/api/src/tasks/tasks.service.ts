@@ -1,11 +1,14 @@
 import {
   ConflictException,
   Injectable,
-  NotFoundException, ForbiddenException,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
+import { validateTaskDuration } from '../common/validators/task-duration.validator.js';
 
 @Injectable()
 export class TasksService {
@@ -22,6 +25,18 @@ export class TasksService {
           `Referenced schedule template with ID ${dto.templateId} not found or access denied`,
         );
       }
+    }
+
+    // Validate task duration based on task type
+    // Movement-only tasks without enforceWithTime are exempt
+    // Note: DTO doesn't have enforceWithTime, so we validate based on taskType
+    const durationValidation = validateTaskDuration(
+      dto.taskType,
+      dto.targetDurationMinutes,
+      false, // enforceWithTime defaults to false for DTO
+    );
+    if (!durationValidation.valid) {
+      throw new BadRequestException(durationValidation.message);
     }
 
     // 2. Create the Task as a direct child of the ScheduleTemplate
@@ -120,7 +135,22 @@ if (startTime) {
       }
     }
 
-    // 4. Atomically update and increment version
+    // 4. Effective-state validation for duration
+    // Resolve effective task type, duration, and enforceWithTime after applying changes
+    const effectiveTaskType = dto.taskType ?? existing.taskType;
+    const effectiveDurationMinutes = dto.targetDurationMinutes ?? existing.targetDurationMinutes;
+    // Note: enforceWithTime is not on Task model, but if task is linked to a template with recurrence,
+    // the schedule template's time window defines the duration. For now, we use the task's type.
+    const durationValidation = validateTaskDuration(
+      effectiveTaskType,
+      effectiveDurationMinutes,
+      false, // enforceWithTime not tracked on Task model directly
+    );
+    if (!durationValidation.valid) {
+      throw new BadRequestException(durationValidation.message);
+    }
+
+    // 5. Atomically update and increment version
     return this.prisma.task.update({
       where: { id },
       data: {

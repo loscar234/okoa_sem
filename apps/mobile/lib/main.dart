@@ -45,7 +45,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    await dotenv.load(fileName: 'assets/.env');
+    await dotenv.load(fileName: 'assets/.env', isOptional: true);
   } catch (e, st) {
     AppLogger.instance.error('Failed to load dotenv configuration: $e', e, st);
   }

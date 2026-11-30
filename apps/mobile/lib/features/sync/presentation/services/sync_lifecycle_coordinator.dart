@@ -28,12 +28,7 @@ void syncWorkmanagerCallbackDispatcher() {
       AppLogger.instance.info('Workmanager background sync invoked: $taskName');
 
       WidgetsFlutterBinding.ensureInitialized();
-      try {
-        await dotenv.load(fileName: 'assets/.env');
-      } catch (_) {
-        // The datasource has a compiled-in API default when the dotenv asset is
-        // unavailable to a background isolate.
-      }
+      await dotenv.load(fileName: 'assets/.env', isOptional: true);
 
       database = AppDatabase();
       const secureStorage = FlutterSecureStorage(
@@ -135,10 +130,7 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
     if (_workmanagerInitialized) return;
     _workmanagerInitialized = true;
     try {
-      await Workmanager().initialize(
-        syncWorkmanagerCallbackDispatcher,
-        isInDebugMode: false,
-      );
+      await Workmanager().initialize(syncWorkmanagerCallbackDispatcher);
       await Workmanager().registerPeriodicTask(
         kUniquePeriodicSyncName,
         kPeriodicSyncTaskName,

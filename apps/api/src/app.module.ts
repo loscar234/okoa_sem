@@ -1,4 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminAuditModule } from './admin/audit/admin-audit.module.js';
@@ -15,9 +16,15 @@ import { SchedulesModule } from './schedules/schedules.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { UsersModule } from './users/users.module.js';
+import { validateConfig } from './common/config/configuration.validation.js';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateConfig,
+      envFilePath: ['.env'],
+    }),
     ThrottlerModule.forRoot([
       {
         ttl: 60000,

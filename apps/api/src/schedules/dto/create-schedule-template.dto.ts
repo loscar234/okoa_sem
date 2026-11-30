@@ -13,6 +13,7 @@ import {
   Min,
 } from 'class-validator';
 import { IsAfterTime } from './is-after-time.decorator.js';
+import { MinScheduleDuration } from '../../common/validators/min-schedule-duration.decorator.js';
 
 export class CreateScheduleTemplateDto {
   @IsString()
@@ -36,6 +37,7 @@ export class CreateScheduleTemplateDto {
   @IsAfterTime('startTime', {
     message: 'endTime must be logically after startTime',
   })
+  @MinScheduleDuration()
   endTime!: string;
 
   @IsArray()

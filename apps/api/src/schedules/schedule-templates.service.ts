@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateScheduleTemplateDto } from './dto/create-schedule-template.dto.js';
 import { UpdateScheduleTemplateDto } from './dto/update-schedule-template.dto.js';
+import { validateScheduleDuration } from '../common/validators/task-duration.validator.js';
 
 @Injectable()
 export class ScheduleTemplatesService {
@@ -118,7 +119,13 @@ export class ScheduleTemplatesService {
     const effectiveEnd = dto.endTime ?? existing.endTime;
     this.validateTimeSequence(effectiveStart, effectiveEnd);
 
-    // 4. Update and increment version
+    // 4. Validate minimum duration (30 minutes) for effective times
+    const durationValidation = validateScheduleDuration(effectiveStart, effectiveEnd);
+    if (!durationValidation.valid) {
+      throw new BadRequestException(durationValidation.message);
+    }
+
+    // 5. Update and increment version
     return this.prisma.scheduleTemplate.update({
       where: { id },
       data: {

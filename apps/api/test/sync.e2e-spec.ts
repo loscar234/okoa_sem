@@ -649,4 +649,314 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
       expect(userBSync.body.deltas.tasks[0].id).toBe(userBTask.id);
     });
   });
+
+  describe('e) Minimum Duration Validation in Sync', () => {
+    it('rejects new TIME task mutation with duration below 30 minutes', async () => {
+      const invalidTaskMutation = {
+        localId: 'sync-task-1',
+        mutationId: 'mut-sync-1',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          title: 'Invalid Sync Task',
+          taskType: 'TIME',
+          targetDurationMinutes: 20,
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [invalidTaskMutation] })
+        .expect(200);
+
+      expect(response.body.applied).not.toContain(invalidTaskMutation.localId);
+      expect(response.body.rejected).toHaveLength(1);
+      expect(response.body.rejected[0].reason).toContain('30 minutes');
+      expect(tasksStore.has(invalidTaskMutation.localId)).toBe(false);
+    });
+
+    it('rejects new APPLICATION task mutation with duration below 30 minutes', async () => {
+      const invalidTaskMutation = {
+        localId: 'sync-task-2',
+        mutationId: 'mut-sync-2',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          title: 'Invalid App Sync Task',
+          taskType: 'APPLICATION',
+          targetDurationMinutes: 15,
+          allowedPackages: ['com.test.app'],
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [invalidTaskMutation] })
+        .expect(200);
+
+      expect(response.body.applied).not.toContain(invalidTaskMutation.localId);
+      expect(response.body.rejected).toHaveLength(1);
+      expect(response.body.rejected[0].reason).toContain('30 minutes');
+    });
+
+    it('accepts new TIME task mutation with exactly 30 minutes', async () => {
+      const validTaskMutation = {
+        localId: 'sync-task-3',
+        mutationId: 'mut-sync-3',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          title: 'Valid Sync Task',
+          taskType: 'TIME',
+          targetDurationMinutes: 30,
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [validTaskMutation] })
+        .expect(200);
+
+      expect(response.body.applied).toContain(validTaskMutation.localId);
+      expect(tasksStore.has(validTaskMutation.localId)).toBe(true);
+      expect(tasksStore.get(validTaskMutation.localId).targetDurationMinutes).toBe(30);
+    });
+
+    it('accepts new MOVEMENT task mutation without duration (exempt)', async () => {
+      const validTaskMutation = {
+        localId: 'sync-task-4',
+        mutationId: 'mut-sync-4',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          title: 'Movement Sync Task',
+          taskType: 'MOVEMENT',
+          targetStepCount: 2000,
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [validTaskMutation] })
+        .expect(200);
+
+      expect(response.body.applied).toContain(validTaskMutation.localId);
+      expect(tasksStore.has(validTaskMutation.localId)).toBe(true);
+      expect(tasksStore.get(validTaskMutation.localId).taskType).toBe('MOVEMENT');
+    });
+
+    it('rejects existing TIME task update mutation to duration below 30 minutes', async () => {
+      // Seed existing valid task
+      const existingTask = {
+        id: 'sync-task-existing',
+        userId: userA.id,
+        title: 'Existing Task',
+        taskType: 'TIME',
+        targetDurationMinutes: 60,
+        version: 2,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+      };
+      tasksStore.set(existingTask.id, existingTask);
+
+      const updateMutation = {
+        localId: existingTask.id,
+        mutationId: 'mut-sync-update',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 2,
+        payload: {
+          targetDurationMinutes: 20, // Invalid!
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [updateMutation] })
+        .expect(200);
+
+      expect(response.body.applied).not.toContain(updateMutation.localId);
+      expect(response.body.rejected).toHaveLength(1);
+      expect(response.body.rejected[0].reason).toContain('30 minutes');
+
+      // Original task should be unchanged
+      const currentTask = tasksStore.get(existingTask.id);
+      expect(currentTask.targetDurationMinutes).toBe(60);
+    });
+
+    it('accepts existing TIME task update mutation to exactly 30 minutes', async () => {
+      // Seed existing valid task
+      const existingTask = {
+        id: 'sync-task-existing-2',
+        userId: userA.id,
+        title: 'Existing Task 2',
+        taskType: 'TIME',
+        targetDurationMinutes: 60,
+        version: 2,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+      };
+      tasksStore.set(existingTask.id, existingTask);
+
+      const updateMutation = {
+        localId: existingTask.id,
+        mutationId: 'mut-sync-update-2',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 2,
+        payload: {
+          targetDurationMinutes: 30, // Valid!
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [updateMutation] })
+        .expect(200);
+
+      expect(response.body.applied).toContain(updateMutation.localId);
+      const currentTask = tasksStore.get(existingTask.id);
+      expect(currentTask.targetDurationMinutes).toBe(30);
+    });
+
+    it('rejects new schedule template mutation with duration below 30 minutes', async () => {
+      const invalidScheduleMutation = {
+        localId: 'sync-sched-1',
+        mutationId: 'mut-sync-sched-1',
+        entityType: 'SCHEDULE_TEMPLATE',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          name: 'Short Sync Schedule',
+          startTime: '09:00',
+          endTime: '09:20',
+          daysOfWeek: [1],
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [invalidScheduleMutation] })
+        .expect(200);
+
+      expect(response.body.applied).not.toContain(invalidScheduleMutation.localId);
+      expect(response.body.rejected).toHaveLength(1);
+      expect(response.body.rejected[0].reason).toContain('30 minutes');
+    });
+
+    it('accepts new schedule template mutation with exactly 30 minutes', async () => {
+      const validScheduleMutation = {
+        localId: 'sync-sched-2',
+        mutationId: 'mut-sync-sched-2',
+        entityType: 'SCHEDULE_TEMPLATE',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          name: 'Valid Sync Schedule',
+          startTime: '09:00',
+          endTime: '09:30',
+          daysOfWeek: [1],
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [validScheduleMutation] })
+        .expect(200);
+
+      expect(response.body.applied).toContain(validScheduleMutation.localId);
+      expect(scheduleTemplatesStore.has(validScheduleMutation.localId)).toBe(true);
+    });
+
+    it('rejects existing schedule template update mutation to duration below 30 minutes', async () => {
+      // Seed existing valid schedule
+      const existingSchedule = {
+        id: 'sync-sched-existing',
+        userId: userA.id,
+        name: 'Existing Schedule',
+        startTime: '09:00',
+        endTime: '10:00',
+        daysOfWeek: [1],
+        version: 2,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+      };
+      scheduleTemplatesStore.set(existingSchedule.id, existingSchedule);
+
+      const updateMutation = {
+        localId: existingSchedule.id,
+        mutationId: 'mut-sync-sched-update',
+        entityType: 'SCHEDULE_TEMPLATE',
+        action: 'UPSERT',
+        baseVersion: 2,
+        payload: {
+          endTime: '09:20', // Invalid!
+        },
+      };
+
+      const response = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [updateMutation] })
+        .expect(200);
+
+      expect(response.body.applied).not.toContain(updateMutation.localId);
+      expect(response.body.rejected).toHaveLength(1);
+      expect(response.body.rejected[0].reason).toContain('30 minutes');
+
+      // Original schedule should be unchanged
+      const currentSchedule = scheduleTemplatesStore.get(existingSchedule.id);
+      expect(currentSchedule.endTime).toBe('10:00');
+    });
+
+    it('permanently rejects invalid mutations without retry', async () => {
+      const invalidTaskMutation = {
+        localId: 'sync-permanent-reject',
+        mutationId: 'mut-permanent-1',
+        entityType: 'TASK',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          title: 'Permanent Reject Task',
+          taskType: 'TIME',
+          targetDurationMinutes: 10,
+        },
+      };
+
+      // First sync attempt
+      const firstRes = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [invalidTaskMutation] })
+        .expect(200);
+
+      expect(firstRes.body.rejected).toHaveLength(1);
+      expect(firstRes.body.rejected[0].localId).toBe(invalidTaskMutation.localId);
+
+      // Second sync attempt with same mutation should still be rejected (permanent)
+      const secondRes = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [invalidTaskMutation] })
+        .expect(200);
+
+      expect(secondRes.body.rejected).toHaveLength(1);
+      expect(secondRes.body.rejected[0].localId).toBe(invalidTaskMutation.localId);
+    });
+  });
 });

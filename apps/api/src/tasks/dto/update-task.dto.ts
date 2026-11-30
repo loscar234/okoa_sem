@@ -8,7 +8,9 @@ import {
   IsOptional,
   IsString,
   Min,
+  Validate,
 } from 'class-validator';
+import { TaskDurationMinutesConstraint } from '../../common/validators/task-duration.validator.js';
 
 export class UpdateTaskDto {
   @IsString()
@@ -33,6 +35,7 @@ export class UpdateTaskDto {
 
   @IsInt()
   @Min(1)
+  @Validate(TaskDurationMinutesConstraint)
   @IsOptional()
   targetDurationMinutes?: number;
 
