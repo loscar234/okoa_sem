@@ -21,8 +21,11 @@ class TaskFixtures {
   }) {
     final now = createdAt ?? staticUtcDate;
     // For TIME and APPLICATION tasks, default to 30 minutes if not specified
-    final effectiveDuration = durationMinutes ??
-        ((taskType == TaskType.time || taskType == TaskType.application) ? 30 : null);
+    final effectiveDuration =
+        durationMinutes ??
+        ((taskType == TaskType.time || taskType == TaskType.application)
+            ? 30
+            : null);
 
     return TaskEntity(
       id: id,
@@ -53,8 +56,11 @@ class TaskFixtures {
   }) {
     final date = createdAt ?? staticUtcDate.add(const Duration(hours: 1));
     // For TIME and APPLICATION tasks, default to 30 minutes if not specified
-    final effectiveDuration = durationMinutes ??
-        ((taskType == TaskType.time || taskType == TaskType.application) ? 30 : null);
+    final effectiveDuration =
+        durationMinutes ??
+        ((taskType == TaskType.time || taskType == TaskType.application)
+            ? 30
+            : null);
 
     return TaskEntity(
       id: id,

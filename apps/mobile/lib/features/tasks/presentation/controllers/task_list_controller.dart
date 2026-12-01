@@ -213,8 +213,11 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
 
     // Validate duration for time-based tasks (effective state after update)
     // Movement-only tasks without enforceWithTime are exempt
-    if (updatedTask.taskType != TaskType.movement || updatedTask.enforceWithTime) {
-      if (!TaskDurationValidator.isValidDurationMinutes(updatedTask.durationMinutes)) {
+    if (updatedTask.taskType != TaskType.movement ||
+        updatedTask.enforceWithTime) {
+      if (!TaskDurationValidator.isValidDurationMinutes(
+        updatedTask.durationMinutes,
+      )) {
         throw const ValidationFailure(TaskDurationValidator.errorMessage);
       }
     }

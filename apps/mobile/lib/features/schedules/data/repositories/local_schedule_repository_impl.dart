@@ -29,7 +29,10 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   }) async {
     try {
       // Validate minimum duration
-      if (!TaskDurationValidator.isScheduleValid(template.startTime, template.endTime)) {
+      if (!TaskDurationValidator.isScheduleValid(
+        template.startTime,
+        template.endTime,
+      )) {
         throw const DatabaseException(TaskDurationValidator.errorMessage);
       }
       await database.transaction(() async {
@@ -104,7 +107,10 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         );
       }
       // Validate minimum duration
-      if (!TaskDurationValidator.isScheduleValid(template.startTime, template.endTime)) {
+      if (!TaskDurationValidator.isScheduleValid(
+        template.startTime,
+        template.endTime,
+      )) {
         throw const DatabaseException(TaskDurationValidator.errorMessage);
       }
       await database
@@ -510,7 +516,10 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   ) async {
     try {
       // Validate minimum duration
-      if (!TaskDurationValidator.isScheduleValid(updatedTemplate.startTime, updatedTemplate.endTime)) {
+      if (!TaskDurationValidator.isScheduleValid(
+        updatedTemplate.startTime,
+        updatedTemplate.endTime,
+      )) {
         throw const DatabaseException(TaskDurationValidator.errorMessage);
       }
       await database

@@ -24,7 +24,9 @@ class LocalTaskRepositoryImpl implements TaskRepository {
       }
       // Validate duration for time-based tasks
       if (task.taskType != TaskType.movement || task.enforceWithTime) {
-        if (!TaskDurationValidator.isValidDurationMinutes(task.durationMinutes)) {
+        if (!TaskDurationValidator.isValidDurationMinutes(
+          task.durationMinutes,
+        )) {
           throw const DatabaseException(TaskDurationValidator.errorMessage);
         }
       }
@@ -122,7 +124,9 @@ class LocalTaskRepositoryImpl implements TaskRepository {
 
       // Validate duration for time-based tasks
       if (task.taskType != TaskType.movement || task.enforceWithTime) {
-        if (!TaskDurationValidator.isValidDurationMinutes(task.durationMinutes)) {
+        if (!TaskDurationValidator.isValidDurationMinutes(
+          task.durationMinutes,
+        )) {
           throw const DatabaseException(TaskDurationValidator.errorMessage);
         }
       }

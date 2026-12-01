@@ -83,7 +83,7 @@ class TaskDurationValidator {
       // Only accept as midnight crossing if it matches typical overnight pattern:
       // start in late evening (>= 18:00) AND end in early morning (<= 06:00)
       const int lateEveningThreshold = 18 * 60; // 18:00
-      const int earlyMorningThreshold = 6 * 60;  // 06:00
+      const int earlyMorningThreshold = 6 * 60; // 06:00
 
       final startTotalMinutes = startHour * 60 + startMinute;
       final endTotalMinutes = endHour * 60 + endMinute;
@@ -112,10 +112,7 @@ class TaskDurationValidator {
   /// Handles midnight-crossing schedules.
   /// Only accepts midnight crossing when start is in late evening (>= 18:00)
   /// and end is in early morning (<= 06:00).
-  static bool isScheduleValidFromTimeOfDay(
-    TimeOfDay start,
-    TimeOfDay end,
-  ) {
+  static bool isScheduleValidFromTimeOfDay(TimeOfDay start, TimeOfDay end) {
     final startMinutes = start.hour * 60 + start.minute;
     final endMinutes = end.hour * 60 + end.minute;
 
@@ -126,10 +123,11 @@ class TaskDurationValidator {
 
     // End <= Start: check if valid midnight crossing pattern
     const int lateEveningThreshold = 18 * 60; // 18:00
-    const int earlyMorningThreshold = 6 * 60;  // 06:00
+    const int earlyMorningThreshold = 6 * 60; // 06:00
 
     final isValidMidnightCrossing =
-        startMinutes >= lateEveningThreshold && endMinutes <= earlyMorningThreshold;
+        startMinutes >= lateEveningThreshold &&
+        endMinutes <= earlyMorningThreshold;
 
     if (!isValidMidnightCrossing) {
       return false;

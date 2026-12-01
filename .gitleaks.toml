@@ -117,10 +117,6 @@ id = "daraja-callback-url"
 regex = '''DARAJA_CALLBACK_URL\s*[:=]\s*["']?https://[^"']+/payments/daraja/callback["']?'''
 tags = ["daraja", "mpesa", "callback"]
 
-# Generic high-entropy string detection (tuned for lower false positives)
-[[rules]]
-description = "High entropy string (base64/hex) - potential secret"
-id = "high-entropy-string"
-regex = '''[A-Za-z0-9/+]{40,}={0,2}'''
-entropy = 4.5
-tags = ["entropy", "generic"]
+# Do not use a generic high-entropy rule here: npm integrity hashes and other
+# generated package metadata are not credentials and create noisy false positives.
+# Credential-specific rules above remain enabled.

@@ -226,9 +226,11 @@ void main() {
         .difference(scheduledStartLocal)
         .inMinutes;
     // Ensure minimum 30 minutes for TIME/APPLICATION tasks
-    final effectiveDuration = durationMinutes < 30 &&
-        (taskType == TaskType.time || taskType == TaskType.application)
-        ? 30 : durationMinutes;
+    final effectiveDuration =
+        durationMinutes < 30 &&
+            (taskType == TaskType.time || taskType == TaskType.application)
+        ? 30
+        : durationMinutes;
     final task = TaskEntity(
       id: taskId,
       templateId: templateId,
