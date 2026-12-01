@@ -43,11 +43,12 @@ describe('schedule duration validation', () => {
 
   it('accepts exactly 30 minutes', () => {
     expect(() => validateScheduleDuration('08:00', '08:30')).not.toThrow();
+    expect(() => validateScheduleDuration('23:50', '00:20')).not.toThrow();
   });
 
-  it('rejects inverted ranges', () => {
-    expect(() => validateScheduleDuration('08:30', '08:00')).toThrow(
-      'endTime must be logically after startTime',
+  it('rejects equal schedule times', () => {
+    expect(() => validateScheduleDuration('08:30', '08:30')).toThrow(
+      'startTime and endTime must not be identical',
     );
   });
 });

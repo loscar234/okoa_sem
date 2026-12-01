@@ -16,7 +16,8 @@ export function calculateScheduleDuration(
   const start = parseTimeToMinutes(startTime);
   const end = parseTimeToMinutes(endTime);
   if (start === null || end === null) return null;
-  return end - start;
+  if (end === start) return 0;
+  return end > start ? end - start : 24 * 60 - start + end;
 }
 
 export function validateTaskDuration(
@@ -46,7 +47,7 @@ export function validateScheduleDuration(
     throw new Error('Schedule times must use HH:mm format.');
   }
   if (duration <= 0) {
-    throw new Error('endTime must be logically after startTime');
+    throw new Error('startTime and endTime must not be identical');
   }
   if (duration < MIN_TASK_DURATION_MINUTES) {
     throw new Error(

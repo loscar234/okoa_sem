@@ -34,21 +34,32 @@ void main() {
         TaskDurationValidator.calculateScheduleDuration('08:00', '09:00'),
         60,
       );
+      expect(
+        TaskDurationValidator.calculateScheduleDuration('23:50', '00:20'),
+        30,
+      );
     });
 
-    test('rejects below-minimum, equal, and inverted ranges correctly', () {
-      expect(
-        TaskDurationValidator.validateScheduleDuration('08:00', '08:29'),
-        isNotNull,
-      );
-      expect(
-        TaskDurationValidator.validateScheduleDuration('08:00', '08:30'),
-        isNull,
-      );
-      expect(
-        TaskDurationValidator.validateScheduleDuration('08:30', '08:00'),
-        isNotNull,
-      );
-    });
+    test(
+      'rejects below-minimum and equal ranges while accepting overnight ranges',
+      () {
+        expect(
+          TaskDurationValidator.validateScheduleDuration('08:00', '08:29'),
+          isNotNull,
+        );
+        expect(
+          TaskDurationValidator.validateScheduleDuration('08:00', '08:30'),
+          isNull,
+        );
+        expect(
+          TaskDurationValidator.validateScheduleDuration('08:30', '08:30'),
+          isNotNull,
+        );
+        expect(
+          TaskDurationValidator.validateScheduleDuration('23:50', '00:20'),
+          isNull,
+        );
+      },
+    );
   });
 }

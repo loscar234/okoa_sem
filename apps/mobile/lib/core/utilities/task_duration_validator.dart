@@ -18,7 +18,8 @@ class TaskDurationValidator {
     final start = _parseTime(startTime);
     final end = _parseTime(endTime);
     if (start == null || end == null) return null;
-    return end - start;
+    if (end == start) return 0;
+    return end > start ? end - start : (24 * 60) - start + end;
   }
 
   static String? validateScheduleDuration(String startTime, String endTime) {
@@ -27,7 +28,7 @@ class TaskDurationValidator {
       return 'Start and end times must use HH:mm format.';
     }
     if (duration <= 0) {
-      return 'End time must be after start time on the same calendar day.';
+      return 'Start and end times must not be identical.';
     }
     if (duration < minTaskDurationMinutes) {
       return minimumTaskDurationMessage;
