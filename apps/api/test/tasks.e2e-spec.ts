@@ -357,6 +357,7 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
         .set('Authorization', `Bearer ${tokenUserA}`)
         .send({
           title: 'Client 1 Update',
+          targetDurationMinutes: 30,
           version: 1,
         })
         .expect(200);
@@ -367,6 +368,7 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
         .set('Authorization', `Bearer ${tokenUserA}`)
         .send({
           title: 'Client 2 Overwrite Attempt',
+          targetDurationMinutes: 30,
           version: 1,
         })
         .expect(409);
