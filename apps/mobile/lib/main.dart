@@ -470,6 +470,7 @@ class _Phase3IntegrationScreenState
                         description,
                         TaskType.time,
                         restrictedApps: const ['com.example.distraction'],
+                        durationMinutes: 30,
                       );
                 }
                 if (dialogContext.mounted) {

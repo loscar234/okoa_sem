@@ -502,6 +502,7 @@ void main() {
         'Desc 1',
         TaskType.time,
         restrictedApps: const ['com.whatsapp'],
+        durationMinutes: 30,
       );
 
       // Verify that createTask was called with templateId set to the daily folder
@@ -518,6 +519,7 @@ void main() {
         'Desc 2',
         TaskType.application,
         restrictedApps: const ['com.instagram.android'],
+        durationMinutes: 30,
       );
 
       final capturedSecond = verify(
