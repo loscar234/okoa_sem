@@ -281,6 +281,11 @@ void main() {
         await tester.tap(find.text('App'));
         await tester.pumpAndSettle();
 
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '30',
+        );
+
         await selectApps(tester, ['com.whatsapp']);
 
         await tester.ensureVisible(find.byKey(const Key('save_task_button')));
