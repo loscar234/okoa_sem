@@ -9,6 +9,7 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { MIN_TASK_DURATION_MINUTES } from '../../common/task-duration.js';
 
 export class UpdateTaskDto {
   @IsString()
@@ -31,8 +32,14 @@ export class UpdateTaskDto {
   @IsOptional()
   taskType?: TaskType;
 
+  @IsBoolean()
+  @IsOptional()
+  enforceWithTime?: boolean;
+
   @IsInt()
-  @Min(1)
+  @Min(MIN_TASK_DURATION_MINUTES, {
+    message: `targetDurationMinutes must be at least ${MIN_TASK_DURATION_MINUTES} minutes`,
+  })
   @IsOptional()
   targetDurationMinutes?: number;
 

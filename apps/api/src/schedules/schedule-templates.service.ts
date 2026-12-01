@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { validateScheduleDuration } from '../common/task-duration.js';
 import { CreateScheduleTemplateDto } from './dto/create-schedule-template.dto.js';
 import { UpdateScheduleTemplateDto } from './dto/update-schedule-template.dto.js';
 
@@ -13,15 +14,10 @@ export class ScheduleTemplatesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private validateTimeSequence(startTime: string, endTime: string): void {
-    const [startHour, startMin] = startTime.split(':').map(Number);
-    const [endHour, endMin] = endTime.split(':').map(Number);
-    const startMinutes = startHour * 60 + startMin;
-    const endMinutes = endHour * 60 + endMin;
-
-    if (endMinutes <= startMinutes) {
-      throw new BadRequestException(
-        'endTime must be logically after startTime',
-      );
+    try {
+      validateScheduleDuration(startTime, endTime);
+    } catch (error) {
+      throw new BadRequestException((error as Error).message);
     }
   }
 

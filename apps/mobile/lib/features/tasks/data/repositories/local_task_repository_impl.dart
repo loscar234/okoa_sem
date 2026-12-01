@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../sync/data/services/sync_coordinator_service.dart';
 import '../../../sync/domain/entities/sync_mutation.dart';
 import '../../domain/entities/task_entity.dart';
@@ -15,12 +16,23 @@ class LocalTaskRepositoryImpl implements TaskRepository {
 
   LocalTaskRepositoryImpl(this.database, [this.syncCoordinator]);
 
+  void _validateDuration(TaskEntity task) {
+    final requiresDuration =
+        task.taskType != TaskType.movement || task.enforceWithTime;
+    if (!requiresDuration) return;
+    final message = TaskDurationValidator.validateTaskDuration(
+      task.durationMinutes,
+    );
+    if (message != null) throw DatabaseException(message);
+  }
+
   @override
   Future<void> createTask(TaskEntity task) async {
     try {
       if (task.title.trim().isEmpty) {
         throw const DatabaseException('Task title cannot be empty.');
       }
+      _validateDuration(task);
       await database.into(database.localTasks).insert(task.toCompanion());
       await syncCoordinator?.queueMutation(
         entityId: task.id,
@@ -112,6 +124,7 @@ class LocalTaskRepositoryImpl implements TaskRepository {
       if (task.title.trim().isEmpty) {
         throw const DatabaseException('Task title cannot be empty.');
       }
+      _validateDuration(task);
 
       final rowsAffected = await (database.update(
         database.localTasks,

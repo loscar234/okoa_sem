@@ -7,6 +7,7 @@ import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
@@ -70,6 +71,12 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       movementConfig: movementConfig,
     )) {
       throw const ValidationFailure(TaskEntity.missingRequirementMessage);
+    }
+    if (type != TaskType.movement || enforceWithTime) {
+      final durationError = TaskDurationValidator.validateTaskDuration(
+        durationMinutes,
+      );
+      if (durationError != null) throw ValidationFailure(durationError);
     }
 
     final repository = ref.read(taskRepositoryProvider);
@@ -200,6 +207,13 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     }
     if (!updatedTask.hasActionableRequirement) {
       throw const ValidationFailure(TaskEntity.missingRequirementMessage);
+    }
+    if (updatedTask.taskType != TaskType.movement ||
+        updatedTask.enforceWithTime) {
+      final durationError = TaskDurationValidator.validateTaskDuration(
+        updatedTask.durationMinutes,
+      );
+      if (durationError != null) throw ValidationFailure(durationError);
     }
 
     final repository = ref.read(taskRepositoryProvider);

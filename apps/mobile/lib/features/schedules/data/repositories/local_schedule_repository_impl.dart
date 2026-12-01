@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../enforcement/domain/services/enforcement_policy_engine.dart';
 import '../../../sync/data/services/sync_coordinator_service.dart';
 import '../../../sync/domain/entities/sync_mutation.dart';
@@ -20,6 +21,14 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
 
   LocalScheduleRepositoryImpl(this.database, [this.syncCoordinator]);
 
+  void _validateTemplateDuration(ScheduleTemplateEntity template) {
+    final message = TaskDurationValidator.validateScheduleDuration(
+      template.startTime,
+      template.endTime,
+    );
+    if (message != null) throw DatabaseException(message);
+  }
+
   @override
   Future<void> createOneTimeSchedule(
     ScheduleTemplateEntity template,
@@ -27,6 +36,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     bool simulateFailure = false,
   }) async {
     try {
+      _validateTemplateDuration(template);
       await database.transaction(() async {
         // Step 1: Insert template
         await database
@@ -93,6 +103,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     bool simulateFailure = false,
   }) async {
     try {
+      _validateTemplateDuration(template);
       if (simulateFailure) {
         throw const DatabaseException(
           'Simulated database failure creating recurring schedule.',
@@ -500,9 +511,23 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     ScheduleTemplateEntity updatedTemplate,
   ) async {
     try {
+      _validateTemplateDuration(updatedTemplate);
       await database
           .update(database.localScheduleTemplates)
           .replace(updatedTemplate.toCompanion());
+      await syncCoordinator?.queueMutation(
+        entityId: updatedTemplate.id,
+        entityType: SyncEntityType.scheduleTemplate,
+        action: SyncAction.upsert,
+        payload: {
+          'name': updatedTemplate.name,
+          'startTime': updatedTemplate.startTime,
+          'endTime': updatedTemplate.endTime,
+          'daysOfWeek': updatedTemplate.recurrenceRules,
+          'recurrenceType': 'daily',
+          'isActive': true,
+        },
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException(

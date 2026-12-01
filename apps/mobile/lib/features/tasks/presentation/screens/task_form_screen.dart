@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../../shared/layout/keyboard_dismiss_wrapper.dart';
 import '../../../../shared/layout/responsive_layout.dart';
 import '../../../../shared/theme/app_colors.dart';
@@ -45,6 +46,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   bool _isLoading = false;
   bool _isSaving = false;
   String? _requirementErrorMessage;
+  String? _durationErrorMessage;
   TaskEntity? _existingTask;
 
   @override
@@ -62,6 +64,19 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     _durationController.dispose();
     _targetStepsController.dispose();
     super.dispose();
+  }
+
+  bool get _requiresMinimumDuration =>
+      _selectedType != TaskType.movement || _enforceWithTime;
+
+  void _validateSelectedDuration() {
+    if (!_requiresMinimumDuration) {
+      _durationErrorMessage = null;
+      return;
+    }
+    _durationErrorMessage = TaskDurationValidator.validateTaskDuration(
+      int.tryParse(_durationController.text.trim()),
+    );
   }
 
   TimeOfDay? _parseTimeString(String? timeStr) {
@@ -224,6 +239,12 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           _requirementErrorMessage = TaskEntity.missingRequirementMessage;
         });
       }
+      return;
+    }
+
+    _validateSelectedDuration();
+    if (_durationErrorMessage != null) {
+      if (mounted) setState(() {});
       return;
     }
 
@@ -429,8 +450,21 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           keyboardType: TextInputType.number,
           labelText: 'Duration (Minutes) *',
           hintText: 'e.g., 60',
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(_validateSelectedDuration),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        const Text(
+          'Minimum task duration: 30 minutes',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+        ),
+        if (_durationErrorMessage != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          const Text(
+            'Task duration is too short. The minimum allowed duration is 30 minutes.',
+            key: Key('task_duration_error'),
+            style: TextStyle(color: AppColors.error, fontSize: 12),
+          ),
+        ],
         const SizedBox(height: AppSpacing.sm),
         Container(
           key: const Key('task_end_time_display'),

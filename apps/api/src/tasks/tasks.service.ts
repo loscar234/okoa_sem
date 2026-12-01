@@ -1,17 +1,37 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
-  NotFoundException, ForbiddenException,
+  NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
+import { validateTaskDuration } from '../common/task-duration.js';
 
 @Injectable()
 export class TasksService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private validateDuration(
+    durationMinutes: number | null | undefined,
+    taskType: string,
+    enforceWithTime = false,
+  ): void {
+    try {
+      validateTaskDuration(durationMinutes, taskType, enforceWithTime);
+    } catch (error) {
+      throw new BadRequestException((error as Error).message);
+    }
+  }
+
   async create(userId: string, dto: CreateTaskDto) {
+    this.validateDuration(
+      dto.targetDurationMinutes,
+      dto.taskType,
+      dto.enforceWithTime,
+    );
     // 1. Verify that referenced ScheduleTemplate belongs to user
     if (dto.templateId) {
       const template = await this.prisma.scheduleTemplate.findFirst({
@@ -83,19 +103,34 @@ export class TasksService {
       throw new NotFoundException(`Task with ID ${id} not found`);
     }
 
+    this.validateDuration(
+      dto.targetDurationMinutes ?? existing.targetDurationMinutes,
+      dto.taskType ?? existing.taskType,
+      dto.enforceWithTime ?? false,
+    );
+
     // --- 30 MINUTE LOCK CHECK ---
-const startTime = (existing as any).startTime || (existing as any).template?.startTime;
-if (startTime) {
-  const now = new Date();
-  const parts = startTime.split(':');
-  if (parts.length === 2) {
-    const scheduledTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
-    const diffMinutes = (scheduledTime.getTime() - now.getTime()) / 60000;
-    if (diffMinutes <= 30) {
-      throw new ForbiddenException('Task is locked. It starts in less than 30 minutes or has already started.');
+    const startTime =
+      (existing as any).startTime || (existing as any).template?.startTime;
+    if (startTime) {
+      const now = new Date();
+      const parts = startTime.split(':');
+      if (parts.length === 2) {
+        const scheduledTime = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          parseInt(parts[0], 10),
+          parseInt(parts[1], 10),
+        );
+        const diffMinutes = (scheduledTime.getTime() - now.getTime()) / 60000;
+        if (diffMinutes <= 30) {
+          throw new ForbiddenException(
+            'Task is locked. It starts in less than 30 minutes or has already started.',
+          );
+        }
+      }
     }
-  }
-}
     // 2. Optimistic Concurrency Control (OCC)
     if (existing.version !== dto.version) {
       throw new ConflictException(
@@ -152,18 +187,27 @@ if (startTime) {
     }
 
     // --- 30 MINUTE LOCK CHECK ---
-const startTime = (existing as any).startTime || (existing as any).template?.startTime;
-if (startTime) {
-  const now = new Date();
-  const parts = startTime.split(':');
-  if (parts.length === 2) {
-    const scheduledTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10));
-    const diffMinutes = (scheduledTime.getTime() - now.getTime()) / 60000;
-    if (diffMinutes <= 30) {
-      throw new ForbiddenException('Task is locked. It starts in less than 30 minutes or has already started.');
+    const startTime =
+      (existing as any).startTime || (existing as any).template?.startTime;
+    if (startTime) {
+      const now = new Date();
+      const parts = startTime.split(':');
+      if (parts.length === 2) {
+        const scheduledTime = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          parseInt(parts[0], 10),
+          parseInt(parts[1], 10),
+        );
+        const diffMinutes = (scheduledTime.getTime() - now.getTime()) / 60000;
+        if (diffMinutes <= 30) {
+          throw new ForbiddenException(
+            'Task is locked. It starts in less than 30 minutes or has already started.',
+          );
+        }
+      }
     }
-  }
-}
     // Soft delete
     return this.prisma.task.update({
       where: { id },
@@ -174,4 +218,3 @@ if (startTime) {
     });
   }
 }
-

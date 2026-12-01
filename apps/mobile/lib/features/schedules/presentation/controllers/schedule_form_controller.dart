@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
@@ -53,6 +54,12 @@ class ScheduleFormController extends AsyncNotifier<void> {
         '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
     final endFormatted =
         '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
+
+    final durationError = TaskDurationValidator.validateScheduleDuration(
+      startFormatted,
+      endFormatted,
+    );
+    if (durationError != null) throw ValidationFailure(durationError);
 
     final actualStartTime = DateTime(
       date.year,
@@ -156,6 +163,12 @@ class ScheduleFormController extends AsyncNotifier<void> {
         '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
     final endFormatted =
         '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
+
+    final durationError = TaskDurationValidator.validateScheduleDuration(
+      startFormatted,
+      endFormatted,
+    );
+    if (durationError != null) throw ValidationFailure(durationError);
 
     final sortedDays = List<int>.from(recurrenceDays)..sort();
 

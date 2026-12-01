@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../../shared/layout/keyboard_dismiss_wrapper.dart';
 import '../../../../shared/layout/responsive_layout.dart';
 import '../../../../shared/theme/app_colors.dart';
@@ -48,6 +49,12 @@ class _RecurringScheduleScreenState
     final minute = time.minute.toString().padLeft(2, '0');
     return '$hour:$minute';
   }
+
+  String? get _scheduleDurationError =>
+      TaskDurationValidator.validateScheduleDuration(
+        _formatTimeOfDay(_startTime),
+        _formatTimeOfDay(_endTime),
+      );
 
   Future<void> _pickStartTime() async {
     final picked = await showTimePicker(
@@ -293,6 +300,23 @@ class _RecurringScheduleScreenState
                           color: AppColors.textMuted,
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.xs),
+                      const Text(
+                        'Minimum schedule duration: 30 minutes',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      if (_scheduleDurationError != null)
+                        const Text(
+                          'Schedule duration is too short. The minimum allowed duration is 30 minutes.',
+                          key: Key('recurring_schedule_duration_error'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.error,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -302,7 +326,9 @@ class _RecurringScheduleScreenState
                   label: 'Save Recurring Schedule',
                   icon: const Icon(Icons.check, size: 18),
                   isLoading: formState.isLoading,
-                  onPressed: _submitSchedule,
+                  onPressed: _scheduleDurationError == null
+                      ? _submitSchedule
+                      : null,
                 ),
               ],
             ),

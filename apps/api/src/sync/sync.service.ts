@@ -8,6 +8,10 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  validateScheduleDuration,
+  validateTaskDuration,
+} from '../common/task-duration.js';
 import { MutationDto, SyncAction, SyncEntityType } from './dto/mutation.dto.js';
 import { SyncRequestDto } from './dto/sync-request.dto.js';
 import {
@@ -211,15 +215,14 @@ export class SyncService {
             failedItems,
             currentStage: 'Completed',
             completedAt: new Date(),
-            errorSummary:
-              hasFailures
-                ? [
-                    ...rejected.map((r) => `${r.localId}: ${r.reason}`),
-                    ...conflicts.map((c) => `${c.localId}: ${c.reason}`),
-                  ]
-                    .slice(0, 5)
-                    .join('; ')
-                : null,
+            errorSummary: hasFailures
+              ? [
+                  ...rejected.map((r) => `${r.localId}: ${r.reason}`),
+                  ...conflicts.map((c) => `${c.localId}: ${c.reason}`),
+                ]
+                  .slice(0, 5)
+                  .join('; ')
+              : null,
             reportedPendingCount: dto.pendingQueueCount ?? null,
           },
         });
@@ -362,6 +365,15 @@ export class SyncService {
           });
 
           if (existing) {
+            validateTaskDuration(
+              payload.targetDurationMinutes ??
+                payload.durationMinutes ??
+                existing.targetDurationMinutes,
+              payload.taskType ?? existing.taskType,
+              payload.enforceWithTime ??
+                (existing as any).enforceWithTime ??
+                false,
+            );
             await db.task.update({
               where: { id: localId },
               data: {
@@ -388,6 +400,12 @@ export class SyncService {
               },
             });
           } else {
+            const effectiveTaskType = payload.taskType ?? 'TIME';
+            validateTaskDuration(
+              payload.targetDurationMinutes ?? payload.durationMinutes,
+              effectiveTaskType,
+              payload.enforceWithTime ?? false,
+            );
             await db.task.create({
               data: {
                 id: localId,
@@ -421,6 +439,10 @@ export class SyncService {
           const existing = await db.scheduleTemplate.findFirst({
             where: { id: localId, userId },
           });
+          const effectiveStart =
+            payload.startTime ?? existing?.startTime ?? '08:00';
+          const effectiveEnd = payload.endTime ?? existing?.endTime ?? '17:00';
+          validateScheduleDuration(effectiveStart, effectiveEnd);
 
           if (existing) {
             await db.scheduleTemplate.update({
