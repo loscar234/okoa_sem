@@ -39,6 +39,7 @@ void main() {
         title: 'fallback',
         description: 'fallback',
         taskType: TaskType.application,
+        durationMinutes: 30,
         isArchived: false,
         createdAt: DateTime.utc(2026, 1, 1),
         updatedAt: DateTime.utc(2026, 1, 1),
@@ -268,6 +269,8 @@ void main() {
             .thenAnswer((_) async => []);
         when(() => mockTaskRepository.createTask(any()))
             .thenAnswer((_) async {});
+        when(() => mockScheduleRepository.batchInsertOccurrences(any()))
+            .thenAnswer((_) async {});
 
         await tester.pumpWidget(
           ProviderScope(
@@ -293,6 +296,13 @@ void main() {
 
         // Switch to App enforcement type
         await tester.tap(find.text('App'));
+        await tester.pumpAndSettle();
+
+        // Enter duration
+        await tester.enterText(
+          find.byKey(const Key('task_duration_input')),
+          '30',
+        );
         await tester.pumpAndSettle();
 
         // Restricted Applications card should appear
@@ -339,7 +349,8 @@ void main() {
                   .having((t) => t.taskType, 'taskType', TaskType.application)
                   .having((t) => t.restrictedApps, 'restrictedApps', [
                     'com.instagram.android',
-                  ]),
+                  ])
+                  .having((t) => t.durationMinutes, 'durationMinutes', 30),
             ),
           ),
         ).called(1);

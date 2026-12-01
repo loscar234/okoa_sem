@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/core/platform/capability_status.dart';
 import 'package:mobile/core/platform/platform_capability_service.dart';
@@ -37,8 +38,15 @@ class MockFlutterSecureStorage extends Mock implements FlutterSecureStorage {}
 class MockPlatformCapabilityService extends Mock
     implements PlatformCapabilityService {}
 
-void main() {
+void main() async {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // Load dotenv configuration for tests (same as main.dart)
+  try {
+    await dotenv.load(fileName: 'assets/.env');
+  } catch (e) {
+    // Ignore dotenv load failures in tests
+  }
 
   late MockPreferencesRepository mockPreferencesRepository;
   late MockAuthRepository mockAuthRepository;

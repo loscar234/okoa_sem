@@ -7,11 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/logging/app_logger.dart';
 
-/// Configuration service that parses M-Pesa / Safaricom Daraja credentials
-/// from the `.env` asset or local file without hardcoding secrets.
+/// Configuration service that loads non-sensitive mobile configuration
+/// from the `.env` asset or local file.
 ///
-/// Callback URL access belongs to [MpesaService] so presentation code never
-/// receives or displays the endpoint.
+/// Payment operations and Daraja credentials are handled exclusively by the backend.
+/// The mobile app does not have access to Daraja credentials.
 class EnvConfig {
   final Map<String, String> _envVars = {};
   bool _initialized = false;
@@ -22,9 +22,7 @@ class EnvConfig {
     if (_initialized) return;
     try {
       if (!dotenv.isInitialized) {
-        try {
-          await dotenv.load(fileName: 'assets/.env');
-        } catch (_) {}
+        await dotenv.load(fileName: 'assets/.env', isOptional: true);
       }
 
       String content = '';
@@ -63,34 +61,6 @@ class EnvConfig {
       dotenv.env['API_BASE_URL'] ??
       _envVars['API_BASE_URL'] ??
       'http://192.168.1.108:3000';
-
-  String get darajaBaseUrl =>
-      dotenv.env['DARAJA_BASE_URL'] ??
-      _envVars['DARAJA_BASE_URL'] ??
-      'https://sandbox.safaricom.co.ke';
-
-  String get consumerKey =>
-      dotenv.env['DARAJA_CONSUMER_KEY'] ??
-      _envVars['DARAJA_CONSUMER_KEY'] ??
-      '';
-
-  String get consumerSecret =>
-      dotenv.env['DARAJA_CONSUMER_SECRET'] ??
-      _envVars['DARAJA_CONSUMER_SECRET'] ??
-      '';
-
-  String get shortcode =>
-      dotenv.env['DARAJA_SHORTCODE'] ??
-      _envVars['DARAJA_SHORTCODE'] ??
-      '174379';
-
-  String get passkey =>
-      dotenv.env['DARAJA_PASSKEY'] ?? _envVars['DARAJA_PASSKEY'] ?? '';
-
-  String get mpesaCallbackUrl =>
-      dotenv.env['MPESA_CALLBACK_URL'] ??
-      _envVars['MPESA_CALLBACK_URL'] ??
-      'https://october-claim-factsheet.ngrok-free.dev';
 
   double get paidOverrideAmount =>
       double.tryParse(

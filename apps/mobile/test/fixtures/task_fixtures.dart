@@ -15,14 +15,27 @@ class TaskFixtures {
     bool isArchived = false,
     DateTime? createdAt,
     DateTime? updatedAt,
+    int? durationMinutes,
+    int? targetSteps,
+    bool enforceWithTime = false,
   }) {
     final now = createdAt ?? staticUtcDate;
+    // For TIME and APPLICATION tasks, default to 30 minutes if not specified
+    final effectiveDuration =
+        durationMinutes ??
+        ((taskType == TaskType.time || taskType == TaskType.application)
+            ? 30
+            : null);
+
     return TaskEntity(
       id: id,
       title: title,
       description: description,
       taskType: taskType,
       isArchived: isArchived,
+      durationMinutes: effectiveDuration,
+      targetSteps: targetSteps,
+      enforceWithTime: enforceWithTime,
       createdAt: now,
       updatedAt: updatedAt ?? now,
     );
@@ -37,14 +50,27 @@ class TaskFixtures {
     bool isArchived = false,
     DateTime? createdAt,
     DateTime? updatedAt,
+    int? durationMinutes,
+    int? targetSteps,
+    bool enforceWithTime = false,
   }) {
     final date = createdAt ?? staticUtcDate.add(const Duration(hours: 1));
+    // For TIME and APPLICATION tasks, default to 30 minutes if not specified
+    final effectiveDuration =
+        durationMinutes ??
+        ((taskType == TaskType.time || taskType == TaskType.application)
+            ? 30
+            : null);
+
     return TaskEntity(
       id: id,
       title: title,
       description: description,
       taskType: taskType,
       isArchived: isArchived,
+      durationMinutes: effectiveDuration,
+      targetSteps: targetSteps,
+      enforceWithTime: enforceWithTime,
       createdAt: date,
       updatedAt: updatedAt ?? date,
     );

@@ -7,6 +7,7 @@ import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/platform_providers.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/validators/task_duration_validator.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
@@ -70,6 +71,14 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
       movementConfig: movementConfig,
     )) {
       throw const ValidationFailure(TaskEntity.missingRequirementMessage);
+    }
+
+    // Validate duration for time-based tasks
+    // Movement-only tasks without enforceWithTime are exempt
+    if (type != TaskType.movement || enforceWithTime) {
+      if (!TaskDurationValidator.isValidDurationMinutes(durationMinutes)) {
+        throw const ValidationFailure(TaskDurationValidator.errorMessage);
+      }
     }
 
     final repository = ref.read(taskRepositoryProvider);
@@ -200,6 +209,17 @@ class TaskListController extends AsyncNotifier<List<TaskEntity>> {
     }
     if (!updatedTask.hasActionableRequirement) {
       throw const ValidationFailure(TaskEntity.missingRequirementMessage);
+    }
+
+    // Validate duration for time-based tasks (effective state after update)
+    // Movement-only tasks without enforceWithTime are exempt
+    if (updatedTask.taskType != TaskType.movement ||
+        updatedTask.enforceWithTime) {
+      if (!TaskDurationValidator.isValidDurationMinutes(
+        updatedTask.durationMinutes,
+      )) {
+        throw const ValidationFailure(TaskDurationValidator.errorMessage);
+      }
     }
 
     final repository = ref.read(taskRepositoryProvider);

@@ -15,6 +15,8 @@ class MockTaskRepository extends Mock implements TaskRepository {}
 class MockScheduleRepository extends Mock implements ScheduleRepository {}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late MockTaskRepository mockRepository;
   late MockScheduleRepository mockScheduleRepository;
   late ProviderContainer container;
@@ -143,6 +145,7 @@ void main() {
           title: 'New Exam Prep',
           description: 'Review Past Papers',
           taskType: TaskType.application,
+          durationMinutes: 30,
           isArchived: false,
           createdAt: testDate,
           updatedAt: testDate,
@@ -176,6 +179,7 @@ void main() {
               'Review Past Papers',
               TaskType.application,
               restrictedApps: const ['com.instagram.android'],
+              durationMinutes: 30,
             );
 
         // Verify repository received the task
@@ -320,5 +324,276 @@ void main() {
 
       verifyNever(() => mockRepository.updateTask(any()));
     });
+
+    test(
+      'g) addTask rejects TIME task with duration below 30 minutes',
+      () async {
+        when(() => mockRepository.getAllTasks()).thenAnswer((_) async => []);
+        when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+
+        container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+
+        await container.read(taskListControllerProvider.future);
+        final controller = container.read(taskListControllerProvider.notifier);
+
+        // Test various invalid durations
+        for (final duration in [1, 15, 29]) {
+          await expectLater(
+            () => controller.addTask(
+              'Short Task',
+              'Too brief',
+              TaskType.time,
+              durationMinutes: duration,
+              restrictedApps: const ['com.test.app'],
+            ),
+            throwsA(
+              isA<ValidationFailure>().having(
+                (e) => e.message,
+                'message',
+                contains('30 minutes'),
+              ),
+            ),
+          );
+        }
+
+        verifyNever(() => mockRepository.createTask(any()));
+      },
+    );
+
+    test(
+      'h) addTask accepts TIME task with exactly 30 minutes duration',
+      () async {
+        final createdTask = TaskEntity(
+          id: 'new-task-uuid',
+          title: 'Valid Task',
+          description: '30 minutes',
+          taskType: TaskType.time,
+          durationMinutes: 30,
+          restrictedApps: const ['com.test.app'],
+          isArchived: false,
+          createdAt: testDate,
+          updatedAt: testDate,
+        );
+
+        when(() => mockRepository.getAllTasks()).thenAnswer((_) async => []);
+        when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => [createdTask]);
+
+        container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+
+        await container.read(taskListControllerProvider.future);
+        final controller = container.read(taskListControllerProvider.notifier);
+
+        await controller.addTask(
+          'Valid Task',
+          '30 minutes',
+          TaskType.time,
+          durationMinutes: 30,
+          restrictedApps: const ['com.test.app'],
+        );
+
+        verify(
+          () => mockRepository.createTask(
+            any(
+              that: isA<TaskEntity>()
+                  .having((t) => t.durationMinutes, 'durationMinutes', 30)
+                  .having((t) => t.taskType, 'taskType', TaskType.time),
+            ),
+          ),
+        ).called(1);
+      },
+    );
+
+    test('i) addTask accepts MOVEMENT task without enforceWithTime regardless of duration', () async {
+      final createdTask = TaskEntity(
+        id: 'movement-task',
+        title: 'Walk Task',
+        description: 'Movement only',
+        taskType: TaskType.movement,
+        targetSteps: 2000,
+        enforceWithTime: false,
+        isArchived: false,
+        createdAt: testDate,
+        updatedAt: testDate,
+      );
+
+      when(() => mockRepository.getAllTasks()).thenAnswer((_) async => []);
+      when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+      when(() => mockRepository.getAllTasks())
+          .thenAnswer((_) async => [createdTask]);
+
+      container = ProviderContainer(
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
+      );
+
+      await container.read(taskListControllerProvider.future);
+      final controller = container.read(taskListControllerProvider.notifier);
+
+      // Movement task without enforceWithTime should not require duration
+      await controller.addTask(
+        'Walk Task',
+        'Movement only',
+        TaskType.movement,
+        targetSteps: 2000,
+        enforceWithTime: false,
+      );
+
+      verify(
+        () => mockRepository.createTask(
+          any(
+            that: isA<TaskEntity>()
+                .having((t) => t.taskType, 'taskType', TaskType.movement)
+                .having((t) => t.enforceWithTime, 'enforceWithTime', false),
+          ),
+        ),
+      ).called(1);
+    });
+
+    test('j) addTask rejects MOVEMENT task with enforceWithTime and duration below 30', () async {
+      when(() => mockRepository.getAllTasks()).thenAnswer((_) async => []);
+      when(() => mockRepository.createTask(any())).thenAnswer((_) async {});
+
+      container = ProviderContainer(
+        overrides: [
+          taskRepositoryProvider.overrideWithValue(mockRepository),
+          scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+        ],
+      );
+
+      await container.read(taskListControllerProvider.future);
+      final controller = container.read(taskListControllerProvider.notifier);
+
+      await expectLater(
+        () => controller.addTask(
+          'Walk Task',
+          'Movement with time',
+          TaskType.movement,
+          durationMinutes: 20,
+          targetSteps: 2000,
+          enforceWithTime: true,
+          restrictedApps: const ['com.test.app'],
+        ),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (e) => e.message,
+            'message',
+            contains('30 minutes'),
+          ),
+        ),
+      );
+
+      verifyNever(() => mockRepository.createTask(any()));
+    });
+
+    test(
+      'k) updateTask rejects changing duration to below 30 minutes',
+      () async {
+        final validTask = TaskEntity(
+          id: 'valid-task-1',
+          title: 'Evening Focus',
+          description: 'Restrict social apps',
+          taskType: TaskType.time,
+          durationMinutes: 60,
+          restrictedApps: const ['com.whatsapp'],
+          createdAt: testDate,
+          updatedAt: testDate,
+        );
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => [validTask]);
+        when(() => mockRepository.getTaskById('valid-task-1'))
+            .thenAnswer((_) async => validTask);
+        when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
+
+        container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+
+        await container.read(taskListControllerProvider.future);
+        final controller = container.read(taskListControllerProvider.notifier);
+
+        await expectLater(
+          () => controller.updateTask(validTask.copyWith(durationMinutes: 20)),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (e) => e.message,
+              'message',
+              contains('30 minutes'),
+            ),
+          ),
+        );
+
+        verifyNever(() => mockRepository.updateTask(any()));
+      },
+    );
+
+    test(
+      'l) updateTask accepts changing duration to exactly 30 minutes',
+      () async {
+        final validTask = TaskEntity(
+          id: 'valid-task-1',
+          title: 'Evening Focus',
+          description: 'Restrict social apps',
+          taskType: TaskType.time,
+          durationMinutes: 60,
+          restrictedApps: const ['com.whatsapp'],
+          createdAt: testDate,
+          updatedAt: testDate,
+        );
+        when(() => mockRepository.getAllTasks())
+            .thenAnswer((_) async => [validTask]);
+        when(() => mockRepository.getTaskById('valid-task-1'))
+            .thenAnswer((_) async => validTask);
+        when(() => mockRepository.updateTask(any())).thenAnswer((_) async {});
+
+        container = ProviderContainer(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(mockRepository),
+            scheduleRepositoryProvider.overrideWithValue(
+              mockScheduleRepository,
+            ),
+          ],
+        );
+
+        await container.read(taskListControllerProvider.future);
+        final controller = container.read(taskListControllerProvider.notifier);
+
+        await controller.updateTask(validTask.copyWith(durationMinutes: 30));
+
+        verify(
+          () => mockRepository.updateTask(
+            any(
+              that: isA<TaskEntity>().having(
+                (t) => t.durationMinutes,
+                'durationMinutes',
+                30,
+              ),
+            ),
+          ),
+        ).called(1);
+      },
+    );
   });
 }

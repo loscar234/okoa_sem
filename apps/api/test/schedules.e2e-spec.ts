@@ -422,4 +422,126 @@ describe('Schedules API Integration & E2E Tests (POST, GET, PATCH, DELETE /sched
       expect(conflictRes.body.message).toContain('Optimistic lock failure');
     });
   });
+
+  describe('Minimum Schedule Duration Validation (30 minutes)', () => {
+    it('e) rejects schedule creation with duration below 30 minutes', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/schedules/templates')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          name: 'Short Schedule',
+          startTime: '09:00',
+          endTime: '09:20',
+          daysOfWeek: [1],
+        })
+        .expect(400);
+
+      expect(res.body.message.join(' ')).toContain('30 minutes');
+    });
+
+    it('f) rejects schedule creation with 29 minutes duration', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/schedules/templates')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          name: '29 min Schedule',
+          startTime: '09:00',
+          endTime: '09:29',
+          daysOfWeek: [1],
+        })
+        .expect(400);
+
+      expect(res.body.message.join(' ')).toContain('30 minutes');
+    });
+
+    it('g) accepts schedule creation with exactly 30 minutes', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/schedules/templates')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          name: '30 min Schedule',
+          startTime: '09:00',
+          endTime: '09:30',
+          daysOfWeek: [1],
+        })
+        .expect(201);
+
+      expect(res.body.startTime).toBe('09:00');
+      expect(res.body.endTime).toBe('09:30');
+    });
+
+    it('h) accepts schedule creation with 60 minutes duration', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/schedules/templates')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          name: '60 min Schedule',
+          startTime: '09:00',
+          endTime: '10:00',
+          daysOfWeek: [1],
+        })
+        .expect(201);
+
+      expect(res.body.startTime).toBe('09:00');
+      expect(res.body.endTime).toBe('10:00');
+    });
+
+    it('i) rejects schedule update to duration below 30 minutes', async () => {
+      // Create valid schedule first
+      const createRes = await request(app.getHttpServer())
+        .post('/schedules/templates')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          name: 'Valid Schedule',
+          startTime: '09:00',
+          endTime: '10:00',
+          daysOfWeek: [1],
+        })
+        .expect(201);
+
+      const templateId = createRes.body.id;
+      const version = createRes.body.version;
+
+      // Update to invalid duration
+      const res = await request(app.getHttpServer())
+        .patch(`/schedules/templates/${templateId}`)
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          endTime: '09:20',
+          version,
+        })
+        .expect(400);
+
+      expect(res.body.message).toContain('30 minutes');
+    });
+
+    it('j) accepts schedule update to exactly 30 minutes', async () => {
+      // Create valid schedule first
+      const createRes = await request(app.getHttpServer())
+        .post('/schedules/templates')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          name: 'Valid Schedule',
+          startTime: '09:00',
+          endTime: '10:00',
+          daysOfWeek: [1],
+        })
+        .expect(201);
+
+      const templateId = createRes.body.id;
+      const version = createRes.body.version;
+
+      // Update to exactly 30 minutes
+      const res = await request(app.getHttpServer())
+        .patch(`/schedules/templates/${templateId}`)
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          endTime: '09:30',
+          version,
+        })
+        .expect(200);
+
+      expect(res.body.endTime).toBe('09:30');
+    });
+  });
 });

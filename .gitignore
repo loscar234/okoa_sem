@@ -15,6 +15,14 @@ build/
 local.properties
 .gradle/
 
+# Environment files (private - do not commit)
+.env
+.env.local
+.env.*.local
+apps/mobile/.env
+apps/mobile/assets/.env
+apps/api/.env
+
 # OS Files
 .DS_Store
 Thumbs.db

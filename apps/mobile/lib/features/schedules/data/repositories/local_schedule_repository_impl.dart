@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../../core/validators/task_duration_validator.dart';
 import '../../../enforcement/domain/services/enforcement_policy_engine.dart';
 import '../../../sync/data/services/sync_coordinator_service.dart';
 import '../../../sync/domain/entities/sync_mutation.dart';
@@ -27,6 +28,13 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     bool simulateFailure = false,
   }) async {
     try {
+      // Validate minimum duration
+      if (!TaskDurationValidator.isScheduleValid(
+        template.startTime,
+        template.endTime,
+      )) {
+        throw const DatabaseException(TaskDurationValidator.errorMessage);
+      }
       await database.transaction(() async {
         // Step 1: Insert template
         await database
@@ -97,6 +105,13 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         throw const DatabaseException(
           'Simulated database failure creating recurring schedule.',
         );
+      }
+      // Validate minimum duration
+      if (!TaskDurationValidator.isScheduleValid(
+        template.startTime,
+        template.endTime,
+      )) {
+        throw const DatabaseException(TaskDurationValidator.errorMessage);
       }
       await database
           .into(database.localScheduleTemplates)
@@ -500,9 +515,31 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
     ScheduleTemplateEntity updatedTemplate,
   ) async {
     try {
+      // Validate minimum duration
+      if (!TaskDurationValidator.isScheduleValid(
+        updatedTemplate.startTime,
+        updatedTemplate.endTime,
+      )) {
+        throw const DatabaseException(TaskDurationValidator.errorMessage);
+      }
       await database
           .update(database.localScheduleTemplates)
           .replace(updatedTemplate.toCompanion());
+
+      // Queue sync mutation for recurring schedule update
+      await syncCoordinator?.queueMutation(
+        entityId: updatedTemplate.id,
+        entityType: SyncEntityType.scheduleTemplate,
+        action: SyncAction.upsert,
+        payload: {
+          'name': updatedTemplate.name,
+          'startTime': updatedTemplate.startTime,
+          'endTime': updatedTemplate.endTime,
+          'daysOfWeek': updatedTemplate.recurrenceRules,
+          'recurrenceType': 'daily',
+          'isActive': true,
+        },
+      );
     } catch (e) {
       if (e is DatabaseException) rethrow;
       throw DatabaseException(

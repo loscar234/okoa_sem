@@ -345,6 +345,7 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
         .send({
           title: 'Concurrency Test Task',
           taskType: 'TIME',
+          targetDurationMinutes: 60,
         })
         .expect(201);
 
@@ -371,6 +372,151 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
         .expect(409);
 
       expect(conflictRes.body.message).toContain('Optimistic lock failure');
+    });
+  });
+
+  describe('Minimum Task Duration Validation (30 minutes)', () => {
+    it('e) rejects TIME task creation with duration below 30 minutes', async () => {
+      for (const duration of [1, 15, 29]) {
+        const res = await request(app.getHttpServer())
+          .post('/tasks')
+          .set('Authorization', `Bearer ${tokenUserA}`)
+          .send({
+            title: `Short Task ${duration}m`,
+            taskType: 'TIME',
+            targetDurationMinutes: duration,
+          })
+          .expect(400);
+
+        expect(res.body.message.join(' ')).toContain('30 minutes');
+      }
+    });
+
+    it('f) rejects APPLICATION task creation with duration below 30 minutes', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Short App Task',
+          taskType: 'APPLICATION',
+          targetDurationMinutes: 20,
+          allowedPackages: ['com.test.app'],
+        })
+        .expect(400);
+
+      expect(res.body.message.join(' ')).toContain('30 minutes');
+    });
+
+    it('g) accepts TIME task creation with exactly 30 minutes', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Valid Task 30m',
+          taskType: 'TIME',
+          targetDurationMinutes: 30,
+        })
+        .expect(201);
+
+      expect(res.body.targetDurationMinutes).toBe(30);
+    });
+
+    it('h) accepts APPLICATION task creation with exactly 30 minutes', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Valid App Task 30m',
+          taskType: 'APPLICATION',
+          targetDurationMinutes: 30,
+          allowedPackages: ['com.test.app'],
+        })
+        .expect(201);
+
+      expect(res.body.targetDurationMinutes).toBe(30);
+    });
+
+    it('i) accepts MOVEMENT task creation without duration (exempt)', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Movement Task',
+          taskType: 'MOVEMENT',
+          targetStepCount: 2000,
+        })
+        .expect(201);
+
+      expect(res.body.taskType).toBe('MOVEMENT');
+      expect(res.body.targetStepCount).toBe(2000);
+    });
+
+    it('j) rejects updating TIME task to duration below 30 minutes', async () => {
+      // Create a valid task first
+      const createRes = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Valid Task',
+          taskType: 'TIME',
+          targetDurationMinutes: 60,
+        })
+        .expect(201);
+
+      const taskId = createRes.body.id;
+      const version = createRes.body.version;
+
+      // Try to update to invalid duration
+      const res = await request(app.getHttpServer())
+        .patch(`/tasks/${taskId}`)
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          targetDurationMinutes: 20,
+          version,
+        })
+        .expect(400);
+
+      expect(res.body.message.join(' ')).toContain('30 minutes');
+    });
+
+    it('k) accepts updating TIME task to exactly 30 minutes', async () => {
+      // Create a valid task first
+      const createRes = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Valid Task',
+          taskType: 'TIME',
+          targetDurationMinutes: 60,
+        })
+        .expect(201);
+
+      const taskId = createRes.body.id;
+      const version = createRes.body.version;
+
+      // Update to exactly 30 minutes
+      const res = await request(app.getHttpServer())
+        .patch(`/tasks/${taskId}`)
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          targetDurationMinutes: 30,
+          version,
+        })
+        .expect(200);
+
+      expect(res.body.targetDurationMinutes).toBe(30);
+    });
+
+    it('l) rejects explicit null targetDurationMinutes for TIME task', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/tasks')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          title: 'Null Duration Task',
+          taskType: 'TIME',
+          targetDurationMinutes: null,
+        })
+        .expect(400);
     });
   });
 });

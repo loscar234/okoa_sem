@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/providers/repository_providers.dart';
+import '../../../../core/validators/task_duration_validator.dart';
 import '../../../../shared/layout/keyboard_dismiss_wrapper.dart';
 import '../../../../shared/layout/responsive_layout.dart';
 import '../../../../shared/theme/app_colors.dart';
@@ -45,6 +46,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   bool _isLoading = false;
   bool _isSaving = false;
   String? _requirementErrorMessage;
+  String? _durationErrorMessage;
   TaskEntity? _existingTask;
 
   @override
@@ -178,6 +180,45 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     return (parsed != null && parsed > 0) ? parsed : null;
   }
 
+  /// Whether the currently selected task type requires a minimum duration of 30 minutes.
+  bool _requiresDurationValidation() {
+    // Time and Application tasks always require duration validation
+    if (_selectedType == TaskType.time ||
+        _selectedType == TaskType.application) {
+      return true;
+    }
+    // Movement tasks only require duration if enforceWithTime is true
+    if (_selectedType == TaskType.movement) {
+      return _enforceWithTime;
+    }
+    return false;
+  }
+
+  /// Validates the current duration input and updates the error message state.
+  void _validateDuration() {
+    final requiresValidation = _requiresDurationValidation();
+    if (!requiresValidation) {
+      if (_durationErrorMessage != null) {
+        setState(() => _durationErrorMessage = null);
+      }
+      return;
+    }
+
+    final duration = int.tryParse(_durationController.text.trim());
+    if (duration == null ||
+        duration < TaskDurationValidator.minDurationMinutes) {
+      if (_durationErrorMessage != TaskDurationValidator.errorMessage) {
+        setState(
+          () => _durationErrorMessage = TaskDurationValidator.errorMessage,
+        );
+      }
+    } else {
+      if (_durationErrorMessage != null) {
+        setState(() => _durationErrorMessage = null);
+      }
+    }
+  }
+
   List<String> _cleanedRestrictedApps() =>
       _restrictedApps.where((pkg) => pkg.trim().isNotEmpty).toList();
 
@@ -225,6 +266,20 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         });
       }
       return;
+    }
+
+    // Validate duration for time-based tasks
+    if (_requiresDurationValidation()) {
+      final durationMinutes = int.tryParse(_durationController.text.trim());
+      if (durationMinutes == null ||
+          durationMinutes < TaskDurationValidator.minDurationMinutes) {
+        if (mounted) {
+          setState(() {
+            _durationErrorMessage = TaskDurationValidator.errorMessage;
+          });
+        }
+        return;
+      }
     }
 
     setState(() {
@@ -429,7 +484,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           keyboardType: TextInputType.number,
           labelText: 'Duration (Minutes) *',
           hintText: 'e.g., 60',
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) {
+            setState(() {});
+            _validateDuration();
+          },
         ),
         const SizedBox(height: AppSpacing.sm),
         Container(
@@ -461,7 +519,46 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        _buildDurationInfoBanner(),
       ],
+    );
+  }
+
+  /// Builds the informational banner about minimum duration requirement.
+  Widget _buildDurationInfoBanner() {
+    if (!_requiresDurationValidation()) {
+      return const SizedBox.shrink();
+    }
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('task_min_duration_info_banner'),
+        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.info.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.info.withValues(alpha: 0.4)),
+        ),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, color: AppColors.info, size: 20),
+            SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                TaskDurationValidator.infoMessage,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -534,6 +631,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             setState(() {
               _enforceWithTime = val;
             });
+            _validateDuration();
           },
           title: const Text(
             'Enforce with Time Schedule',
@@ -725,6 +823,47 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     );
   }
 
+  /// Builds the duration validation error banner when duration is below 30 minutes.
+  Widget _buildDurationValidationBanner(BuildContext context) {
+    if (_durationErrorMessage == null) {
+      return const SizedBox.shrink();
+    }
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final accentColor = colorScheme.primary;
+
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('task_duration_validation_banner'),
+        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colorScheme.error.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: accentColor.withValues(alpha: 0.55)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.schedule, color: accentColor, size: 22),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                _durationErrorMessage!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.taskId != null;
@@ -814,6 +953,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                             _selectedType = newSelection.first;
                             _requirementErrorMessage = null;
                           });
+                          _validateDuration();
                         },
                       ),
                       if (_selectedType == TaskType.time) ...[
@@ -870,6 +1010,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 _buildRequirementValidationBanner(context),
+                _buildDurationValidationBanner(context),
                 AppButton.primary(
                   key: const Key('save_task_button'),
                   label: isEditing ? 'Save Changes' : 'Create Task',

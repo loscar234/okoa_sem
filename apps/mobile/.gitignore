@@ -33,6 +33,12 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Environment files (private - do not commit)
+.env
+.env.local
+.env.*.local
+assets/.env
+
 # Symbolication related
 app.*.symbols
 

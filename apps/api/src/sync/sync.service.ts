@@ -16,6 +16,8 @@ import {
   SyncRejectedMutation,
   SyncResponseDto,
 } from './dto/sync-response.dto.js';
+import { validateTaskDuration } from '../common/validators/task-duration.validator.js';
+import { validateScheduleDuration } from '../common/validators/task-duration.validator.js';
 
 @Injectable()
 export class SyncService {
@@ -361,6 +363,22 @@ export class SyncService {
             where: { id: localId, userId },
           });
 
+          // Resolve effective values for validation
+          const effectiveTaskType = payload.taskType ?? existing?.taskType ?? 'TIME';
+          const effectiveDurationMinutes =
+            payload.targetDurationMinutes ?? existing?.targetDurationMinutes;
+          // Note: enforceWithTime is not synced for tasks; use false as default
+          const effectiveEnforceWithTime = false;
+
+          const durationValidation = validateTaskDuration(
+            effectiveTaskType,
+            effectiveDurationMinutes,
+            effectiveEnforceWithTime,
+          );
+          if (!durationValidation.valid) {
+            throw new Error(durationValidation.message);
+          }
+
           if (existing) {
             await db.task.update({
               where: { id: localId },
@@ -421,6 +439,15 @@ export class SyncService {
           const existing = await db.scheduleTemplate.findFirst({
             where: { id: localId, userId },
           });
+
+          // Resolve effective start/end times for validation
+          const effectiveStartTime = payload.startTime ?? existing?.startTime ?? '08:00';
+          const effectiveEndTime = payload.endTime ?? existing?.endTime ?? '17:00';
+
+          const scheduleValidation = validateScheduleDuration(effectiveStartTime, effectiveEndTime);
+          if (!scheduleValidation.valid) {
+            throw new Error(scheduleValidation.message);
+          }
 
           if (existing) {
             await db.scheduleTemplate.update({
