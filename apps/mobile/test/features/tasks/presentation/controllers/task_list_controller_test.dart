@@ -143,6 +143,7 @@ void main() {
           title: 'New Exam Prep',
           description: 'Review Past Papers',
           taskType: TaskType.application,
+          durationMinutes: 30,
           isArchived: false,
           createdAt: testDate,
           updatedAt: testDate,
@@ -176,6 +177,7 @@ void main() {
               'Review Past Papers',
               TaskType.application,
               restrictedApps: const ['com.instagram.android'],
+              durationMinutes: 30,
             );
 
         // Verify repository received the task
