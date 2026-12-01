@@ -345,6 +345,7 @@ describe('Tasks API Integration & E2E Tests (POST /tasks, GET /tasks, PATCH /tas
         .send({
           title: 'Concurrency Test Task',
           taskType: 'TIME',
+          targetDurationMinutes: 30,
         })
         .expect(201);
 

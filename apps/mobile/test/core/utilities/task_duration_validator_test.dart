@@ -5,10 +5,7 @@ void main() {
   group('TaskDurationValidator task boundaries', () {
     test('rejects durations below 30 minutes', () {
       for (final duration in [1, 15, 29]) {
-        expect(
-          TaskDurationValidator.validateTaskDuration(duration),
-          isNotNull,
-        );
+        expect(TaskDurationValidator.validateTaskDuration(duration), isNotNull);
       }
     });
 
