@@ -210,7 +210,7 @@ describe('Sync Reliability & Telemetry E2E Tests', () => {
           entityType: SyncEntityType.TASK,
           action: SyncAction.UPSERT,
           baseVersion: 0,
-          payload: { title: 'First Attempt' },
+          payload: { title: 'First Attempt', targetDurationMinutes: 30 },
         },
       ],
     };
