@@ -421,7 +421,7 @@ class SyncCoordinatorService {
                 startTime: tmpl['startTime'] as String? ?? '08:00',
                 endTime: tmpl['endTime'] as String? ?? '17:00',
                 recurrenceRules: recurrenceJson,
-                timezonePolicy: tmpl['timezone'] as String? ?? 'UTC',
+                timezonePolicy: tmpl['timezone'] as String? ?? '',
               ),
             );
       }
@@ -447,7 +447,7 @@ class SyncCoordinatorService {
                   startTime: '08:00',
                   endTime: '17:00',
                   recurrenceRules: jsonEncode([1, 2, 3, 4, 5]),
-                  timezonePolicy: 'UTC',
+                  timezonePolicy: '',
                 ),
               );
         }

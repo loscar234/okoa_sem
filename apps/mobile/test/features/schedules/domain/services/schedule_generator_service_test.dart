@@ -110,12 +110,9 @@ void main() {
       expect(occ.scheduledDate, equals(DateTime.utc(2026, 10, 19)));
       expect(occ.status, equals('pending'));
 
-      // Local instant 2026-10-19 14:30 converted to UTC
-      final expectedLocalStart = DateTime(2026, 10, 19, 14, 30);
-      final expectedLocalEnd = DateTime(2026, 10, 19, 16, 0);
-
-      expect(occ.actualStartTime, equals(expectedLocalStart.toUtc()));
-      expect(occ.actualEndTime, equals(expectedLocalEnd.toUtc()));
+      // Africa/Nairobi local instants are UTC+3 on this date.
+      expect(occ.actualStartTime, equals(DateTime.utc(2026, 10, 19, 11, 30)));
+      expect(occ.actualEndTime, equals(DateTime.utc(2026, 10, 19, 13)));
       expect(occ.actualStartTime!.isUtc, isTrue);
       expect(occ.actualEndTime!.isUtc, isTrue);
     });
@@ -138,6 +135,32 @@ void main() {
       );
       expect(occurrences, isEmpty);
     });
+
+    test(
+      'retains the template timezone across a daylight-saving transition',
+      () {
+        const newYorkSundayTemplate = ScheduleTemplateEntity(
+          id: 'new-york-template',
+          taskId: 'test-task-1',
+          startTime: '09:00',
+          endTime: '10:00',
+          recurrenceRules: [DateTime.sunday],
+          timezonePolicy: 'America/New_York',
+        );
+
+        final occurrences = service.generateOccurrences(
+          template: newYorkSundayTemplate,
+          windowStart: DateTime.utc(2026, 3, 1, 12),
+          windowEnd: DateTime.utc(2026, 3, 8, 20),
+        );
+
+        expect(occurrences, hasLength(2));
+        expect(occurrences.map((occurrence) => occurrence.actualStartTime), [
+          DateTime.utc(2026, 3, 1, 14),
+          DateTime.utc(2026, 3, 8, 13),
+        ]);
+      },
+    );
   });
 
   group('Drift SQLite Batch Insert & Idempotent insertOrIgnore Tests', () {

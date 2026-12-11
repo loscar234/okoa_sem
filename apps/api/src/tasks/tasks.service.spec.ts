@@ -82,6 +82,26 @@ describe('TasksService duration enforcement', () => {
     ).rejects.toThrow('Task duration');
   });
 
+  it('persists movement time enforcement when creating a task', async () => {
+    const prisma = createPrisma();
+    const service = new TasksService(prisma);
+
+    await service.create(
+      'user-1',
+      createDto({
+        taskType: TaskType.MOVEMENT,
+        enforceWithTime: true,
+        targetDurationMinutes: 30,
+      }) as any,
+    );
+
+    expect(prisma.task.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ enforceWithTime: true }),
+      }),
+    );
+  });
+
   it('validates effective values for a title-only update', async () => {
     const prisma = createPrisma({
       id: 'task-1',
@@ -100,6 +120,27 @@ describe('TasksService duration enforcement', () => {
       } as any),
     ).resolves.toEqual({ id: 'task-1' });
     expect(prisma.task.update).toHaveBeenCalled();
+  });
+
+  it('uses persisted movement time enforcement when validating a partial update', async () => {
+    const prisma = createPrisma({
+      id: 'task-1',
+      userId: 'user-1',
+      taskType: TaskType.MOVEMENT,
+      enforceWithTime: true,
+      targetDurationMinutes: 20,
+      version: 1,
+      deletedAt: null,
+    });
+    const service = new TasksService(prisma);
+
+    await expect(
+      service.update('user-1', 'task-1', {
+        title: 'Renamed',
+        version: 1,
+      } as any),
+    ).rejects.toThrow('Task duration');
+    expect(prisma.task.update).not.toHaveBeenCalled();
   });
 
   it('rejects changing movement-only to TIME without a duration', async () => {

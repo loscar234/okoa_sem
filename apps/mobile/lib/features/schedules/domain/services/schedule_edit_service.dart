@@ -28,23 +28,26 @@ class ScheduleEditService {
     required DateTime effectiveFrom,
     required DateTime windowEnd,
   }) async {
-    // Step a: Update the template definition in the repository
-    await scheduleRepository.updateRecurringSchedule(updatedTemplate);
-
-    // Step b: Purge only future pending occurrences, leaving past and completed records intact
-    await scheduleRepository.deletePendingFutureOccurrences(
+    final existingTemplate = await scheduleRepository.getTemplateById(
       updatedTemplate.id,
-      effectiveFrom,
+    );
+    final preservedTemplate = updatedTemplate.copyWith(
+      timezonePolicy: existingTemplate.timezonePolicy,
     );
 
-    // Step c: Regenerate future occurrences based on the new recurrence rules
+    // Generate before mutating persisted data so an unknown timezone cannot
+    // leave the template edited with its pending occurrences deleted.
     final newOccurrences = generatorService.generateOccurrences(
-      template: updatedTemplate,
+      template: preservedTemplate,
       windowStart: effectiveFrom,
       windowEnd: windowEnd,
     );
 
-    // Step d: Idempotently batch insert newly generated occurrences
+    await scheduleRepository.updateRecurringSchedule(preservedTemplate);
+    await scheduleRepository.deletePendingFutureOccurrences(
+      preservedTemplate.id,
+      effectiveFrom,
+    );
     await scheduleRepository.batchInsertOccurrences(newOccurrences);
   }
 }

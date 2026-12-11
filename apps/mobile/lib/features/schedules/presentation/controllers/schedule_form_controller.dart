@@ -10,6 +10,7 @@ import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../enforcement/presentation/controllers/enforcement_controller.dart';
 import '../../../enforcement/presentation/controllers/lockdown_controller.dart';
+import '../../data/services/schedule_timezone_service.dart';
 import '../../domain/entities/schedule_occurrence_entity.dart';
 import '../../domain/entities/schedule_template_entity.dart';
 import 'agenda_controller.dart';
@@ -32,7 +33,6 @@ class ScheduleFormController extends AsyncNotifier<void> {
     required DateTime date,
     required TimeOfDay startTime,
     required TimeOfDay endTime,
-    required String timezonePolicy,
   }) async {
     // Prevent duplicate submissions while an active submission is executing
     if (state.isLoading) return;
@@ -61,6 +61,9 @@ class ScheduleFormController extends AsyncNotifier<void> {
     );
     if (durationError != null) throw ValidationFailure(durationError);
 
+    final timezonePolicy = await ref
+        .read(scheduleTimezoneServiceProvider)
+        .getDeviceIanaTimezone();
     final actualStartTime = DateTime(
       date.year,
       date.month,
@@ -135,7 +138,6 @@ class ScheduleFormController extends AsyncNotifier<void> {
     required TimeOfDay startTime,
     required TimeOfDay endTime,
     required List<int> recurrenceDays,
-    required String timezonePolicy,
   }) async {
     // Prevent duplicate submissions while an active submission is executing
     if (state.isLoading) return;
@@ -170,6 +172,9 @@ class ScheduleFormController extends AsyncNotifier<void> {
     );
     if (durationError != null) throw ValidationFailure(durationError);
 
+    final timezonePolicy = await ref
+        .read(scheduleTimezoneServiceProvider)
+        .getDeviceIanaTimezone();
     final sortedDays = List<int>.from(recurrenceDays)..sort();
 
     final template = ScheduleTemplateEntity(

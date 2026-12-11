@@ -370,9 +370,7 @@ export class SyncService {
                 payload.durationMinutes ??
                 existing.targetDurationMinutes,
               payload.taskType ?? existing.taskType,
-              payload.enforceWithTime ??
-                (existing as any).enforceWithTime ??
-                false,
+              payload.enforceWithTime ?? existing.enforceWithTime,
             );
             await db.task.update({
               where: { id: localId },
@@ -392,6 +390,8 @@ export class SyncService {
                   payload.targetStepCount ?? existing.targetStepCount,
                 allowedPackages:
                   payload.allowedPackages ?? existing.allowedPackages,
+                enforceWithTime:
+                  payload.enforceWithTime ?? existing.enforceWithTime,
                 isArchived:
                   payload.isArchived !== undefined
                     ? payload.isArchived
@@ -417,6 +417,7 @@ export class SyncService {
                 targetDurationMinutes: payload.targetDurationMinutes,
                 targetStepCount: payload.targetStepCount,
                 allowedPackages: payload.allowedPackages ?? [],
+                enforceWithTime: payload.enforceWithTime ?? false,
                 isArchived: payload.isArchived ?? false,
                 version: 1,
               },
@@ -444,6 +445,26 @@ export class SyncService {
           const effectiveEnd = payload.endTime ?? existing?.endTime ?? '17:00';
           validateScheduleDuration(effectiveStart, effectiveEnd);
 
+          const incomingTimezoneRaw =
+            typeof payload.timezone === 'string'
+              ? payload.timezone
+              : typeof payload.timezonePolicy === 'string'
+                ? payload.timezonePolicy
+                : undefined;
+          let incomingTimezone: string | undefined = undefined;
+          if (incomingTimezoneRaw !== undefined) {
+            // Validate IANA timezone; reject invalid non-empty values.
+            try {
+              // lazy import-free validation using Intl
+              new Intl.DateTimeFormat('en-US', {
+                timeZone: incomingTimezoneRaw,
+              });
+              incomingTimezone = incomingTimezoneRaw;
+            } catch {
+              throw new Error('Invalid schedule timezone.');
+            }
+          }
+
           if (existing) {
             await db.scheduleTemplate.update({
               where: { id: localId },
@@ -458,6 +479,8 @@ export class SyncService {
                   payload.isActive !== undefined
                     ? payload.isActive
                     : existing.isActive,
+                // A timezone supplied during an edit reflects the current device,
+                // not trustworthy evidence of the schedule's creation timezone.
                 version: existing.version + 1,
               },
             });
@@ -472,6 +495,7 @@ export class SyncService {
                 daysOfWeek: payload.daysOfWeek ?? [1, 2, 3, 4, 5],
                 recurrenceType: payload.recurrenceType ?? 'daily',
                 isActive: payload.isActive ?? true,
+                timezone: incomingTimezone ?? null,
                 version: 1,
               },
             });
@@ -512,6 +536,11 @@ export class SyncService {
               },
             });
           } else {
+            // Denormalize timezone from template when available.
+            const template = await db.scheduleTemplate.findFirst({
+              where: { id: payload.templateId, userId },
+              select: { timezone: true },
+            });
             await db.scheduleOccurrence.create({
               data: {
                 id: localId,
@@ -521,6 +550,7 @@ export class SyncService {
                 status: payload.status ?? 'PENDING',
                 actualStartTime: actualStart,
                 actualEndTime: actualEnd,
+                timezone: template?.timezone ?? null,
                 version: 1,
               },
             });

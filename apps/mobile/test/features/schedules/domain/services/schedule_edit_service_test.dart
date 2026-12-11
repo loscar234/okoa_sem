@@ -52,6 +52,8 @@ void main() {
 
       when(() => mockRepo.updateRecurringSchedule(any()))
           .thenAnswer((_) async {});
+      when(() => mockRepo.getTemplateById(any()))
+          .thenAnswer((_) async => initialTemplate);
       when(() => mockRepo.deletePendingFutureOccurrences(any(), any()))
           .thenAnswer((_) async {});
       when(() => mockRepo.batchInsertOccurrences(any()))
@@ -102,6 +104,41 @@ void main() {
         ),
       ).called(1);
       verify(() => mockRepo.batchInsertOccurrences([regeneratedOcc])).called(1);
+    });
+
+    test('preserves the original timezone when editing a template', () async {
+      when(
+        () => mockGenerator.generateOccurrences(
+          template: any(named: 'template'),
+          windowStart: any(named: 'windowStart'),
+          windowEnd: any(named: 'windowEnd'),
+        ),
+      ).thenReturn([]);
+      final editedTemplate = initialTemplate.copyWith(
+        startTime: '10:00',
+        endTime: '12:00',
+        timezonePolicy: 'America/New_York',
+      );
+
+      await service.updateRecurringSchedule(
+        updatedTemplate: editedTemplate,
+        effectiveFrom: DateTime.utc(2026, 10, 19),
+        windowEnd: DateTime.utc(2026, 10, 26),
+      );
+
+      final capturedTemplate =
+          verify(() => mockRepo.updateRecurringSchedule(captureAny()))
+                  .captured
+                  .single
+              as ScheduleTemplateEntity;
+      expect(capturedTemplate.timezonePolicy, 'UTC');
+      verify(
+        () => mockGenerator.generateOccurrences(
+          template: capturedTemplate,
+          windowStart: any(named: 'windowStart'),
+          windowEnd: any(named: 'windowEnd'),
+        ),
+      ).called(1);
     });
   });
 

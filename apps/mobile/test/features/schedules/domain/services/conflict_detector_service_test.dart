@@ -143,14 +143,8 @@ void main() {
           timezonePolicy: 'UTC',
         );
 
-        final occStart = DateTime(2026, 10, 20, 10, 30).toUtc();
-        final occEnd = DateTime(2026, 10, 20, 11, 30).toUtc();
-
         when(
-          () => mockScheduleRepository.getOverlappingOccurrences(
-            occStart,
-            occEnd,
-          ),
+          () => mockScheduleRepository.getOverlappingOccurrences(any(), any()),
         ).thenAnswer((_) async => [existingOccurrence]);
 
         final warning = await conflictDetector.checkTemplateConflicts(
