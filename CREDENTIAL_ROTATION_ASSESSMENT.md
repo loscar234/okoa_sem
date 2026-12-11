@@ -8,7 +8,7 @@ This document identifies credential categories that were potentially exposed in 
 ## Potentially Exposed Credentials
 
 ### 1. Safaricom Daraja / M-Pesa Credentials (CRITICAL)
-**Location**: 
+**Location**:
 - `apps/mobile/.env` (committed)
 - `apps/mobile/assets/.env` (committed in assets bundle)
 - `apps/api/.env` (previously committed)
@@ -23,7 +23,7 @@ This document identifies credential categories that were potentially exposed in 
 
 **Risk**: These credentials were committed to Git history and present in both mobile `.env` files and backend `.env`. The mobile app should NEVER have had Daraja credentials - they should only exist on the backend.
 
-**Action**: 
+**Action**:
 1. Log into Safaricom Daraja Developer Portal
 2. Revoke and regenerate Consumer Key, Consumer Secret, and Passkey
 3. Update backend `.env` with new credentials
@@ -147,7 +147,7 @@ This document identifies credential categories that were potentially exposed in 
    gitleaks detect --config .gitleaks.toml --verbose --source .
    ```
 
-2. **Verify Mobile App**: 
+2. **Verify Mobile App**:
    - Build mobile app and verify no Daraja credentials in built artifacts
    - Confirm `flutter analyze` passes
    - Run `flutter test` for payment-related tests
