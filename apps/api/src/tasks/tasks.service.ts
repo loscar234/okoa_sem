@@ -52,6 +52,7 @@ export class TasksService {
         title: dto.title.trim(),
         description: dto.description?.trim(),
         taskType: dto.taskType,
+        enforceWithTime: dto.enforceWithTime ?? false,
         targetDurationMinutes: dto.targetDurationMinutes,
         targetStepCount: dto.targetStepCount,
         allowedPackages: dto.allowedPackages ?? [],
@@ -106,7 +107,7 @@ export class TasksService {
     this.validateDuration(
       dto.targetDurationMinutes ?? existing.targetDurationMinutes,
       dto.taskType ?? existing.taskType,
-      dto.enforceWithTime ?? false,
+      dto.enforceWithTime ?? existing.enforceWithTime,
     );
 
     // --- 30 MINUTE LOCK CHECK ---
@@ -164,6 +165,7 @@ export class TasksService {
         description:
           dto.description !== undefined ? dto.description?.trim() : undefined,
         taskType: dto.taskType,
+        enforceWithTime: dto.enforceWithTime,
         targetDurationMinutes: dto.targetDurationMinutes,
         targetStepCount: dto.targetStepCount,
         allowedPackages: dto.allowedPackages,

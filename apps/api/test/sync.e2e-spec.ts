@@ -427,6 +427,126 @@ describe('Sync API Integration & E2E Tests (POST /sync)', () => {
     });
   });
 
+  describe('Schedule timezone synchronization', () => {
+    it('stores timezone on creation but does not infer a missing timezone during edits', async () => {
+      const newTemplateId = '77777777-7777-4777-8777-777777777777';
+      const newTemplateMutation = {
+        localId: newTemplateId,
+        entityType: 'SCHEDULE_TEMPLATE',
+        action: 'UPSERT',
+        baseVersion: 0,
+        payload: {
+          name: 'New York schedule',
+          startTime: '09:00',
+          endTime: '10:00',
+          daysOfWeek: [1],
+          recurrenceType: 'weekly',
+          isActive: true,
+          timezone: 'America/New_York',
+        },
+      };
+
+      const created = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({ mutations: [newTemplateMutation] })
+        .expect(200);
+
+      expect(created.body.applied).toContain(newTemplateId);
+      expect(scheduleTemplatesStore.get(newTemplateId).timezone).toBe(
+        'America/New_York',
+      );
+
+      const legacyTemplateId = '88888888-8888-4888-8888-888888888888';
+      scheduleTemplatesStore.set(legacyTemplateId, {
+        id: legacyTemplateId,
+        userId: userA.id,
+        name: 'Legacy schedule',
+        startTime: '09:00',
+        endTime: '10:00',
+        daysOfWeek: [1],
+        recurrenceType: 'weekly',
+        isActive: true,
+        timezone: null,
+        version: 1,
+        deletedAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const edited = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          mutations: [
+            {
+              localId: legacyTemplateId,
+              entityType: 'SCHEDULE_TEMPLATE',
+              action: 'UPSERT',
+              baseVersion: 1,
+              payload: {
+                startTime: '10:00',
+                endTime: '11:00',
+                timezone: 'America/New_York',
+              },
+            },
+          ],
+        })
+        .expect(200);
+
+      expect(edited.body.applied).toContain(legacyTemplateId);
+      expect(scheduleTemplatesStore.get(legacyTemplateId).timezone).toBeNull();
+    });
+  });
+
+  describe('Task time enforcement synchronization', () => {
+    it('persists movement-task enforcement on creation and preserves it on edits', async () => {
+      const taskId = '99999999-9999-4999-8999-999999999999';
+      const created = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          mutations: [
+            {
+              localId: taskId,
+              entityType: 'TASK',
+              action: 'UPSERT',
+              baseVersion: 0,
+              payload: {
+                title: 'Timed movement task',
+                taskType: 'MOVEMENT',
+                targetDurationMinutes: 45,
+                enforceWithTime: true,
+              },
+            },
+          ],
+        })
+        .expect(200);
+
+      expect(created.body.applied).toContain(taskId);
+      expect(tasksStore.get(taskId).enforceWithTime).toBe(true);
+
+      const edited = await request(app.getHttpServer())
+        .post('/sync')
+        .set('Authorization', `Bearer ${tokenUserA}`)
+        .send({
+          mutations: [
+            {
+              localId: taskId,
+              entityType: 'TASK',
+              action: 'UPSERT',
+              baseVersion: 1,
+              payload: { title: 'Renamed timed movement task' },
+            },
+          ],
+        })
+        .expect(200);
+
+      expect(edited.body.applied).toContain(taskId);
+      expect(tasksStore.get(taskId).enforceWithTime).toBe(true);
+    });
+  });
+
   describe('a) Idempotency Verification', () => {
     it('retrying the exact same append-only mutations does not duplicate records', async () => {
       const completionMutation = {

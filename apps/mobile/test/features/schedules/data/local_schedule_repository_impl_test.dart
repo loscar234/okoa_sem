@@ -196,4 +196,79 @@ void main() {
       expect(results, isEmpty);
     });
   });
+
+  group('LocalScheduleRepositoryImpl timezone preservation', () {
+    test(
+      'keeps the original timezone when a recurring template is edited',
+      () async {
+        await database
+            .into(database.localTasks)
+            .insert(
+              LocalTasksCompanion.insert(
+                id: 'timezone-task',
+                title: 'Timezone task',
+                createdAt: targetDate,
+                updatedAt: targetDate,
+              ),
+            );
+        const originalTemplate = ScheduleTemplateEntity(
+          id: 'timezone-template',
+          taskId: 'timezone-task',
+          startTime: '09:00',
+          endTime: '10:00',
+          recurrenceRules: [DateTime.monday],
+          timezonePolicy: 'Africa/Nairobi',
+        );
+        await repository.createRecurringSchedule(originalTemplate);
+
+        await repository.updateRecurringSchedule(
+          originalTemplate.copyWith(
+            startTime: '10:00',
+            endTime: '11:00',
+            timezonePolicy: 'America/New_York',
+          ),
+        );
+
+        final savedTemplate = await repository.getTemplateById(
+          originalTemplate.id,
+        );
+        expect(savedTemplate.startTime, '10:00');
+        expect(savedTemplate.timezonePolicy, 'Africa/Nairobi');
+      },
+    );
+
+    test(
+      'keeps an unknown timezone unknown when a legacy template is edited',
+      () async {
+        await database
+            .into(database.localTasks)
+            .insert(
+              LocalTasksCompanion.insert(
+                id: 'legacy-timezone-task',
+                title: 'Legacy timezone task',
+                createdAt: targetDate,
+                updatedAt: targetDate,
+              ),
+            );
+        const legacyTemplate = ScheduleTemplateEntity(
+          id: 'legacy-timezone-template',
+          taskId: 'legacy-timezone-task',
+          startTime: '09:00',
+          endTime: '10:00',
+          recurrenceRules: [DateTime.monday],
+          timezonePolicy: '',
+        );
+        await repository.createRecurringSchedule(legacyTemplate);
+
+        await repository.updateRecurringSchedule(
+          legacyTemplate.copyWith(timezonePolicy: 'America/New_York'),
+        );
+
+        final savedTemplate = await repository.getTemplateById(
+          legacyTemplate.id,
+        );
+        expect(savedTemplate.timezonePolicy, isEmpty);
+      },
+    );
+  });
 }

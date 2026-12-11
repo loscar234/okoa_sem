@@ -8,6 +8,7 @@ import 'package:mobile/core/errors/exceptions.dart';
 import 'package:mobile/core/errors/failures.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/schedules/data/repositories/local_schedule_repository_impl.dart';
+import 'package:mobile/features/schedules/data/services/schedule_timezone_service.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
@@ -75,6 +76,11 @@ void main() {
       overrides: [
         scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
         taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+        scheduleTimezoneServiceProvider.overrideWithValue(
+          ScheduleTimezoneService(
+            identifierResolver: () async => 'Africa/Nairobi',
+          ),
+        ),
       ],
       child: MaterialApp(
         home: OneTimeScheduleScreen(preselectedTaskId: preselectedTaskId),
@@ -87,6 +93,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          scheduleTimezoneServiceProvider.overrideWithValue(
+            ScheduleTimezoneService(
+              identifierResolver: () async => 'Africa/Nairobi',
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -102,7 +113,6 @@ void main() {
           date: testDate,
           startTime: const TimeOfDay(hour: 10, minute: 0),
           endTime: const TimeOfDay(hour: 8, minute: 30),
-          timezonePolicy: 'Africa/Nairobi',
         ),
         throwsA(
           isA<ValidationFailure>().having(
@@ -120,7 +130,6 @@ void main() {
           date: testDate,
           startTime: const TimeOfDay(hour: 10, minute: 0),
           endTime: const TimeOfDay(hour: 10, minute: 0),
-          timezonePolicy: 'Africa/Nairobi',
         ),
         throwsA(isA<ValidationFailure>()),
       );
@@ -132,7 +141,6 @@ void main() {
           date: testDate,
           startTime: const TimeOfDay(hour: 9, minute: 0),
           endTime: const TimeOfDay(hour: 10, minute: 0),
-          timezonePolicy: 'Africa/Nairobi',
         ),
         throwsA(
           isA<ValidationFailure>().having(
@@ -152,6 +160,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          scheduleTimezoneServiceProvider.overrideWithValue(
+            ScheduleTimezoneService(
+              identifierResolver: () async => 'Africa/Nairobi',
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -165,7 +178,6 @@ void main() {
         date: DateTime(2026, 10, 25, 14, 0), // Local date
         startTime: const TimeOfDay(hour: 9, minute: 15),
         endTime: const TimeOfDay(hour: 11, minute: 45),
-        timezonePolicy: 'Africa/Nairobi',
       );
 
       verify(

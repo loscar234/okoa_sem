@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../../core/errors/failures.dart';
 import '../../../../core/utilities/task_duration_validator.dart';
 import '../../../enforcement/domain/services/enforcement_policy_engine.dart';
 import '../../../sync/data/services/sync_coordinator_service.dart';
@@ -67,6 +68,8 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
           'daysOfWeek': template.recurrenceRules,
           'recurrenceType': 'daily',
           'isActive': true,
+          if (template.timezonePolicy.isNotEmpty)
+            'timezone': template.timezonePolicy,
         },
       );
 
@@ -124,6 +127,8 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
           'daysOfWeek': template.recurrenceRules,
           'recurrenceType': 'daily',
           'isActive': true,
+          if (template.timezonePolicy.isNotEmpty)
+            'timezone': template.timezonePolicy,
         },
       );
     } catch (e) {
@@ -272,9 +277,7 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
         startTime: '07:00',
         endTime: '22:00',
         recurrenceRules: const [],
-        timezonePolicy: date.timeZoneName.isNotEmpty
-            ? date.timeZoneName
-            : 'UTC',
+        timezonePolicy: '',
       );
 
       await database
@@ -512,24 +515,37 @@ class LocalScheduleRepositoryImpl implements ScheduleRepository {
   ) async {
     try {
       _validateTemplateDuration(updatedTemplate);
+      final existingTemplate = await (database.select(
+        database.localScheduleTemplates,
+      )..where((tbl) => tbl.id.equals(updatedTemplate.id))).getSingleOrNull();
+      if (existingTemplate == null) {
+        throw DatabaseException(
+          'Schedule template ${updatedTemplate.id} was not found.',
+        );
+      }
+      final preservedTemplate = updatedTemplate.copyWith(
+        timezonePolicy: existingTemplate.timezonePolicy,
+      );
       await database
           .update(database.localScheduleTemplates)
-          .replace(updatedTemplate.toCompanion());
+          .replace(preservedTemplate.toCompanion());
       await syncCoordinator?.queueMutation(
-        entityId: updatedTemplate.id,
+        entityId: preservedTemplate.id,
         entityType: SyncEntityType.scheduleTemplate,
         action: SyncAction.upsert,
         payload: {
-          'name': updatedTemplate.name,
-          'startTime': updatedTemplate.startTime,
-          'endTime': updatedTemplate.endTime,
-          'daysOfWeek': updatedTemplate.recurrenceRules,
+          'name': preservedTemplate.name,
+          'startTime': preservedTemplate.startTime,
+          'endTime': preservedTemplate.endTime,
+          'daysOfWeek': preservedTemplate.recurrenceRules,
           'recurrenceType': 'daily',
           'isActive': true,
+          if (preservedTemplate.timezonePolicy.isNotEmpty)
+            'timezone': preservedTemplate.timezonePolicy,
         },
       );
     } catch (e) {
-      if (e is DatabaseException) rethrow;
+      if (e is DatabaseException || e is Failure) rethrow;
       throw DatabaseException(
         'Failed to update recurring schedule template ${updatedTemplate.id}',
         e,

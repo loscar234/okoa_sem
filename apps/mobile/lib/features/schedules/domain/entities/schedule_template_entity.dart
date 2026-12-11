@@ -45,7 +45,7 @@ class ScheduleTemplateEntity {
       startTime: map['startTime'] as String,
       endTime: map['endTime'] as String,
       recurrenceRules: List<int>.from(map['recurrenceRules'] as List),
-      timezonePolicy: map['timezonePolicy'] as String,
+      timezonePolicy: map['timezonePolicy'] as String? ?? '',
     );
   }
 

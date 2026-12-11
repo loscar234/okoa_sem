@@ -135,10 +135,7 @@ class SyncLifecycleCoordinator with WidgetsBindingObserver {
     if (_workmanagerInitialized) return;
     _workmanagerInitialized = true;
     try {
-      await Workmanager().initialize(
-        syncWorkmanagerCallbackDispatcher,
-        isInDebugMode: false,
-      );
+      await Workmanager().initialize(syncWorkmanagerCallbackDispatcher);
       await Workmanager().registerPeriodicTask(
         kUniquePeriodicSyncName,
         kPeriodicSyncTaskName,

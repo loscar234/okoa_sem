@@ -20,6 +20,7 @@ import 'package:mobile/features/enforcement/domain/services/daily_plan_eligibili
 import 'package:mobile/features/enforcement/presentation/controllers/lockdown_controller.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_occurrence_entity.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
+import 'package:mobile/features/schedules/data/services/schedule_timezone_service.dart';
 import 'package:mobile/features/schedules/presentation/controllers/schedule_form_controller.dart';
 import 'package:mobile/features/tasks/domain/entities/task_entity.dart';
 import 'package:mobile/features/tasks/presentation/controllers/task_list_controller.dart';
@@ -66,6 +67,11 @@ void main() {
         appDatabaseProvider.overrideWithValue(db),
         authRepositoryProvider.overrideWithValue(mockAuthRepo),
         timeServiceProvider.overrideWithValue(timeService),
+        scheduleTimezoneServiceProvider.overrideWithValue(
+          ScheduleTimezoneService(
+            identifierResolver: () async => 'Africa/Nairobi',
+          ),
+        ),
         enforcementPlatformServiceProvider.overrideWithValue(
           mockPlatformService,
         ),
@@ -336,7 +342,6 @@ void main() {
             startTime: const TimeOfDay(hour: 19, minute: 0),
             endTime: const TimeOfDay(hour: 20, minute: 0),
             recurrenceDays: const [4],
-            timezonePolicy: 'Africa/Nairobi',
           );
       final ownedBefore = (await db.select(db.localScheduleTemplates).get())
           .where((row) => row.taskId == tasks.first.id);
@@ -390,7 +395,6 @@ void main() {
             startTime: const TimeOfDay(hour: 10, minute: 0),
             endTime: const TimeOfDay(hour: 11, minute: 0),
             recurrenceDays: const [4],
-            timezonePolicy: 'Africa/Nairobi',
           );
 
       expect(container.read(lockdownControllerProvider).value, isFalse);
