@@ -97,7 +97,6 @@ class AuthInterceptor extends QueuedInterceptor {
       try {
         final tokens = await refreshFuture;
         final newAccessToken = tokens['accessToken']!;
-        final newRefreshToken = tokens['refreshToken'];
 
         // Retry the original request with the fresh token
         final retryOptions = err.requestOptions;

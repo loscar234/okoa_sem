@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -84,16 +83,13 @@ void syncWorkmanagerCallbackDispatcher() {
 }
 
 class SyncLifecycleCoordinator {
-  final AppDatabase _database;
   final PreferencesRepository _preferencesRepository;
   final SyncCoordinatorService _coordinatorService;
 
   SyncLifecycleCoordinator({
-    required AppDatabase database,
     required PreferencesRepository preferencesRepository,
     required SyncCoordinatorService coordinatorService,
-  }) : _database = database,
-       _preferencesRepository = preferencesRepository,
+  }) : _preferencesRepository = preferencesRepository,
        _coordinatorService = coordinatorService;
 
   /// Initializes the workmanager background sync task.

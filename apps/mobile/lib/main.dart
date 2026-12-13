@@ -8,7 +8,6 @@ import 'app/router/app_router.dart';
 
 import 'package:go_router/go_router.dart';
 
-import 'core/config/env_config.dart';
 import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
@@ -57,7 +56,7 @@ void main() async {
   if (kDebugMode || kProfileMode) {
     try {
       await dotenv.load(fileName: 'assets/.env');
-    } catch (e, st) {
+    } catch (e) {
       // Missing .env is acceptable in development - use defaults
       AppLogger.instance.warning('Could not load assets/.env file: $e');
     }

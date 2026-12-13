@@ -1,23 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Network Security Configuration for RELEASE (production) builds.
-
-  Cleartext HTTP is BLOCKED by default. Only explicitly HTTPS endpoints work.
-  This config is merged into the main manifest and applies to release builds.
-
-  Production builds MUST set API_BASE_URL to an HTTPS endpoint via
-  dart-define=API_BASE_URL=https://your-api-domain.com
-
-  Do not add development domains here — they are added in
-  src/debug/res/xml/network_security_config.xml which ONLY applies to debug builds.
--->
 <network-security-config>
-    <!-- Production: cleartext traffic DENIED for all domains -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">your-production-domain.com</domain>
     </domain-config>
 
-    <!-- Default: deny cleartext for any domain not explicitly allowed above -->
     <domain-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
