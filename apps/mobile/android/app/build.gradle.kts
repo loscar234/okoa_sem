@@ -64,12 +64,11 @@ android {
             val hasReleaseSigningConfig = signingConfigs.findByName("release") != null
             if (hasReleaseSigningConfig) {
                 signingConfig = signingConfigs.getByName("release")
-            } else {
+            } else if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }) {
                 error("""
                     Production release signing is not configured.
                     Create 'android/key.properties' with storeFile, storePassword, keyAlias, keyPassword.
                     See 'android/key.properties.example' for template.
-                    Debug builds are unaffected and use the built-in debug signing.
                 """.trimIndent())
             }
         }

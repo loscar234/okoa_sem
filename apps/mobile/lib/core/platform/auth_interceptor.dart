@@ -129,7 +129,7 @@ class AuthInterceptor extends QueuedInterceptor {
     if (_refreshInProgress && _refreshCompleter != null) {
       return _refreshCompleter!.future;
     }
-    
+
     // Slow path: atomically claim the refresh slot
     // Only the first caller sets _refreshInProgress = true and creates the completer
     if (!_refreshInProgress) {
@@ -137,7 +137,7 @@ class AuthInterceptor extends QueuedInterceptor {
       _refreshCompleter = Completer<Map<String, String>>();
       _executeRefresh();
     }
-    
+
     // If another caller raced us, they'll have set _refreshInProgress and created completer
     // Wait for their completer (this handles the tiny race window)
     return _refreshCompleter!.future;
@@ -184,7 +184,10 @@ class AuthInterceptor extends QueuedInterceptor {
       );
 
       // Complete all waiters with the new tokens
-      _refreshCompleter?.complete({'accessToken': newAccessToken, 'refreshToken': newRefreshToken ?? ''});
+      _refreshCompleter?.complete({
+        'accessToken': newAccessToken,
+        'refreshToken': newRefreshToken ?? '',
+      });
     } catch (refreshError, st) {
       AppLogger.instance.error(
         'AuthInterceptor: Silent refresh failed. Purging local credentials.',

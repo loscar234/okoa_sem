@@ -74,7 +74,6 @@ class EnvConfig {
     return url;
   }
 
-  
   /// Gets the M-Pesa callback URL for local development.
   /// Note: This is used for development/testing only. Production callbacks
   /// are configured via the backend API.

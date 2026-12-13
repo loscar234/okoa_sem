@@ -33,12 +33,9 @@ class ApiUrlValidation {
   final bool isValid;
   final String? failureReason;
 
-  const ApiUrlValidation.valid()
-      : isValid = true,
-        failureReason = null;
+  const ApiUrlValidation.valid() : isValid = true, failureReason = null;
 
-  const ApiUrlValidation.invalid(this.failureReason)
-      : isValid = false;
+  const ApiUrlValidation.invalid(this.failureReason) : isValid = false;
 }
 
 /// Development tunnel hostname suffixes that must never be used in release.
@@ -133,7 +130,8 @@ ApiUrlValidation _classifyIpAddress(InternetAddress address) {
     final octets = address.rawAddress;
     final a = octets[0];
     final b = octets[1];
-    final isPrivate = a == 10 ||
+    final isPrivate =
+        a == 10 ||
         (a == 172 && b >= 16 && b <= 31) ||
         (a == 192 && b == 168) ||
         a == 0; // 0.0.0.0/8 "this network"
