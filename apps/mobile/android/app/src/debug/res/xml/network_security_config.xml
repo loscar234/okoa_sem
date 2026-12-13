@@ -1,41 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Network Security Configuration for DEBUG builds only.
-
-  Allows cleartext traffic for local development endpoints.
-  This file is merged into the debug manifest ONLY and is never included in release builds.
-
-  IMPORTANT: Android's network security config does NOT support IP address ranges
-  (e.g., "10.", "192.168.") in <domain> elements. Only fully-qualified domain names
-  or exact IP addresses are valid. For physical-device LAN testing, use HTTPS tunnels
-  (ngrok, Cloudflare, etc.) which provide valid hostnames.
-
-  To connect a physical Android device to the host API during development:
-  1. Start an HTTPS tunnel on the host machine (e.g., ngrok, cloudflared)
-  2. Set API_BASE_URL to the tunnel's HTTPS URL via --dart-define or .env
-  3. Example: flutter run --dart-define=API_BASE_URL=https://abc123.ngrok-free.app
-
-  Release builds: cleartext is ALWAYS denied (see src/main/res/xml/network_security_config.xml).
--->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
-        <!-- Localhost for development servers (emulator only) -->
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">127.0.0.1</domain>
-
-        <!-- Development tunnel services (valid hostnames for physical device testing) -->
         <domain includeSubdomains="true">ngrok-free.app</domain>
         <domain includeSubdomains="true">ngrok.io</domain>
         <domain includeSubdomains="true">ngrok-free.dev</domain>
         <domain includeSubdomains="true">localtunnel.me</domain>
         <domain includeSubdomains="true">loca.lt</domain>
         <domain includeSubdomains="true">trycloudflare.com</domain>
-
-        <!-- M-Pesa Daraja sandbox API (development/testing) -->
         <domain includeSubdomains="true">sandbox.safaricom.co.ke</domain>
     </domain-config>
 
-    <!-- Default: deny cleartext for any domain not explicitly allowed above -->
     <domain-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
