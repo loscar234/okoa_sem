@@ -183,3 +183,26 @@ The data layer uses type-safe extension methods to map between pure domain entit
 4. **`CompletionRecordMapper`** ([`apps/mobile/lib/features/tasks/data/mappers/completion_record_mapper.dart`](file:///c:/Project/okoa_sem/apps/mobile/lib/features/tasks/data/mappers/completion_record_mapper.dart))
    - `CompletionRecordEntity.toCompanion()`
    - `LocalCompletionRecord.toDomain()`
+
+## 6. Safe Legacy Timezone Backfill
+
+The API stores timezone identifiers as nullable values so legacy schedules whose
+creation timezone is unknown remain explicitly unknown. Do not populate missing
+values from the API host, the current device, a present-day IP/geographic lookup,
+or a presumed country, and do not rewrite existing UTC timestamps.
+
+If a future backfill is needed:
+
+1. Prepare a read-only candidate report that lists each NULL template, its
+   occurrences, the proposed IANA identifier, and the historical source that
+   establishes the schedule's original timezone.
+2. Accept only trustworthy, schedule-specific evidence recorded at creation
+   (for example, an immutable client event containing a validated IANA ID).
+   A current device setting or a timestamp offset alone is not sufficient.
+3. Have the candidate report independently reviewed. Leave all ambiguous
+   templates and occurrences NULL.
+4. Apply an idempotent, NULL-only update in a separately authorized database
+   change, recording the evidence/provenance and before/after counts. Never
+   update actual timestamps or assign a default.
+5. Verify the changed IDs against the approved report and confirm all
+   unapproved/ambiguous rows remain NULL.

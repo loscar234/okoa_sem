@@ -1,3 +1,17 @@
+// DEPRECATED: This file contains legacy mobile-to-Daraja direct integration.
+//
+// SECURITY NOTICE:
+// As of Phase 4A security hardening, Daraja credentials are kept server-side only.
+// The active payment flow uses the backend API (/payments/initiate) via PaymentRepositoryImpl.
+//
+// This file is preserved for reference and potential future backend-proxy implementation.
+// Production builds should NOT include this code path.
+//
+// Migration status:
+// - Mobile payment initiation now goes through authenticated backend API
+// - Daraja credentials read from .env are no longer used in production flows
+// - Remove this file in a future cleanup phase after confirming no dependencies
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -9,6 +23,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../../core/config/env_config.dart';
 import '../../../core/logging/app_logger.dart';
 
+/// RESULT CODES NOTATION:
+/// This sealed hierarchy maps M-Pesa Daraja response codes to user-friendly states.
 sealed class MpesaPollResult {
   const MpesaPollResult();
 
@@ -30,6 +46,7 @@ sealed class MpesaPollResult {
   const factory MpesaPollResult.pending(String message) = MpesaPollPending;
 }
 
+/// Successful payment with receipt details.
 class MpesaPollSuccess extends MpesaPollResult {
   final String checkoutRequestId;
   final String? receiptNumber;
@@ -42,35 +59,44 @@ class MpesaPollSuccess extends MpesaPollResult {
   });
 }
 
+/// User cancelled the M-Pesa prompt.
 class MpesaPollCancelled extends MpesaPollResult {
   final String message;
   const MpesaPollCancelled(this.message);
 }
 
+/// Insufficient funds in M-Pesa account.
 class MpesaPollInsufficientFunds extends MpesaPollResult {
   final String message;
   const MpesaPollInsufficientFunds(this.message);
 }
 
+/// STK push prompt timed out.
 class MpesaPollTimeout extends MpesaPollResult {
   final String message;
   const MpesaPollTimeout(this.message);
 }
 
+/// Payment failed for technical reasons.
 class MpesaPollFailed extends MpesaPollResult {
   final String message;
   const MpesaPollFailed(this.message);
 }
 
+/// Transaction is still being processed.
 class MpesaPollPending extends MpesaPollResult {
   final String message;
   const MpesaPollPending(this.message);
 }
 
+/// @deprecated Use PaymentRepositoryImpl which calls the backend API.
+/// Daraja credentials are server-side only for security.
 class MpesaService {
   final EnvConfig _config;
   final Dio _dio;
 
+  /// @deprecated Creates an MpesaService with deprecated direct Daraja integration.
+  /// SECURITY: Do not use in production builds.
   MpesaService(this._config, [Dio? dio])
     : _dio =
           dio ??
@@ -127,7 +153,8 @@ class MpesaService {
     return '$y$m$d$h$min$s';
   }
 
-  /// Requests an OAuth access token from Safaricom Daraja using credentials from .env.
+  /// @deprecated Uses Daraja credentials from .env - SECURITY RISK for production.
+  /// Use the backend /payments/initiate endpoint instead.
   Future<String> _getAccessToken() async {
     final consumerKey = _config.consumerKey;
     final consumerSecret = _config.consumerSecret;
@@ -161,7 +188,8 @@ class MpesaService {
     }
   }
 
-  /// Initiates an M-Pesa Express (STK Push) prompt for KES 20 to the user's phone.
+  /// @deprecated Initiates STK Push directly to Daraja - USE BACKEND API INSTEAD.
+  /// Payment initiation should go through the backend for security.
   Future<({String checkoutRequestId, String merchantRequestId, String message})>
   initiateStkPush({
     required String phoneNumber,
@@ -275,7 +303,7 @@ class MpesaService {
     }
   }
 
-  /// Queries the transaction status for an active STK push checkout.
+  /// @deprecated Queries Daraja directly - USE BACKEND API INSTEAD.
   Future<MpesaPollResult> queryStkStatus(String checkoutRequestId) async {
     final token = await _getAccessToken();
     final now = DateTime.now();
@@ -361,7 +389,11 @@ class MpesaService {
 }
 
 /// Provider for [MpesaService].
+/// DEPRECATED: Use paymentRepositoryProvider instead, which calls the backend API.
 final mpesaServiceProvider = FutureProvider<MpesaService>((ref) async {
   final config = await ref.watch(envConfigProvider.future);
+  AppLogger.instance.warning(
+    'mpesaServiceProvider is deprecated. Use paymentRepositoryProvider instead.',
+  );
   return MpesaService(config);
 });

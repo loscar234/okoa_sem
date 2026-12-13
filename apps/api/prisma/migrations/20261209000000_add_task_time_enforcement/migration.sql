@@ -1,0 +1,2 @@
+ALTER TABLE "tasks"
+  ADD COLUMN "enforceWithTime" BOOLEAN NOT NULL DEFAULT false;

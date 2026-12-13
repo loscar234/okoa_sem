@@ -122,6 +122,25 @@ export class SyncService {
                   : null;
 
           if (conflictEntity && conflictEntity.version > baseVersion) {
+            // Concurrent-duplicate window: the ledger check above ran before a
+            // racing request with the SAME mutation identity committed. The
+            // transaction is still live (not failed), so a fresh read here sees
+            // that committed entry. Same identity => this is the documented
+            // duplicate outcome, not a conflict; a genuine concurrent edit uses
+            // a different mutation identity and keeps the conflict semantics.
+            const raceProcessed = await tx.syncProcessedMutation?.findUnique?.({
+              where: { id: dedupeKey },
+            });
+            if (
+              raceProcessed &&
+              raceProcessed.userId === userId &&
+              raceProcessed.entityType === entityType &&
+              raceProcessed.entityId === localId &&
+              raceProcessed.action === action &&
+              raceProcessed.status === 'APPLIED'
+            ) {
+              return { type: 'duplicate' as const };
+            }
             return {
               type: 'conflict' as const,
               serverVersion: conflictEntity.version,
@@ -167,6 +186,44 @@ export class SyncService {
         processedItems++;
         await updateBatchProgress(`Synchronizing ${entityType.toLowerCase()}`);
       } catch (error) {
+        // -----------------------------------------------------------------
+        // Concurrent duplicate reconciliation (P2002).
+        // When two requests race the same mutationId, both pass the in-transaction
+        // ledger check before either commits; the loser then fails with a unique
+        // constraint violation (business record id or ledger PK) inside its own
+        // transaction, which has already rolled back. Recheck the ledger OUTSIDE
+        // the failed transaction boundary: only if a committed entry with the
+        // exact same tenant + mutation identity exists is this a true duplicate.
+        // Unrelated unique violations (different mutation, FK collisions, etc.)
+        // keep the original rejection behavior.
+        // -----------------------------------------------------------------
+        const isUniqueViolation =
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002';
+        if (isUniqueViolation) {
+          const alreadyProcessed = await this.prisma
+            .syncProcessedMutation?.findUnique?.({
+              where: { id: dedupeKey },
+            })
+            .catch(() => null);
+          if (
+            alreadyProcessed &&
+            alreadyProcessed.userId === userId &&
+            alreadyProcessed.entityType === entityType &&
+            alreadyProcessed.entityId === localId &&
+            alreadyProcessed.action === action &&
+            alreadyProcessed.status === 'APPLIED'
+          ) {
+            duplicates.push(localId);
+            successfulItems++;
+            processedItems++;
+            await updateBatchProgress(
+              `Synchronizing ${entityType.toLowerCase()}`,
+            );
+            continue;
+          }
+        }
+
         this.logger.warn(
           `Mutation rejected for user ${userId} [${entityType} ${localId}]: ${(error as Error).message}`,
         );
@@ -370,9 +427,7 @@ export class SyncService {
                 payload.durationMinutes ??
                 existing.targetDurationMinutes,
               payload.taskType ?? existing.taskType,
-              payload.enforceWithTime ??
-                (existing as any).enforceWithTime ??
-                false,
+              payload.enforceWithTime ?? existing.enforceWithTime,
             );
             await db.task.update({
               where: { id: localId },
@@ -392,6 +447,8 @@ export class SyncService {
                   payload.targetStepCount ?? existing.targetStepCount,
                 allowedPackages:
                   payload.allowedPackages ?? existing.allowedPackages,
+                enforceWithTime:
+                  payload.enforceWithTime ?? existing.enforceWithTime,
                 isArchived:
                   payload.isArchived !== undefined
                     ? payload.isArchived
@@ -417,6 +474,7 @@ export class SyncService {
                 targetDurationMinutes: payload.targetDurationMinutes,
                 targetStepCount: payload.targetStepCount,
                 allowedPackages: payload.allowedPackages ?? [],
+                enforceWithTime: payload.enforceWithTime ?? false,
                 isArchived: payload.isArchived ?? false,
                 version: 1,
               },
@@ -444,6 +502,26 @@ export class SyncService {
           const effectiveEnd = payload.endTime ?? existing?.endTime ?? '17:00';
           validateScheduleDuration(effectiveStart, effectiveEnd);
 
+          const incomingTimezoneRaw =
+            typeof payload.timezone === 'string'
+              ? payload.timezone
+              : typeof payload.timezonePolicy === 'string'
+                ? payload.timezonePolicy
+                : undefined;
+          let incomingTimezone: string | undefined = undefined;
+          if (incomingTimezoneRaw !== undefined) {
+            // Validate IANA timezone; reject invalid non-empty values.
+            try {
+              // lazy import-free validation using Intl
+              new Intl.DateTimeFormat('en-US', {
+                timeZone: incomingTimezoneRaw,
+              });
+              incomingTimezone = incomingTimezoneRaw;
+            } catch {
+              throw new Error('Invalid schedule timezone.');
+            }
+          }
+
           if (existing) {
             await db.scheduleTemplate.update({
               where: { id: localId },
@@ -458,6 +536,8 @@ export class SyncService {
                   payload.isActive !== undefined
                     ? payload.isActive
                     : existing.isActive,
+                // A timezone supplied during an edit reflects the current device,
+                // not trustworthy evidence of the schedule's creation timezone.
                 version: existing.version + 1,
               },
             });
@@ -472,6 +552,7 @@ export class SyncService {
                 daysOfWeek: payload.daysOfWeek ?? [1, 2, 3, 4, 5],
                 recurrenceType: payload.recurrenceType ?? 'daily',
                 isActive: payload.isActive ?? true,
+                timezone: incomingTimezone ?? null,
                 version: 1,
               },
             });
@@ -512,6 +593,11 @@ export class SyncService {
               },
             });
           } else {
+            // Denormalize timezone from template when available.
+            const template = await db.scheduleTemplate.findFirst({
+              where: { id: payload.templateId, userId },
+              select: { timezone: true },
+            });
             await db.scheduleOccurrence.create({
               data: {
                 id: localId,
@@ -521,6 +607,7 @@ export class SyncService {
                 status: payload.status ?? 'PENDING',
                 actualStartTime: actualStart,
                 actualEndTime: actualEnd,
+                timezone: template?.timezone ?? null,
                 version: 1,
               },
             });

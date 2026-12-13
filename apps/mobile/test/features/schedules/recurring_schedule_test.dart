@@ -8,6 +8,7 @@ import 'package:mobile/core/errors/exceptions.dart';
 import 'package:mobile/core/errors/failures.dart';
 import 'package:mobile/core/providers/repository_providers.dart';
 import 'package:mobile/features/schedules/data/repositories/local_schedule_repository_impl.dart';
+import 'package:mobile/features/schedules/data/services/schedule_timezone_service.dart';
 import 'package:mobile/features/schedules/domain/entities/schedule_template_entity.dart';
 import 'package:mobile/features/schedules/domain/repositories/schedule_repository.dart';
 import 'package:mobile/features/schedules/presentation/controllers/schedule_form_controller.dart';
@@ -68,6 +69,11 @@ void main() {
       overrides: [
         scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
         taskRepositoryProvider.overrideWithValue(mockTaskRepository),
+        scheduleTimezoneServiceProvider.overrideWithValue(
+          ScheduleTimezoneService(
+            identifierResolver: () async => 'Africa/Nairobi',
+          ),
+        ),
       ],
       child: MaterialApp(
         home: RecurringScheduleScreen(preselectedTaskId: preselectedTaskId),
@@ -156,6 +162,11 @@ void main() {
             scheduleRepositoryProvider.overrideWithValue(
               mockScheduleRepository,
             ),
+            scheduleTimezoneServiceProvider.overrideWithValue(
+              ScheduleTimezoneService(
+                identifierResolver: () async => 'Africa/Nairobi',
+              ),
+            ),
           ],
         );
         addTearDown(container.dispose);
@@ -170,7 +181,6 @@ void main() {
             startTime: const TimeOfDay(hour: 9, minute: 0),
             endTime: const TimeOfDay(hour: 10, minute: 0),
             recurrenceDays: const [],
-            timezonePolicy: 'Africa/Nairobi',
           ),
           throwsA(
             isA<ValidationFailure>().having(
@@ -195,6 +205,11 @@ void main() {
             scheduleRepositoryProvider.overrideWithValue(
               mockScheduleRepository,
             ),
+            scheduleTimezoneServiceProvider.overrideWithValue(
+              ScheduleTimezoneService(
+                identifierResolver: () async => 'Africa/Nairobi',
+              ),
+            ),
           ],
         );
         addTearDown(container.dispose);
@@ -210,7 +225,6 @@ void main() {
             startTime: const TimeOfDay(hour: 14, minute: 0),
             endTime: const TimeOfDay(hour: 13, minute: 30),
             recurrenceDays: const [1, 2],
-            timezonePolicy: 'UTC',
           ),
           throwsA(
             isA<ValidationFailure>().having(
@@ -228,7 +242,6 @@ void main() {
             startTime: const TimeOfDay(hour: 14, minute: 0),
             endTime: const TimeOfDay(hour: 14, minute: 0),
             recurrenceDays: const [1, 2],
-            timezonePolicy: 'UTC',
           ),
           throwsA(isA<ValidationFailure>()),
         );
@@ -239,6 +252,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          scheduleTimezoneServiceProvider.overrideWithValue(
+            ScheduleTimezoneService(
+              identifierResolver: () async => 'Africa/Nairobi',
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -253,7 +271,6 @@ void main() {
           startTime: const TimeOfDay(hour: 9, minute: 0),
           endTime: const TimeOfDay(hour: 10, minute: 0),
           recurrenceDays: const [1],
-          timezonePolicy: 'UTC',
         ),
         throwsA(
           isA<ValidationFailure>().having(
@@ -269,6 +286,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           scheduleRepositoryProvider.overrideWithValue(mockScheduleRepository),
+          scheduleTimezoneServiceProvider.overrideWithValue(
+            ScheduleTimezoneService(
+              identifierResolver: () async => 'Africa/Nairobi',
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -286,7 +308,6 @@ void main() {
           1,
           3,
         ], // Unsorted input should be sorted by controller
-        timezonePolicy: 'Africa/Nairobi',
       );
 
       verify(

@@ -1,3 +1,6 @@
+import 'package:timezone/data/latest_all.dart' as timezone_data;
+import 'package:timezone/timezone.dart' as timezone;
+
 import '../entities/schedule_occurrence_entity.dart';
 import '../entities/schedule_template_entity.dart';
 
@@ -27,6 +30,14 @@ class ScheduleGeneratorService {
     if (template.recurrenceRules.isEmpty) {
       return const [];
     }
+    if (template.timezonePolicy.isEmpty) {
+      throw const FormatException(
+        'The schedule timezone is not established for recurring occurrence generation.',
+      );
+    }
+
+    timezone_data.initializeTimeZones();
+    final location = timezone.getLocation(template.timezonePolicy);
 
     // Parse start and end times (formatted as "HH:mm")
     final startParts = template.startTime.split(':');
@@ -39,13 +50,24 @@ class ScheduleGeneratorService {
 
     final occurrences = <ScheduleOccurrenceEntity>[];
 
-    // Normalize start and end to calendar days (midnight local)
-    DateTime currentDay = DateTime(
-      windowStart.year,
-      windowStart.month,
-      windowStart.day,
+    final localWindowStart = timezone.TZDateTime.from(
+      windowStart.toUtc(),
+      location,
     );
-    final lastDay = DateTime(windowEnd.year, windowEnd.month, windowEnd.day);
+    final localWindowEnd = timezone.TZDateTime.from(
+      windowEnd.toUtc(),
+      location,
+    );
+    DateTime currentDay = DateTime.utc(
+      localWindowStart.year,
+      localWindowStart.month,
+      localWindowStart.day,
+    );
+    final lastDay = DateTime.utc(
+      localWindowEnd.year,
+      localWindowEnd.month,
+      localWindowEnd.day,
+    );
 
     while (!currentDay.isAfter(lastDay)) {
       if (template.recurrenceRules.contains(currentDay.weekday)) {
@@ -56,15 +78,17 @@ class ScheduleGeneratorService {
         // Deterministic ID guarantees absolute idempotency across repeated generator runs
         final occurrenceId = '${template.id}_$year$monthStr$dayStr';
 
-        // Apply start and end times to the specific local day, then convert to UTC
-        final localStartTime = DateTime(
+        // Resolve wall-clock times in the template's creation timezone.
+        final localStartTime = timezone.TZDateTime(
+          location,
           year,
           currentDay.month,
           currentDay.day,
           startHour,
           startMinute,
         );
-        final localEndTime = DateTime(
+        final localEndTime = timezone.TZDateTime(
+          location,
           year,
           currentDay.month,
           currentDay.day,
@@ -93,7 +117,7 @@ class ScheduleGeneratorService {
       }
 
       // Advance by one calendar day (immune to DST hour shifts)
-      currentDay = DateTime(
+      currentDay = DateTime.utc(
         currentDay.year,
         currentDay.month,
         currentDay.day + 1,

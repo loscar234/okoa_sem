@@ -1,5 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/data/latest_all.dart' as timezone_data;
+import 'package:timezone/timezone.dart' as timezone;
 import 'package:mobile/core/database/app_database.dart';
 import 'package:mobile/core/database/preferences_repository.dart';
 import 'package:mobile/features/enforcement/domain/entities/enforcement_status.dart';
@@ -30,6 +32,7 @@ void main() {
   final baseDate = DateTime.utc(2026, 10, 20);
 
   setUp(() {
+    timezone_data.initializeTimeZones();
     database = AppDatabase(NativeDatabase.memory());
     preferences = PreferencesRepositoryImpl(database);
     movementRepo = LocalMovementSessionRepositoryImpl(
@@ -339,7 +342,11 @@ void main() {
           .toList();
       expect(newOccurrences.isNotEmpty, isTrue);
       for (final occ in newOccurrences) {
-        expect(occ.actualStartTime?.hour, 9);
+        final localStart = timezone.TZDateTime.from(
+          occ.actualStartTime!,
+          timezone.getLocation('Africa/Nairobi'),
+        );
+        expect(localStart.hour, 9);
         expect(occ.status, 'pending');
       }
     });

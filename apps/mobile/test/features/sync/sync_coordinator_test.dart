@@ -276,7 +276,15 @@ void main() {
               'startTime': '09:00',
               'endTime': '10:00',
               'daysOfWeek': [1, 2, 3],
-              'timezone': 'UTC',
+              'timezone': 'Africa/Nairobi',
+            },
+            {
+              'id': 'tmpl-legacy',
+              'taskId': 'task-full',
+              'startTime': '09:00',
+              'endTime': '10:00',
+              'daysOfWeek': [1],
+              'timezone': null,
             },
           ],
           scheduleOccurrences: [
@@ -322,6 +330,12 @@ void main() {
       )..where((t) => t.id.equals('occ-1'))).getSingleOrNull();
       expect(occ, isNotNull);
       expect(occ!.status, 'completed');
+
+      final legacyTemplate = await (db.select(
+        db.localScheduleTemplates,
+      )..where((t) => t.id.equals('tmpl-legacy'))).getSingleOrNull();
+      expect(legacyTemplate, isNotNull);
+      expect(legacyTemplate!.timezonePolicy, isEmpty);
 
       final comp = await (db.select(
         db.localCompletionRecords,

@@ -8,8 +8,6 @@ import '../../../auth/data/remote_auth_repository_impl.dart';
 import '../models/sync_request_dto.dart';
 import '../models/sync_response_dto.dart';
 
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-
 /// Contract for communicating with the OKOA SEM backend synchronization API.
 abstract class SyncRemoteDataSource {
   Future<Result<SyncResponseDto>> sync(SyncRequestDto request);
@@ -28,10 +26,7 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
            dio ??
            Dio(
              BaseOptions(
-               baseUrl:
-                   baseUrl ??
-                   dotenv.env['API_BASE_URL'] ??
-                   RemoteAuthRepositoryImpl.defaultBaseUrl,
+               baseUrl: baseUrl ?? RemoteAuthRepositoryImpl.defaultBaseUrl,
                connectTimeout: const Duration(seconds: 15),
                receiveTimeout: const Duration(seconds: 15),
                headers: {

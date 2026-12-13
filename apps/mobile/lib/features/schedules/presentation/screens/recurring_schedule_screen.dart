@@ -32,16 +32,11 @@ class _RecurringScheduleScreenState
   List<int> _selectedDays = [];
   TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay _endTime = const TimeOfDay(hour: 10, minute: 0);
-  String _timezonePolicy = 'UTC';
 
   @override
   void initState() {
     super.initState();
     _selectedTaskId = widget.preselectedTaskId;
-    final localTz = DateTime.now().timeZoneName;
-    if (localTz.isNotEmpty) {
-      _timezonePolicy = localTz;
-    }
   }
 
   String _formatTimeOfDay(TimeOfDay time) {
@@ -109,7 +104,6 @@ class _RecurringScheduleScreenState
             startTime: _startTime,
             endTime: _endTime,
             recurrenceDays: _selectedDays,
-            timezonePolicy: _timezonePolicy,
           );
 
       if (mounted) {
@@ -293,9 +287,9 @@ class _RecurringScheduleScreenState
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'Timezone Policy: $_timezonePolicy',
-                        style: const TextStyle(
+                      const Text(
+                        'The device timezone is captured when this schedule is created.',
+                        style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
                         ),
