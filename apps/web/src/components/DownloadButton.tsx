@@ -48,7 +48,7 @@ export function DownloadButton({ release }: DownloadButtonProps) {
         className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#EC4899] to-[#FF1493] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_28px_rgba(236,72,153,0.35)] transition-transform hover:scale-[1.01] sm:w-auto"
       >
         <Download className="h-4 w-4" aria-hidden="true" />
-        Download OKOA SEM APK (v{release.version})
+        Download OKOA SEM {release.isTestBuild ? "test " : ""}APK (v{release.version})
       </a>
 
       {downloadInitiated && (

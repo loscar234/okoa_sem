@@ -10,6 +10,7 @@ export interface ApkReleaseConfig {
   sha256: string | null;
   apkDownloadUrl: string | null;
   isDownloadAvailable: boolean;
+  isTestBuild: boolean;
   releaseNotes: string[];
   supportEmail: string | null;
 }
@@ -35,6 +36,12 @@ export function sanitizeDownloadUrl(rawUrl: string | undefined): string | null {
     lowered.includes("app-debug.apk")
   ) {
     return null;
+  }
+
+  if (trimmed.startsWith("/")) {
+    return trimmed.startsWith("/download/") && !trimmed.includes("..")
+      ? trimmed
+      : null;
   }
 
   try {
@@ -121,6 +128,7 @@ export function getApkReleaseConfig(
     sha256: sanitizeSha256(env.NEXT_PUBLIC_APK_SHA256),
     apkDownloadUrl,
     isDownloadAvailable: apkDownloadUrl !== null,
+    isTestBuild: apkDownloadUrl?.includes("-test.apk") ?? false,
     releaseNotes: parseReleaseNotes(env.NEXT_PUBLIC_RELEASE_NOTES),
     supportEmail: sanitizeEmail(env.NEXT_PUBLIC_SUPPORT_EMAIL),
   };

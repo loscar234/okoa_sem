@@ -16,6 +16,7 @@ describe("APK release configuration", () => {
     expect(config.minAndroidVersion).toBe("Android 7.0 (API 24)+");
     expect(config.apkDownloadUrl).toBeNull();
     expect(config.isDownloadAvailable).toBe(false);
+    expect(config.isTestBuild).toBe(false);
     expect(config.sha256).toBeNull();
     expect(config.supportEmail).toBeNull();
   });
@@ -42,6 +43,19 @@ describe("APK release configuration", () => {
     expect(config.fileSize).toBe("24.8 MB");
     expect(config.sha256).toBe(validSha);
     expect(config.supportEmail).toBe("support@okoasem.app");
+    expect(config.isTestBuild).toBe(false);
+  });
+
+  it("allows a safe same-origin test APK path", () => {
+    const config = getApkReleaseConfig({
+      NEXT_PUBLIC_APK_DOWNLOAD_URL: "/download/okoa-sem-test.apk",
+    });
+
+    expect(config.apkDownloadUrl).toBe("/download/okoa-sem-test.apk");
+    expect(config.isDownloadAvailable).toBe(true);
+    expect(config.isTestBuild).toBe(true);
+    expect(sanitizeDownloadUrl("/unsafe/app.apk")).toBeNull();
+    expect(sanitizeDownloadUrl("/download/../app.apk")).toBeNull();
   });
 
   it("rejects unsafe, placeholder, or debug APK URLs and malformed hashes", () => {
