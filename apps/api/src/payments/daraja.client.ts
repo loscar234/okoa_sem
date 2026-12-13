@@ -24,6 +24,15 @@ export interface DarajaQueryResult {
 
 const PAID_OVERRIDE_AMOUNT_KES = 20;
 
+const DARAJA_REQUIRED_FIELDS = [
+  'DARAJA_BASE_URL',
+  'DARAJA_CONSUMER_KEY',
+  'DARAJA_CONSUMER_SECRET',
+  'DARAJA_SHORTCODE',
+  'DARAJA_PASSKEY',
+  'DARAJA_CALLBACK_URL',
+];
+
 export function mapResultCodeToDescription(code: number): string {
   switch (code) {
     case 0:
@@ -43,32 +52,102 @@ export function mapResultCodeToDescription(code: number): string {
   }
 }
 
+/**
+ * Validates Daraja configuration at module initialization.
+ * Throws if payment functionality is enabled but credentials are missing.
+ */
+export function validateDarajaConfiguration(isPaymentEnabled: boolean = true): void {
+  if (!isPaymentEnabled) {
+    console.log('[DARAJA_CONFIG] Payment functionality is disabled.');
+    return;
+  }
+
+  const missing: string[] = [];
+  for (const field of DARAJA_REQUIRED_FIELDS) {
+    const value = process.env[field];
+    if (!value || value.trim() === '' || value.includes('YOUR_') || value.includes('<CHANGE_ME>')) {
+      missing.push(field);
+    }
+  }
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Daraja payment configuration incomplete. Missing or placeholder values for: ${missing.join(', ')}. Either set valid credentials or disable payments.`,
+    );
+  }
+
+  // Validate callback URL is HTTPS
+  const callbackUrl = process.env.DARAJA_CALLBACK_URL!;
+  try {
+    const uri = new URL(callbackUrl);
+    if (uri.protocol !== 'https:') {
+      throw new Error('Callback URL must use HTTPS.');
+    }
+  } catch (e) {
+    throw new Error(`Invalid DARAJA_CALLBACK_URL: ${(e as Error).message}`);
+  }
+
+  // Validate base URL
+  const baseUrl = process.env.DARAJA_BASE_URL!;
+  if (!baseUrl.startsWith('https://')) {
+    console.warn(
+      '[DARAJA_CONFIG] Warning: Daraja base URL should be HTTPS for production.',
+    );
+  }
+
+  console.log('[DARAJA_CONFIG] Daraja configuration validated successfully.');
+}
+
 @Injectable()
 export class DarajaClient {
   private readonly logger = new Logger(DarajaClient.name);
-  private readonly baseUrl =
-    process.env.DARAJA_BASE_URL ?? 'https://sandbox.safaricom.co.ke';
-  private readonly consumerKey = process.env.DARAJA_CONSUMER_KEY ?? '';
-  private readonly consumerSecret = process.env.DARAJA_CONSUMER_SECRET ?? '';
-  private readonly shortcode = process.env.DARAJA_SHORTCODE ?? '';
-  private readonly passkey = process.env.DARAJA_PASSKEY ?? '';
-  private readonly callbackUrl =
-    process.env.DARAJA_CALLBACK_URL ??
-    'https://october-claim-factsheet.ngrok-free.dev/payments/daraja/callback';
+  private readonly baseUrl: string;
+  private readonly consumerKey: string;
+  private readonly consumerSecret: string;
+  private readonly shortcode: string;
+  private readonly passkey: string;
+  private readonly callbackUrl: string;
 
   private cachedToken: string | null = null;
   private tokenExpiresAt = 0;
 
-  private requireConfig(): void {
-    if (
+  constructor() {
+    const isPaymentEnabled = process.env.ENABLE_PAYMENTS !== 'false';
+
+    this.baseUrl = process.env.DARAJA_BASE_URL ?? 'https://sandbox.safaricom.co.ke';
+    this.consumerKey = process.env.DARAJA_CONSUMER_KEY ?? '';
+    this.consumerSecret = process.env.DARAJA_CONSUMER_SECRET ?? '';
+    this.shortcode = process.env.DARAJA_SHORTCODE ?? '';
+    this.passkey = process.env.DARAJA_PASSKEY ?? '';
+    this.callbackUrl =
+      process.env.DARAJA_CALLBACK_URL ??
+      '';
+
+    // Log initialization status (without exposing secrets)
+    if (!isPaymentEnabled) {
+      this.logger.log('Daraja client initialized in DISABLED mode.');
+    } else if (
       !this.consumerKey ||
       !this.consumerSecret ||
       !this.shortcode ||
       !this.passkey ||
       !this.callbackUrl
     ) {
+      this.logger.error('Daraja client initialized with MISSING credentials. Payment operations will fail.');
+    } else {
+      this.logger.log('Daraja client initialized with credentials.');
+    }
+  }
+
+  private requireConfig(): void {
+    if (!this.consumerKey || !this.consumerSecret || !this.shortcode || !this.passkey) {
       throw new ServiceUnavailableException(
-        'M-Pesa payment service is not configured.',
+        'M-Pesa payment service is not properly configured. Check server environment variables.',
+      );
+    }
+    if (!this.callbackUrl) {
+      throw new ServiceUnavailableException(
+        'M-Pesa callback URL is not configured. Set DARAJA_CALLBACK_URL.',
       );
     }
   }

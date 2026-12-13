@@ -64,7 +64,7 @@ describe('DarajaClient', () => {
     await expect(
       client.initiateStkPush('254712345678', 19, 'OKOA-reference'),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expdoect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('queries the stored checkout ID and accepts the standard response without callback metadata', async () => {

@@ -1,0 +1,17 @@
+# Production Signing Configuration
+# Copy this file to key.properties and fill in actual values.
+# DO NOT commit key.properties with real credentials to version control.
+# This file is excluded by .gitignore.
+
+# Keystore location (relative to project root or absolute path)
+# Example: ../release.keystore or /path/to/release.keystore
+storeFile=../release.keystore
+
+# Keystore password
+storePassword=CHANGE_ME
+
+# Key alias
+keyAlias=okoa-sem-release
+
+# Key password
+keyPassword=CHANGE_ME

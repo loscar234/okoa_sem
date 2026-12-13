@@ -122,6 +122,25 @@ export class SyncService {
                   : null;
 
           if (conflictEntity && conflictEntity.version > baseVersion) {
+            // Concurrent-duplicate window: the ledger check above ran before a
+            // racing request with the SAME mutation identity committed. The
+            // transaction is still live (not failed), so a fresh read here sees
+            // that committed entry. Same identity => this is the documented
+            // duplicate outcome, not a conflict; a genuine concurrent edit uses
+            // a different mutation identity and keeps the conflict semantics.
+            const raceProcessed = await tx.syncProcessedMutation?.findUnique?.({
+              where: { id: dedupeKey },
+            });
+            if (
+              raceProcessed &&
+              raceProcessed.userId === userId &&
+              raceProcessed.entityType === entityType &&
+              raceProcessed.entityId === localId &&
+              raceProcessed.action === action &&
+              raceProcessed.status === 'APPLIED'
+            ) {
+              return { type: 'duplicate' as const };
+            }
             return {
               type: 'conflict' as const,
               serverVersion: conflictEntity.version,
@@ -167,6 +186,44 @@ export class SyncService {
         processedItems++;
         await updateBatchProgress(`Synchronizing ${entityType.toLowerCase()}`);
       } catch (error) {
+        // -----------------------------------------------------------------
+        // Concurrent duplicate reconciliation (P2002).
+        // When two requests race the same mutationId, both pass the in-transaction
+        // ledger check before either commits; the loser then fails with a unique
+        // constraint violation (business record id or ledger PK) inside its own
+        // transaction, which has already rolled back. Recheck the ledger OUTSIDE
+        // the failed transaction boundary: only if a committed entry with the
+        // exact same tenant + mutation identity exists is this a true duplicate.
+        // Unrelated unique violations (different mutation, FK collisions, etc.)
+        // keep the original rejection behavior.
+        // -----------------------------------------------------------------
+        const isUniqueViolation =
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002';
+        if (isUniqueViolation) {
+          const alreadyProcessed = await this.prisma
+            .syncProcessedMutation?.findUnique?.({
+              where: { id: dedupeKey },
+            })
+            .catch(() => null);
+          if (
+            alreadyProcessed &&
+            alreadyProcessed.userId === userId &&
+            alreadyProcessed.entityType === entityType &&
+            alreadyProcessed.entityId === localId &&
+            alreadyProcessed.action === action &&
+            alreadyProcessed.status === 'APPLIED'
+          ) {
+            duplicates.push(localId);
+            successfulItems++;
+            processedItems++;
+            await updateBatchProgress(
+              `Synchronizing ${entityType.toLowerCase()}`,
+            );
+            continue;
+          }
+        }
+
         this.logger.warn(
           `Mutation rejected for user ${userId} [${entityType} ${localId}]: ${(error as Error).message}`,
         );

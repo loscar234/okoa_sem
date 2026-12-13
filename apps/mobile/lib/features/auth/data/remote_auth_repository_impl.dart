@@ -3,13 +3,12 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../../core/config/api_config.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/utilities/result.dart';
 import '../domain/entities/user_entity.dart';
 import '../domain/repositories/auth_repository.dart';
-
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Concrete implementation of [AuthRepository] interacting with the OKOA SEM API via [Dio]
 /// and securely persisting tokens with [FlutterSecureStorage].
@@ -17,9 +16,7 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
   final FlutterSecureStorage _secureStorage;
 
-  // UPDATED IP ADDRESS HERE
-  static String get defaultBaseUrl =>
-      dotenv.env['API_BASE_URL'] ?? 'http://192.168.1.108:3000';
+  static String get defaultBaseUrl => resolveApiBaseUrl();
 
   static const String accessTokenKey = 'auth_access_token';
   static const String refreshTokenKey = 'auth_refresh_token';

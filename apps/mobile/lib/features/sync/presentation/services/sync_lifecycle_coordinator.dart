@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -12,6 +13,7 @@ import '../../../../core/database/preferences_repository.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/utilities/result.dart';
+import '../../../auth/data/remote_auth_repository_impl.dart';
 import '../../data/datasources/sync_remote_data_source.dart';
 import '../../data/services/sync_coordinator_service.dart';
 
@@ -28,12 +30,9 @@ void syncWorkmanagerCallbackDispatcher() {
       AppLogger.instance.info('Workmanager background sync invoked: $taskName');
 
       WidgetsFlutterBinding.ensureInitialized();
-      try {
-        await dotenv.load(fileName: 'assets/.env');
-      } catch (_) {
-        // The datasource has a compiled-in API default when the dotenv asset is
-        // unavailable to a background isolate.
-      }
+      // Background isolate: dotenv asset may not be available; the repository
+      // defaults to localhost which is overridden via --dart-define for release.
+      // No local .env access in WorkManager context anyway.
 
       database = AppDatabase();
       const secureStorage = FlutterSecureStorage(
@@ -41,7 +40,7 @@ void syncWorkmanagerCallbackDispatcher() {
       );
       final dio = Dio(
         BaseOptions(
-          baseUrl: dotenv.env['API_BASE_URL'] ?? 'http://10.129.134.153:3000',
+          baseUrl: RemoteAuthRepositoryImpl.defaultBaseUrl,
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 15),
           headers: const {
@@ -84,116 +83,86 @@ void syncWorkmanagerCallbackDispatcher() {
   });
 }
 
-/// Coordinates automatic offline-to-online synchronization lifecycle triggers:
-/// 1. Connectivity restoration (offline -> online transition)
-/// 2. Application startup / session restoration
-/// 3. Application resume (`AppLifecycleState.resumed`)
-/// 4. A durable SQLite lease preventing overlapping sync attempts across
-///    foreground and WorkManager isolates/processes
-class SyncLifecycleCoordinator with WidgetsBindingObserver {
-  final SyncCoordinatorService syncCoordinator;
-  final Connectivity connectivity;
-
-  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
-  bool _isSyncing = false;
-  bool _isInitialized = false;
-  bool _workmanagerInitialized = false;
+class SyncLifecycleCoordinator {
+  final AppDatabase _database;
+  final PreferencesRepository _preferencesRepository;
+  final SyncCoordinatorService _coordinatorService;
 
   SyncLifecycleCoordinator({
-    required this.syncCoordinator,
-    Connectivity? connectivity,
-  }) : connectivity = connectivity ?? Connectivity();
+    required AppDatabase database,
+    required PreferencesRepository preferencesRepository,
+    required SyncCoordinatorService coordinatorService,
+  }) : _database = database,
+       _preferencesRepository = preferencesRepository,
+       _coordinatorService = coordinatorService;
 
-  void initialize() {
-    if (_isInitialized) return;
-    _isInitialized = true;
+  /// Initializes the workmanager background sync task.
+  Future<void> initialize() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
 
-    _registerBackgroundSync();
-    WidgetsBinding.instance.addObserver(this);
-
-    _connectivitySub = connectivity.onConnectivityChanged.listen((results) {
-      final isOnline = results.any(
-        (r) =>
-            r == ConnectivityResult.wifi ||
-            r == ConnectivityResult.mobile ||
-            r == ConnectivityResult.ethernet,
-      );
-
-      if (isOnline) {
-        AppLogger.instance.info(
-          'Network connectivity restored; triggering sync.',
-        );
-        unawaited(triggerSync(reason: 'connectivity_restored'));
-      }
-    });
-
-    // Initial sync on startup.
-    unawaited(triggerSync(reason: 'startup'));
-  }
-
-  Future<void> _registerBackgroundSync() async {
-    if (_workmanagerInitialized) return;
-    _workmanagerInitialized = true;
     try {
       await Workmanager().initialize(
         syncWorkmanagerCallbackDispatcher,
+        isInDebugMode: false,
       );
-      await Workmanager().registerPeriodicTask(
-        kUniquePeriodicSyncName,
-        kPeriodicSyncTaskName,
-        frequency: const Duration(hours: 1),
-        constraints: Constraints(networkType: NetworkType.connected),
-        backoffPolicy: BackoffPolicy.exponential,
-        backoffPolicyDelay: const Duration(minutes: 15),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      );
-      AppLogger.instance.info(
-        'Registered constrained periodic background synchronization.',
-      );
-    } catch (e, st) {
-      _workmanagerInitialized = false;
-      AppLogger.instance.error(
-        'Could not register background synchronization; foreground triggers remain active.',
+      await _registerPeriodicSync();
+    } on MissingPluginException catch (e) {
+      AppLogger.instance.warning(
+        'Periodic sync unavailable on this platform',
         e,
-        st,
       );
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      AppLogger.instance.info('App resumed into foreground; triggering sync.');
-      unawaited(triggerSync(reason: 'app_resumed'));
-    }
-  }
-
-  /// Triggers a synchronization cycle with in-process protection. The
-  /// coordinator adds the durable cross-isolate/process lease.
-  Future<bool> triggerSync({String reason = 'manual'}) async {
-    if (_isSyncing) {
-      AppLogger.instance.info(
-        'Sync already in progress; skipping trigger ($reason).',
+    } on UnimplementedError catch (e) {
+      AppLogger.instance.warning('Periodic sync plugin is not implemented', e);
+    } on PlatformException catch (e) {
+      AppLogger.instance.warning(
+        'Could not initialize periodic sync: ${e.message}',
+        e,
       );
-      return false;
-    }
-
-    _isSyncing = true;
-    try {
-      AppLogger.instance.info('Starting sync cycle (reason: $reason)...');
-      final result = await syncCoordinator.synchronize();
-      return result.isSuccess;
     } catch (e, st) {
-      AppLogger.instance.error('Sync cycle failed ($reason)', e, st);
-      return false;
-    } finally {
-      _isSyncing = false;
+      AppLogger.instance.warning('Could not initialize periodic sync', e, st);
     }
   }
 
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _connectivitySub?.cancel();
-    _isInitialized = false;
+  /// Registers the periodic background sync task.
+  Future<void> _registerPeriodicSync() async {
+    await Workmanager().registerPeriodicTask(
+      kUniquePeriodicSyncName,
+      kPeriodicSyncTaskName,
+      frequency: const Duration(minutes: 15),
+      initialDelay: const Duration(minutes: 5),
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+        requiresBatteryNotLow: false,
+        requiresCharging: false,
+        requiresStorageNotLow: true,
+        requiresDeviceIdle: false,
+      ),
+      backoffPolicy: BackoffPolicy.exponential,
+    );
+  }
+
+  /// Manually triggers a sync (used on app resume / connectivity restore).
+  Future<Result<void>> triggerSync() async {
+    try {
+      final result = await _coordinatorService.synchronize();
+      return result.map((_) => null);
+    } catch (e, st) {
+      AppLogger.instance.error('Manual sync trigger failed', e, st);
+      return Result.failure(PlatformFailure('Sync trigger failed', e));
+    }
+  }
+
+  /// Gets the current sync status for UI display.
+  Future<Map<String, dynamic>> getSyncStatus() async {
+    final pendingCount = await _coordinatorService.getPendingCount();
+    final lastSync = await _preferencesRepository.getLastSyncTimestamp();
+    return {
+      'pendingCount': pendingCount,
+      'lastSyncTimestamp': lastSync?.toIso8601String(),
+    };
   }
 }

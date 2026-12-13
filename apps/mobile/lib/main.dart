@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +8,7 @@ import 'app/router/app_router.dart';
 
 import 'package:go_router/go_router.dart';
 
+import 'core/config/env_config.dart';
 import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
@@ -41,13 +41,80 @@ import 'shared/widgets/app_text_field.dart';
 import 'shared/widgets/section_heading.dart';
 import 'shared/widgets/status_indicator.dart';
 
+// Flutter dotenv is required to load local dev configuration. In release
+// builds the asset is not bundled, so the load call fails harmlessly and
+// --dart-define values take precedence.
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+import '../core/config/api_config.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  try {
-    await dotenv.load(fileName: 'assets/.env');
-  } catch (e, st) {
-    AppLogger.instance.error('Failed to load dotenv configuration: $e', e, st);
+  // Load environment configuration
+  // Debug/profile: Try to load from assets/.env for local development
+  // Production: Use --dart-define API_BASE_URL (asset is not bundled)
+  if (kDebugMode || kProfileMode) {
+    try {
+      await dotenv.load(fileName: 'assets/.env');
+    } catch (e, st) {
+      // Missing .env is acceptable in development - use defaults
+      AppLogger.instance.warning('Could not load assets/.env file: $e');
+    }
+  }
+
+  // Validate API URL for production
+  final isProd = !kDebugMode && !kProfileMode;
+  final apiUrl = resolveApiBaseUrl();
+
+  if (isProd) {
+    final validation = validateProductionApiUrl(apiUrl);
+    if (!validation.isValid) {
+      // Show error screen for invalid production config
+      runApp(
+        MaterialApp(
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 64,
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Configuration Error',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Production API_URL is not configured correctly.\n\n'
+                      '${validation.failureReason}\n\n'
+                      'Set API_BASE_URL via --dart-define or environment variable.',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 16,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
   }
 
   // Intercept framework-level widget and layout exceptions
@@ -160,11 +227,15 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
       } catch (_) {}
 
       // Initialize offline-to-online sync lifecycle coordinator
-      try {
-        ref.read(syncLifecycleCoordinatorProvider).initialize();
-      } catch (e) {
-        AppLogger.instance.warning('Could not initialize sync coordinator: $e');
-      }
+      () async {
+        try {
+          await ref.read(syncLifecycleCoordinatorProvider).initialize();
+        } catch (e) {
+          AppLogger.instance.warning(
+            'Could not initialize sync coordinator: $e',
+          );
+        }
+      }();
 
       _appBlockedSubscription = ref
           .read(enforcementPlatformServiceProvider)

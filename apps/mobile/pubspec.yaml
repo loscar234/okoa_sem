@@ -85,7 +85,9 @@ flutter:
 
   assets:
     - assets/branding/
-    - assets/.env
+    # Security Note: .env file removed from assets bundle
+    # Daraja credentials are server-side only for security.
+    # For local development, use --dart-define or external .env file.
 
   # To add assets to your application, add an assets section, like this:
   # assets:

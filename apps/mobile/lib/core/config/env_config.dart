@@ -7,11 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/logging/app_logger.dart';
 
-/// Configuration service that parses M-Pesa / Safaricom Daraja credentials
-/// from the `.env` asset or local file without hardcoding secrets.
+/// Configuration service for OKOA SEM mobile application.
 ///
-/// Callback URL access belongs to [MpesaService] so presentation code never
-/// receives or displays the endpoint.
+/// API Base URL is the primary configuration for backend connectivity.
+/// Daraja/M-Pesa credentials are kept on the backend server only.
+/// This class does NOT expose any payment gateway secrets to the mobile client.
 class EnvConfig {
   final Map<String, String> _envVars = {};
   bool _initialized = false;
@@ -59,38 +59,78 @@ class EnvConfig {
     }
   }
 
-  String get apiBaseUrl =>
-      dotenv.env['API_BASE_URL'] ??
-      _envVars['API_BASE_URL'] ??
-      'http://192.168.1.108:3000';
+  /// Gets the API base URL with validation.
+  ///
+  /// For production builds, this MUST be a valid HTTPS URL.
+  /// Development uses http://localhost or LAN addresses for local testing.
+  String get apiBaseUrl {
+    final url = dotenv.env['API_BASE_URL'] ?? _envVars['API_BASE_URL'];
 
+    if (url == null || url.isEmpty) {
+      // Default fallback for development - should be overridden
+      return 'http://localhost:3000';
+    }
+
+    return url;
+  }
+
+  
+  /// Gets the M-Pesa callback URL for local development.
+  /// Note: This is used for development/testing only. Production callbacks
+  /// are configured via the backend API.
+  @Deprecated('Daraja credentials are server-side only')
   String get darajaBaseUrl =>
       dotenv.env['DARAJA_BASE_URL'] ??
       _envVars['DARAJA_BASE_URL'] ??
       'https://sandbox.safaricom.co.ke';
 
+  /// Gets the Daraja consumer key.
+  ///
+  /// **SECURITY WARNING**: This should be kept server-side and NOT used
+  /// in production mobile builds.
+  @Deprecated('Daraja authentication is server-side only')
   String get consumerKey =>
       dotenv.env['DARAJA_CONSUMER_KEY'] ??
       _envVars['DARAJA_CONSUMER_KEY'] ??
       '';
 
+  /// Gets the Daraja consumer secret.
+  ///
+  /// **SECURITY WARNING**: This should be kept server-side and NOT used
+  /// in production mobile builds.
+  @Deprecated('Daraja authentication is server-side only')
   String get consumerSecret =>
       dotenv.env['DARAJA_CONSUMER_SECRET'] ??
       _envVars['DARAJA_CONSUMER_SECRET'] ??
       '';
 
+  /// Gets the Daraja shortcode.
+  ///
+  /// **SECURITY WARNING**: This should be kept server-side and NOT used
+  /// in production mobile builds.
+  @Deprecated('Daraja credentials are server-side only')
   String get shortcode =>
       dotenv.env['DARAJA_SHORTCODE'] ??
       _envVars['DARAJA_SHORTCODE'] ??
       '174379';
 
+  /// Gets the Daraja passkey.
+  ///
+  /// **SECURITY WARNING**: This should be kept server-side and NOT used
+  /// in production mobile builds.
+  @Deprecated('Daraja authentication is server-side only')
   String get passkey =>
       dotenv.env['DARAJA_PASSKEY'] ?? _envVars['DARAJA_PASSKEY'] ?? '';
 
+  /// Gets the M-Pesa callback URL for development testing.
+  ///
+  /// **SECURITY WARNING**: Production callback URLs should be configured
+  /// on the backend server only.
+  @Deprecated('Daraja callback URL is server-side only')
   String get mpesaCallbackUrl =>
       dotenv.env['MPESA_CALLBACK_URL'] ??
       _envVars['MPESA_CALLBACK_URL'] ??
-      'https://october-claim-factsheet.ngrok-free.dev';
+      'https://example.invalid';
 
   double get paidOverrideAmount =>
       double.tryParse(

@@ -4,6 +4,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+import java.io.File
+import java.util.Properties
+
 android {
     namespace = "com.okoasem.mobile"
     compileSdk = flutter.compileSdkVersion
@@ -30,11 +33,45 @@ android {
         versionName = flutter.versionName
     }
 
+    // Load production signing configuration from key.properties (excluded from source control)
+    // key.properties must define: storeFile, storePassword, keyAlias, keyPassword
+    val keyPropsFile = rootProject.file("key.properties")
+    if (keyPropsFile.exists()) {
+        val keyProps = Properties()
+        keyPropsFile.inputStream().use { keyProps.load(it) }
+
+        val storeFile = keyProps.getProperty("storeFile") ?: ""
+        val storePassword = keyProps.getProperty("storePassword") ?: ""
+        val keyAlias = keyProps.getProperty("keyAlias") ?: ""
+        val keyPassword = keyProps.getProperty("keyPassword") ?: ""
+
+        if (storeFile.isNotEmpty() && storePassword.isNotEmpty() && keyAlias.isNotEmpty() && keyPassword.isNotEmpty()) {
+            signingConfigs {
+                create("release") {
+                    this.storeFile = File(storeFile)
+                    this.storePassword = storePassword
+                    this.keyAlias = keyAlias
+                    this.keyPassword = keyPassword
+                }
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Use production signing config if key.properties exists (loaded above).
+            // Fails with clear error if production signing is not configured.
+            val hasReleaseSigningConfig = signingConfigs.findByName("release") != null
+            if (hasReleaseSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                error("""
+                    Production release signing is not configured.
+                    Create 'android/key.properties' with storeFile, storePassword, keyAlias, keyPassword.
+                    See 'android/key.properties.example' for template.
+                    Debug builds are unaffected and use the built-in debug signing.
+                """.trimIndent())
+            }
         }
     }
 
