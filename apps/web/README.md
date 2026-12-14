@@ -48,12 +48,12 @@ Place genuine Android screenshots inside `apps/web/public/screenshots/` using `.
 
 ## Configuring Official APK Releases
 
-The verified `v1.0.0` APK is bundled at `public/download/app-release.apk` for the public Vercel deployment. The same-origin URL `/download/app-release.apk` avoids requiring visitors to authenticate to a private GitHub repository. For a future release, copy the signed APK into the public download directory or set an external direct URL through the hosting environment.
+The verified `v1.0.1` APK is bundled at `public/download/app-release.apk` for the public Vercel deployment. The same-origin URL `/download/app-release.apk` avoids requiring visitors to authenticate to a private GitHub repository. For a future release, copy the signed APK into the public download directory or set an external direct URL through the hosting environment.
 
 Copy `.env.example` to `.env.local` (for local testing) or configure environment variables in your hosting platform (`Vercel`, Node host, or container runtime):
 
-- `NEXT_PUBLIC_APK_DOWNLOAD_URL` — Direct HTTPS URL or safe same-origin `/download/...` path to the official signed release APK (when empty, `/download` displays an explicit **Official APK Release Pending** state instead of linking debug builds)
-- `NEXT_PUBLIC_APP_VERSION` — Display version (defaults to `1.0.0`)
+- `NEXT_PUBLIC_APK_DOWNLOAD_URL` — Direct HTTPS URL or safe same-origin `/download/...` path to the official signed release APK (when omitted, the verified bundled v1.0.1 APK is used; invalid values remain unavailable)
+- `NEXT_PUBLIC_APP_VERSION` — Display version (defaults to `1.0.1`)
 - `NEXT_PUBLIC_APP_VERSION_CODE` — Android build code (defaults to `1`)
 - `NEXT_PUBLIC_RELEASE_DATE` — ISO/display release date (e.g. `2026-11-15`)
 - `NEXT_PUBLIC_APK_SIZE` — Package size (e.g. `24.8 MB`)
