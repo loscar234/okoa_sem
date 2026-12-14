@@ -4,9 +4,9 @@
         <domain includeSubdomains="true">your-production-domain.com</domain>
     </domain-config>
 
-    <domain-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
-    </domain-config>
+    </base-config>
 </network-security-config>
