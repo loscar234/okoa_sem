@@ -31,8 +31,8 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
            Dio(
              BaseOptions(
                baseUrl: baseUrl ?? defaultBaseUrl,
-               connectTimeout: const Duration(seconds: 10),
-               receiveTimeout: const Duration(seconds: 10),
+               connectTimeout: const Duration(seconds: 25),
+               receiveTimeout: const Duration(seconds: 30),
                headers: {
                  'Content-Type': 'application/json',
                  'Accept': 'application/json',
@@ -56,8 +56,10 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
         data: {'email': email.trim().toLowerCase(), 'password': password},
       );
 
-      final data = response.data;
-      if (response.statusCode == 200 && data != null) {
+      final rawData = response.data;
+      final data = rawData is Map<String, dynamic> ? rawData : null;
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          data != null) {
         return await _saveSessionAndReturnUser(data);
       }
 
@@ -89,8 +91,10 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
         },
       );
 
-      final data = response.data;
-      if (response.statusCode == 201 && data != null) {
+      final rawData = response.data;
+      final data = rawData is Map<String, dynamic> ? rawData : null;
+      if ((response.statusCode == 201 || response.statusCode == 200) &&
+          data != null) {
         return await _saveSessionAndReturnUser(data);
       }
 
@@ -201,7 +205,7 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
       );
     } on DioException catch (e) {
       throw Exception(
-        e.response?.data['message'] ?? 'Failed to send recovery code.',
+        _extractServerMessage(e) ?? 'Failed to send recovery code.',
       );
     }
   }
@@ -222,7 +226,7 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
       );
     } on DioException catch (e) {
       throw Exception(
-        e.response?.data['message'] ?? 'Failed to reset password.',
+        _extractServerMessage(e) ?? 'Failed to reset password.',
       );
     }
   }
@@ -256,29 +260,45 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
     return Result.success(user);
   }
 
+  String? _extractServerMessage(DioException e) {
+    final responseData = e.response?.data;
+    if (responseData is Map<String, dynamic>) {
+      final msg = responseData['message'];
+      if (msg is String) {
+        return msg;
+      } else if (msg is List) {
+        return msg.join(', ');
+      }
+    }
+    return null;
+  }
+
   Failure _handleDioError(DioException e) {
+    if (e.type == DioExceptionType.connectionError) {
+      return PlatformFailure(
+        'Unable to reach the server. Please check your network connection and try again.',
+        e,
+      );
+    }
+
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.connectionError) {
+        e.type == DioExceptionType.receiveTimeout) {
       return PlatformFailure(
-        'Unable to connect to the authentication server. Please check your network connection.',
+        'The server took too long to respond. Please check your connection or try again in a moment.',
+        e,
+      );
+    }
+
+    if (e.type == DioExceptionType.badCertificate) {
+      return PlatformFailure(
+        'Secure connection failed. Please verify your device date and time settings.',
         e,
       );
     }
 
     final statusCode = e.response?.statusCode;
-    final responseData = e.response?.data;
-
-    String? serverMessage;
-    if (responseData is Map<String, dynamic>) {
-      final msg = responseData['message'];
-      if (msg is String) {
-        serverMessage = msg;
-      } else if (msg is List) {
-        serverMessage = msg.join(', ');
-      }
-    }
+    final serverMessage = _extractServerMessage(e);
 
     if (statusCode == 400) {
       return ValidationFailure(
@@ -294,6 +314,13 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
       );
     }
 
+    if (statusCode == 403) {
+      return ValidationFailure(
+        serverMessage ?? 'Your account is suspended or restricted.',
+        e,
+      );
+    }
+
     if (statusCode == 409) {
       return ValidationFailure(
         serverMessage ?? 'An account with this email address already exists.',
@@ -301,15 +328,23 @@ class RemoteAuthRepositoryImpl implements AuthRepository {
       );
     }
 
+    if (statusCode == 429) {
+      return ValidationFailure(
+        'Too many login attempts. Please wait 1 minute and try again.',
+        e,
+      );
+    }
+
     if (statusCode != null && statusCode >= 500) {
       return PlatformFailure(
-        'The server encountered an error. Please try again later.',
+        'The server encountered an error ($statusCode). Please try again later.',
         e,
       );
     }
 
     return PlatformFailure(
-      serverMessage ?? e.message ?? 'An unexpected network error occurred.',
+      serverMessage ??
+          'Network error while signing in. Please check your connection and try again.',
       e,
     );
   }

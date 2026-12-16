@@ -10,16 +10,28 @@ export interface ApkReleaseConfig {
   sha256: string | null;
   apkDownloadUrl: string | null;
   isDownloadAvailable: boolean;
+  isTestBuild: boolean;
   releaseNotes: string[];
   supportEmail: string | null;
 }
 
 const DEFAULT_RELEASE_NOTES = [
+  "Android startup fix for the network-security configuration parser crash.",
   "Strict scheduled Time, Application Restriction, and hardware Movement tasks for Android.",
   "Combined Movement + App Restriction gating using 12 qualifying steps in a 15-second window and a 20-second active movement unlock lease.",
   "Native Android Accessibility Service, Usage Access, and Foreground Service protection with offline Drift SQLite persistence and cloud sync.",
   "M-Pesa Daraja STK Push paid override resolution (KES 20 default, up to 3 paid overrides per task) plus strict daily emergency override caps.",
 ];
+
+const DEFAULT_RELEASE = {
+  downloadUrl: "/download/app-release.apk",
+  version: "1.0.1",
+  versionCode: "1",
+  releaseDate: "2026-12-14",
+  fileSize: "66.1 MB",
+  sha256:
+    "a2b7705171455c1085385397ba04c47a88d7fa440c8d4156bbc22301354b0658",
+};
 
 /**
  * Validates that an APK URL uses HTTP(S) without JavaScript/data URI schemes
@@ -35,6 +47,12 @@ export function sanitizeDownloadUrl(rawUrl: string | undefined): string | null {
     lowered.includes("app-debug.apk")
   ) {
     return null;
+  }
+
+  if (trimmed.startsWith("/")) {
+    return trimmed.startsWith("/download/") && !trimmed.includes("..")
+      ? trimmed
+      : null;
   }
 
   try {
@@ -85,10 +103,10 @@ export interface ReleaseEnvSource {
 /**
  * Resolves the centralized OKOA SEM release configuration.
  *
- * Defaults match verified repository constants (`version: 1.0.0+1`,
+ * Defaults match verified repository constants (`version: 1.0.1+1`,
  * `applicationId: com.okoasem.mobile`, `minSdkVersion: 24` / Android 7.0+).
- * When `NEXT_PUBLIC_APK_DOWNLOAD_URL` is absent or invalid, the UI enters an
- * explicit unavailable/pending state rather than exposing broken or debug builds.
+ * When release environment values are absent, the UI uses the verified bundled
+ * v1.0.1 APK rather than exposing a broken or debug build.
  */
 export function getApkReleaseConfig(
   env: ReleaseEnvSource = {
@@ -104,23 +122,30 @@ export function getApkReleaseConfig(
     NEXT_PUBLIC_SUPPORT_EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL,
   }
 ): ApkReleaseConfig {
-  const apkDownloadUrl = sanitizeDownloadUrl(env.NEXT_PUBLIC_APK_DOWNLOAD_URL);
-  const releaseDate = env.NEXT_PUBLIC_RELEASE_DATE?.trim() || null;
-  const fileSize = env.NEXT_PUBLIC_APK_SIZE?.trim() || null;
+  const apkDownloadUrl = sanitizeDownloadUrl(
+    env.NEXT_PUBLIC_APK_DOWNLOAD_URL || DEFAULT_RELEASE.downloadUrl
+  );
+  const releaseDate =
+    env.NEXT_PUBLIC_RELEASE_DATE?.trim() || DEFAULT_RELEASE.releaseDate;
+  const fileSize = env.NEXT_PUBLIC_APK_SIZE?.trim() || DEFAULT_RELEASE.fileSize;
 
   return {
     appName: "OKOA SEM",
     packageId: "com.okoasem.mobile",
     logoPath: "/brand/okoa-sem-icon.png",
-    version: env.NEXT_PUBLIC_APP_VERSION?.trim() || "1.0.0",
-    versionCode: env.NEXT_PUBLIC_APP_VERSION_CODE?.trim() || "1",
+    version: env.NEXT_PUBLIC_APP_VERSION?.trim() || DEFAULT_RELEASE.version,
+    versionCode:
+      env.NEXT_PUBLIC_APP_VERSION_CODE?.trim() || DEFAULT_RELEASE.versionCode,
     releaseDate,
     fileSize,
     minAndroidVersion:
       env.NEXT_PUBLIC_MIN_ANDROID_VERSION?.trim() || "Android 7.0 (API 24)+",
-    sha256: sanitizeSha256(env.NEXT_PUBLIC_APK_SHA256),
+    sha256: sanitizeSha256(
+      env.NEXT_PUBLIC_APK_SHA256 || DEFAULT_RELEASE.sha256
+    ),
     apkDownloadUrl,
     isDownloadAvailable: apkDownloadUrl !== null,
+    isTestBuild: apkDownloadUrl?.includes("-test.apk") ?? false,
     releaseNotes: parseReleaseNotes(env.NEXT_PUBLIC_RELEASE_NOTES),
     supportEmail: sanitizeEmail(env.NEXT_PUBLIC_SUPPORT_EMAIL),
   };

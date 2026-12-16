@@ -33,7 +33,11 @@ export function DownloadCard({ release }: DownloadCardProps) {
                 {release.appName} for Android
               </h2>
               <Badge variant={release.isDownloadAvailable ? "success" : "warning"}>
-                {release.isDownloadAvailable ? "Official Release" : "Release Pending"}
+                {!release.isDownloadAvailable
+                  ? "Release Pending"
+                  : release.isTestBuild
+                    ? "Test Build"
+                    : "Official Release"}
               </Badge>
             </div>
             <p className="mt-1 font-mono text-xs text-[#B7B7C5]">

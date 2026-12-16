@@ -76,7 +76,7 @@ describe("OKOA SEM Public Website Pages", () => {
     expect(screen.getByText("Display Over Other Apps")).toBeInTheDocument();
   });
 
-  it("renders Download page in honest pending state when APK URL is unconfigured", () => {
+  it("renders the verified bundled APK when no runtime URL override is configured", () => {
     delete process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL;
     render(
       <div onClick={(e) => e.preventDefault()}>
@@ -84,17 +84,18 @@ describe("OKOA SEM Public Website Pages", () => {
       </div>
     );
 
+    expect(screen.getByText(/Official Release/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Official APK Release Pending/i)
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /Download OKOA SEM APK/i })
+    ).toHaveAttribute("href", "/download/app-release.apk");
     expect(screen.getByText(/Android 7\.0 \(API 24\)\+/i)).toBeInTheDocument();
   });
 
   it("renders Download page with active download link when APK URL is configured", async () => {
     const user = userEvent.setup();
     process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL =
-      "https://releases.okoasem.app/okoa-sem-1.0.0.apk";
-    process.env.NEXT_PUBLIC_APP_VERSION = "1.0.0";
+      "https://releases.okoasem.app/okoa-sem-1.0.1.apk";
+    process.env.NEXT_PUBLIC_APP_VERSION = "1.0.1";
     process.env.NEXT_PUBLIC_APK_SHA256 = "b".repeat(64);
 
     render(
@@ -108,7 +109,7 @@ describe("OKOA SEM Public Website Pages", () => {
     });
     expect(downloadLink).toHaveAttribute(
       "href",
-      "https://releases.okoasem.app/okoa-sem-1.0.0.apk"
+      "https://releases.okoasem.app/okoa-sem-1.0.1.apk"
     );
 
     await user.click(downloadLink);

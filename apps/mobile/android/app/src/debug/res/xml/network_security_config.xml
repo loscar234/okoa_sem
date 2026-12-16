@@ -12,11 +12,11 @@
         <domain includeSubdomains="true">sandbox.safaricom.co.ke</domain>
     </domain-config>
 
-    <domain-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
-    </domain-config>
+    </base-config>
 
     <debug-overrides>
         <trust-anchors>
