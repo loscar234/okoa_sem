@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'app/router/app_router.dart';
-
 import 'package:go_router/go_router.dart';
 
+import 'app/router/app_router.dart';
+import 'core/config/api_config.dart';
 import 'core/errors/failures.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/capability_status.dart';
@@ -20,10 +20,10 @@ import 'features/enforcement/presentation/widgets/enforcement_health_banner.dart
 import 'features/movement/presentation/controllers/movement_tracking_controller.dart';
 import 'features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'features/planning/presentation/controllers/daily_plan_controller.dart';
-import 'features/sync/presentation/controllers/sync_state_controller.dart';
-import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/settings/presentation/account_lifecycle_section.dart';
+import 'features/settings/presentation/appearance_settings_section.dart';
 import 'features/settings/presentation/deadline_settings_section.dart';
+import 'features/sync/presentation/controllers/sync_state_controller.dart';
 import 'features/tasks/data/services/task_notification_service.dart';
 import 'features/tasks/domain/entities/task_entity.dart';
 import 'features/tasks/presentation/controllers/task_list_controller.dart';
@@ -39,13 +39,6 @@ import 'shared/widgets/app_state_views.dart';
 import 'shared/widgets/app_text_field.dart';
 import 'shared/widgets/section_heading.dart';
 import 'shared/widgets/status_indicator.dart';
-
-// Flutter dotenv is required to load local dev configuration. In release
-// builds the asset is not bundled, so the load call fails harmlessly and
-// --dart-define values take precedence.
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-
-import '../core/config/api_config.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,7 +56,7 @@ void main() async {
   }
 
   // Validate API URL for production
-  final isProd = !kDebugMode && !kProfileMode;
+  const isProd = !kDebugMode && !kProfileMode;
   final apiUrl = resolveApiBaseUrl();
 
   if (isProd) {
@@ -212,6 +205,7 @@ class OkoaSemApp extends ConsumerStatefulWidget {
 class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     with WidgetsBindingObserver {
   StreamSubscription<String>? _appBlockedSubscription;
+  bool _initialBootstrapComplete = false;
 
   @override
   void initState() {
@@ -326,18 +320,25 @@ class _OkoaSemAppState extends ConsumerState<OkoaSemApp>
     final authAsync = ref.watch(authControllerProvider);
     final onboardingAsync = ref.watch(onboardingControllerProvider);
 
-    // If theme, authentication, or onboarding status is determining, show dark anti-flash canvas
-    if (themeAsync.isLoading ||
+    final isBootstrapping =
+        themeAsync.isLoading ||
         authAsync.isLoading ||
-        onboardingAsync.isLoading) {
-      return const MaterialApp(
-        debugShowCheckedModeBanner: false,
-        home: Scaffold(
-          key: Key('startup_anti_flash_canvas'),
-          backgroundColor: AppColors.background,
-          body: SizedBox.expand(),
-        ),
-      );
+        onboardingAsync.isLoading;
+
+    // Show anti-flash canvas only during initial cold-start bootstrap so
+    // active login/register/logout submissions do not unmount the active route.
+    if (!_initialBootstrapComplete) {
+      if (isBootstrapping) {
+        return const MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Scaffold(
+            key: Key('startup_anti_flash_canvas'),
+            backgroundColor: AppColors.background,
+            body: SizedBox.expand(),
+          ),
+        );
+      }
+      _initialBootstrapComplete = true;
     }
 
     final accentColor = themeAsync.value ?? AppColors.accent;
